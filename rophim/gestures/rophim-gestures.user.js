@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RoPhim — Thao tác trình phát
 // @namespace    rophim-userscripts.local
-// @version      0.4.26
+// @version      0.4.27
 // @author       zic
 // @description  Thao tác trình phát cho trang xem RoPhim.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/rophim
@@ -2882,9 +2882,9 @@ SOFTWARE.
       prop(clearMarkBtn, "hidden", pendingAdStart === null && !userMark);
       prop(clearMarkBtn, "disabled", locked);
       const hlsBreaks = state.ready && !state.ad ? readPlayerAdBreaks(player) : [];
-      const hlsAd = hlsBreaks.find((b) => state.time >= b.start - 15 && state.time < b.end - 1) || null;
+      const hlsAd = sp.autoSkipAd ? null : hlsBreaks.find((b) => state.time >= b.start - 10 && state.time < b.end - 1) || null;
       const autoHlsAd = sp.autoSkipAd ? hlsBreaks.find((b) => state.time >= b.start - 5 && state.time < b.end) || null : null;
-      const markAd = !hlsAd && state.ready && !state.ad && userMark && state.time >= userMark.start - 30 && state.time <= userMark.start + Math.max(30, userMark.duration) ? { ...userMark, source: "mark" } : null;
+      const markAd = !sp.autoSkipAd && !hlsAd && state.ready && !state.ad && userMark && state.time >= userMark.start - 10 && state.time <= userMark.start + Math.max(30, userMark.duration) ? { ...userMark, source: "mark" } : null;
       const autoMarkAd = !autoHlsAd && sp.autoSkipAd && state.ready && !state.ad && userMark && state.time >= userMark.start - 5 && state.time < userMark.start + userMark.duration ? { ...userMark, end: userMark.start + userMark.duration, source: "mark" } : null;
       activeAdTarget = hlsAd || markAd;
       const epKey = (context ? [context.url, context.episodeID, context.lane].join("|") : "") || player.fingerprint?.() || "current";
