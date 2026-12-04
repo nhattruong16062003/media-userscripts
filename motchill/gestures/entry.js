@@ -17,6 +17,7 @@
 // @match        https://player.cloudbeta.win/embed/*
 // @match        https://cdn.loadvid.com/videos/play/*
 // @match        https://embed13.streamc.xyz/*
+// @match        https://embed.streamc.xyz/embed.php*
 // @match        https://embed1.streamc.xyz/embed.php*
 // @match        https://embed12.streamc.xyz/embed.php*
 // @match        https://embed2.streamc.xyz/embed.php*
@@ -34,6 +35,7 @@
 // @match        https://v10.streamvsmov.com/video/*
 // @match        https://v11.streamvsmov.com/video/*
 // @match        https://v12.streamvsmov.com/video/*
+// @match        https://v13.streamvsmov.com/video/*
 // @match        https://v14.streamvsmov.com/video/*
 // @match        https://v15.streamvsmov.com/video/*
 // @match        https://api.clubc.live/embed/*
@@ -49,7 +51,7 @@
 // END MOTCHILL SITES
 
   const sites = createMotchillSites();
-  if(window.parent!==window || sites.route(location.href))SharedPlayer.observeHlsOwners(window);
+  if(window.parent!==window || sites.route(location.href) || /^\/(?:xem-phim|phim|tap-phim|phim-le|play)\//.test(location.pathname))SharedPlayer.observeHlsOwners(window);
   sites.runWhenAllowed(() => {
   const controller = startMotchillPlayerController(sites);
   startMotchillTranslations(sites, controller);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      6.0.27
+// @version      6.0.28
 // @author       zic
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
 // @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
@@ -17,6 +17,7 @@
 // @match        https://player.cloudbeta.win/embed/*
 // @match        https://cdn.loadvid.com/videos/play/*
 // @match        https://embed13.streamc.xyz/*
+// @match        https://embed.streamc.xyz/embed.php*
 // @match        https://embed1.streamc.xyz/embed.php*
 // @match        https://embed12.streamc.xyz/embed.php*
 // @match        https://embed2.streamc.xyz/embed.php*
@@ -34,6 +35,7 @@
 // @match        https://v10.streamvsmov.com/video/*
 // @match        https://v11.streamvsmov.com/video/*
 // @match        https://v12.streamvsmov.com/video/*
+// @match        https://v13.streamvsmov.com/video/*
 // @match        https://v14.streamvsmov.com/video/*
 // @match        https://v15.streamvsmov.com/video/*
 // @match        https://api.clubc.live/embed/*
@@ -1121,6 +1123,13 @@ var SharedPlayer = (() => {
     return record.breaks;
   }
   function readPlayerAdBreaks(candidate) {
+    if (typeof candidate?.adBreaks === "function") {
+      try {
+        const bridged = candidate.adBreaks();
+        if (Array.isArray(bridged)) return bridged;
+      } catch {
+      }
+    }
     if (!candidate || !candidate.video || candidate.video.nodeType !== 1) return [];
     let hls = null;
     try {
@@ -3060,7 +3069,7 @@ function createMotchillSites() {
   // live HTTP 200 verified shards: embed14.streamc.xyz (Stream Panel R25 JW)
   // and v2/v3/v4/v6/v10/v11/v12/v14/v15.streamvsmov.com/video/* (JW + origin.js).
   // Quyền origin riêng; không coi hostname là bằng chứng về engine bên trong.
-  const embedHosts = new Set(['api.clubc.live', 'fcloud.live', 'player.phimapi.com', 'maztoycdn.xyz', 'player.cbplay.cc', 'player.cloudbeta.win', 'cdn.loadvid.com', 'embed13.streamc.xyz', 'embed1.streamc.xyz', 'embed12.streamc.xyz', 'embed2.streamc.xyz', 'embed11.streamc.xyz', 'embed10.streamc.xyz', 'embed14.streamc.xyz', 'embed15.streamc.xyz', 'embed18.streamc.xyz', 'v2.streamvsmov.com', 'v3.streamvsmov.com', 'v4.streamvsmov.com', 'v6.streamvsmov.com', 'v8.streamvsmov.com', 'v9.streamvsmov.com', 'v10.streamvsmov.com', 'v11.streamvsmov.com', 'v12.streamvsmov.com', 'v14.streamvsmov.com', 'v15.streamvsmov.com']);
+  const embedHosts = new Set(['api.clubc.live', 'fcloud.live', 'player.phimapi.com', 'maztoycdn.xyz', 'player.cbplay.cc', 'player.cloudbeta.win', 'cdn.loadvid.com', 'embed.streamc.xyz', 'embed13.streamc.xyz', 'embed1.streamc.xyz', 'embed12.streamc.xyz', 'embed2.streamc.xyz', 'embed11.streamc.xyz', 'embed10.streamc.xyz', 'embed14.streamc.xyz', 'embed15.streamc.xyz', 'embed18.streamc.xyz', 'v2.streamvsmov.com', 'v3.streamvsmov.com', 'v4.streamvsmov.com', 'v6.streamvsmov.com', 'v8.streamvsmov.com', 'v9.streamvsmov.com', 'v10.streamvsmov.com', 'v11.streamvsmov.com', 'v12.streamvsmov.com', 'v13.streamvsmov.com', 'v14.streamvsmov.com', 'v15.streamvsmov.com']);
   const ROLE_ATTR = 'data-mc-role';
   const ROLES = Object.freeze({ CURRENT: 'current', PREPARED: 'prepared' });
   // Giới hạn website/iframe được trao đổi dữ liệu; không dùng để chọn family.
@@ -3112,11 +3121,11 @@ function createMotchillSites() {
       'fcloud.live': /^\/cinema\//, 'player.phimapi.com': /^\/player\/?$/,
       'maztoycdn.xyz': /^\/watch\//, 'player.cbplay.cc': /^\/embed\//, 'player.cloudbeta.win': /^\/embed\//,
       'cdn.loadvid.com': /^\/videos\/play\//, 'embed13.streamc.xyz': /^\/.+/,
-      'embed1.streamc.xyz': /^\/embed\.php$/, 'embed12.streamc.xyz': /^\/embed\.php$/, 'embed2.streamc.xyz': /^\/embed\.php$/,
+      'embed.streamc.xyz': /^\/embed\.php$/, 'embed1.streamc.xyz': /^\/embed\.php$/, 'embed12.streamc.xyz': /^\/embed\.php$/, 'embed2.streamc.xyz': /^\/embed\.php$/,
       'embed11.streamc.xyz': /^\/embed\.php$/, 'embed10.streamc.xyz': /^\/embed\.php$/, 'embed14.streamc.xyz': /^\/embed\.php$/, 'embed15.streamc.xyz': /^\/embed\.php$/, 'embed18.streamc.xyz': /^\/embed\.php$/,
       'v2.streamvsmov.com': /^\/video\//, 'v3.streamvsmov.com': /^\/video\//, 'v4.streamvsmov.com': /^\/video\//, 'v6.streamvsmov.com': /^\/video\//,
       'v8.streamvsmov.com': /^\/video\//, 'v9.streamvsmov.com': /^\/video\//, 'v10.streamvsmov.com': /^\/video\//, 'v11.streamvsmov.com': /^\/video\//,
-      'v12.streamvsmov.com': /^\/video\//, 'v14.streamvsmov.com': /^\/video\//, 'v15.streamvsmov.com': /^\/video\//,
+      'v12.streamvsmov.com': /^\/video\//, 'v13.streamvsmov.com': /^\/video\//, 'v14.streamvsmov.com': /^\/video\//, 'v15.streamvsmov.com': /^\/video\//,
       'api.clubc.live': /^\/embed\/[1-9]\d*\/?$/,
     };
     return !!paths[parsed.hostname]?.test(parsed.pathname);
@@ -3657,7 +3666,9 @@ function createMotchillSites() {
       }
       case families.CLASSIC:
         match = path.match(/^\/xem-phim\/([^/]+)\/([^/]+)\/?$/); break;
-      case families.OPHIM: case families.NEXT: case families.MYUI:
+      case families.OPHIM:
+        match = path.match(/^\/(?:phim|xem-phim)\/([^/]+)\/([^/]+)\/?$/); break;
+      case families.NEXT: case families.MYUI:
         match = path.match(/^\/phim\/([^/]+)\/([^/]+)\/?$/); break;
       case families.APIPHIM:
         match = path.match(/^\/play\/([^/]+)\/([^/]+)\/?$/); break;
@@ -4478,7 +4489,11 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
       const items=value.tracks?.[group];
       if(Array.isArray(items) && items.length<=100 && items.every(item=>item && Number.isInteger(item.id) && item.id>=0 && item.id<100 && typeof item.label==='string' && item.label.length<=100 && typeof item.active==='boolean'))tracks[group]=items.map(({id,label,active})=>({id,label,active}));
     }
-    value = { ...value, mediaSource: mediaSource(value.mediaSource),nativeEnhanced:value.nativeEnhanced===true,customCapable:value.customCapable===true,initializable:value.initializable===true,played:value.played===true,tracks,
+    const adBreaks=Array.isArray(value.adBreaks) && value.adBreaks.length<=20
+      ? value.adBreaks.filter(b=>b && Number.isFinite(b.start) && Number.isFinite(b.end) && b.start>=0 && b.end>b.start && Number.isFinite(b.duration) && b.duration>0 && b.source==='hls')
+        .map(({start,end,duration,source})=>({start,end,duration,source}))
+      : [];
+    value = { ...value, mediaSource: mediaSource(value.mediaSource),nativeEnhanced:value.nativeEnhanced===true,customCapable:value.customCapable===true,initializable:value.initializable===true,played:value.played===true,tracks,adBreaks,
       localPresentation:value.localPresentation===true,playlist:channel==='motchill-player-controls-v2' && typeof SharedPlayer!=='undefined'?SharedPlayer.mediaPlaylist(value.playlist):null,provider:providerIdentity(value.provider),changing:value.changing===true };
     // Generic player chỉ có quyền báo video, không tự nhận là website gốc.
     if (sites.embedHosts.has(sites.url(frame.src).hostname)) value = { ...value, page: null, direct: false,
@@ -4865,8 +4880,9 @@ function createMotchillPlayerAdapters(sites) {
         if (matching.length === 1) declaredSource = matching[0].link;
       }
       const source = sites.url(declaredSource, pageUrl)?.href;
+      const subtitle = node.dataset.subtitle ? sites.url(node.dataset.subtitle, pageUrl)?.href || '' : '';
       const mediaSources = [media?.state?.mediaId, media?.currentSrc, media?.src, media?.frame?.src].filter(Boolean);
-      return { key: identity, label: title, node, source, kind, selected, weakSelected,
+      return { key: identity, label: title, node, source, subtitle, kind, selected, weakSelected,
         matchesMedia: !!source && mediaSources.includes(source) };
     }).filter(Boolean);
   }
@@ -5592,12 +5608,15 @@ function startMotchillPlayerController(sites) {
                 const nextPage = sites.read(parsed, url.href);
                 if (nextPage && sites.sameEpisode(requested, nextPage)) {
                   const choices = players.serverChoices(parsed, nextFamily);
-                  const match = preferredServer
+                  let match = preferredServer
                     ? choices.find((c) => c.key === preferredServer)
                     : (choices.find((c) => c.selected) || choices[0]);
+                  if (match && !match.source) {
+                    match = choices.find((c) => c.source && (c.kind === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(c.source)) && /^https:\/\//i.test(c.source)) || match;
+                  }
                   const file = match?.source || '';
                   if (match && (match.kind === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(file)) && /^https:\/\//i.test(file)) {
-                    return { directJw: true, jwApi, file, parsedDoc: parsed, target, page: nextPage, preferredServer: match.key || preferredServer, activated: false, prevFile: '' };
+                    return { directJw: true, jwApi, file, subtitle: match.subtitle || '', parsedDoc: parsed, target, page: nextPage, preferredServer: match.key || preferredServer, activated: false, prevFile: '' };
                   }
                 }
               }
@@ -5668,7 +5687,11 @@ function startMotchillPlayerController(sites) {
       if (candidate.directJw) {
         try { candidate.prevFile = candidate.jwApi.getPlaylistItem?.()?.file || ''; } catch (_) {}
         const prevSrc = media.currentSrc || media.src || '';
-        candidate.jwApi.load([{ file: candidate.file }]);
+        const playlistItem = candidate.subtitle
+          ? { file: candidate.file, tracks: [{ file: candidate.subtitle, label: 'Tiếng Việt', kind: 'captions', default: true }] }
+          : { file: candidate.file };
+        candidate.jwApi.load([playlistItem]);
+        try { candidate.jwApi.setMute?.(true); candidate.jwApi.play?.(true)?.catch?.(() => {}); } catch (_) {}
         await wait(() => {
           validateCandidate(candidate);
           const curFile = candidate.jwApi.getPlaylistItem?.()?.file || '';
@@ -5689,7 +5712,7 @@ function startMotchillPlayerController(sites) {
         } else {
           try { candidate.jwApi.play?.(true)?.catch?.(() => {}); } catch (_) { media.play?.()?.catch?.(() => {}); }
         }
-        return { playing: true, startedAt: resumedTo, resumedTo };
+        return { playing: true, startedAt: 0, resumedTo };
       }
       bridge.setRole(candidate.frame, 'current');
       candidate.remote.command('start-zero');
@@ -6377,7 +6400,7 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
     const transfer=own && !!enhancementRoot() && found.kind==='jw' && typeof found.api.load==='function';
     const localPres=own && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role!=='prepared';
     const provider=providerIdentity || (transfer && window.episode && {id:String(window.episode.id),movieId:String(window.episode.movieId),server:window.episode.server,season:window.episode.season_number});
-    return {nativeEnhanced:!!own && !!enhancementRoot(),customCapable:!!own,localPresentation:localPres,playlist:transfer && state?.ready?SharedPlayer.mediaPlaylist(found.api.getPlaylistItem?.()):null,provider,changing,tracks:own?SharedPlayer.playerTracks(found):{},...(state?{ad:state.ad,initializable:state.initializable===true,load:state.load,...probe.audio()}: {})};
+    return {nativeEnhanced:!!own && !!enhancementRoot(),customCapable:!!own,localPresentation:localPres,playlist:transfer && state?.ready?SharedPlayer.mediaPlaylist(found.api.getPlaylistItem?.()):null,provider,changing,tracks:own?SharedPlayer.playerTracks(found):{},adBreaks:own && state?.ready && !state.ad?SharedPlayer.readPlayerAdBreaks(found):[],...(state?{ad:state.ad,initializable:state.initializable===true,load:state.load,...probe.audio()}: {})};
   }
   function commandTrack(video,group,id){const found=candidate(),state=localState(video);return !changing && state.customCapable && !state.ad && !video.error && video.readyState>=1 && found?.video===video && SharedPlayer.selectPlayerTrack(found,group,id);}
   function playAudible(video){const state=localState(video);return !changing && state.customCapable && !state.ad && probe?.video===video && probe.command('play-audible');}
@@ -6471,7 +6494,7 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
             default:return false;
           }return true;
         };
-        player={root,video:media,state,command,audio:()=>({muted:media.muted,volume:media.volume}),bounds:()=>root.getBoundingClientRect(),fingerprint:()=>[media.session?.token,media.frame.src,media.state.mediaId].join('|'),tracks:()=>media.state?.tracks || {},selectTrack(group,id){if(!state().ready || !['quality','audio','captions'].includes(group) || !Number.isInteger(id) || !media.state?.tracks?.[group]?.some(item=>item.id===id))return false;media.command('track-'+group,id);return true;}};
+        player={root,video:media,state,command,audio:()=>({muted:media.muted,volume:media.volume}),bounds:()=>root.getBoundingClientRect(),fingerprint:()=>[media.session?.token,media.frame.src,media.state.mediaId].join('|'),adBreaks:()=>Array.isArray(media.state?.adBreaks)?media.state.adBreaks:[],tracks:()=>media.state?.tracks || {},selectTrack(group,id){if(!state().ready || !['quality','audio','captions'].includes(group) || !Number.isInteger(id) || !media.state?.tracks?.[group]?.some(item=>item.id===id))return false;media.command('track-'+group,id);return true;}};
       }else{
         // The bridge probe owns loading telemetry/tuning for this media. A
         // second monitor on the presentation would capture an already-tuned
@@ -6502,7 +6525,7 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
 // END MOTCHILL SITES
 
   const sites = createMotchillSites();
-  if(window.parent!==window || sites.route(location.href))SharedPlayer.observeHlsOwners(window);
+  if(window.parent!==window || sites.route(location.href) || /^\/(?:xem-phim|phim|tap-phim|phim-le|play)\//.test(location.pathname))SharedPlayer.observeHlsOwners(window);
   MediaSiteOwner.runFamily(window,{family:'motchill',feature:'gestures',isSiteURL:value=>{const parsed=sites.url(value);return !!parsed && sites.isMotchill(parsed.hostname);},isFrameURL:value=>sites.knownEmbedPage(value),isFrameOrigin:value=>{const parsed=sites.url(value);return !!parsed && sites.embedHosts.has(parsed.hostname);}},()=>{
   sites.runWhenAllowed(() => {
   const controller = startMotchillPlayerController(sites);

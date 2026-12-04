@@ -106,6 +106,9 @@ function fetchManifestBreaks(win,playlistUrl){
 }
 
 export function readPlayerAdBreaks(candidate){
+  if(typeof candidate?.adBreaks==='function'){
+    try{const bridged=candidate.adBreaks();if(Array.isArray(bridged))return bridged;}catch{/* unavailable */}
+  }
   if(!candidate || !candidate.video || candidate.video.nodeType!==1)return [];
   let hls=null;
   try{hls=accessibleHls(candidate);}catch{hls=null;}

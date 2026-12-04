@@ -72,8 +72,9 @@ function createMotchillPlayerAdapters(sites) {
         if (matching.length === 1) declaredSource = matching[0].link;
       }
       const source = sites.url(declaredSource, pageUrl)?.href;
+      const subtitle = node.dataset.subtitle ? sites.url(node.dataset.subtitle, pageUrl)?.href || '' : '';
       const mediaSources = [media?.state?.mediaId, media?.currentSrc, media?.src, media?.frame?.src].filter(Boolean);
-      return { key: identity, label: title, node, source, kind, selected, weakSelected,
+      return { key: identity, label: title, node, source, subtitle, kind, selected, weakSelected,
         matchesMedia: !!source && mediaSources.includes(source) };
     }).filter(Boolean);
   }

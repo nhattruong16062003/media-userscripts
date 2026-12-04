@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RoPhim — Lịch sử xem
 // @namespace    rophim-userscripts.local
-// @version      0.4.27
+// @version      0.4.28
 // @author       zic
 // @description  Lịch sử xem cho trang xem RoPhim.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/rophim
@@ -995,6 +995,13 @@
     return record.breaks;
   }
   function readPlayerAdBreaks(candidate) {
+    if (typeof candidate?.adBreaks === "function") {
+      try {
+        const bridged = candidate.adBreaks();
+        if (Array.isArray(bridged)) return bridged;
+      } catch {
+      }
+    }
     if (!candidate || !candidate.video || candidate.video.nodeType !== 1) return [];
     let hls = null;
     try {

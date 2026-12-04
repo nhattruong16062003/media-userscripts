@@ -7,6 +7,7 @@
 // @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/source/motchill-source.user.js
 // @downloadURL  https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/source/motchill-source.user.js
 // @description  Tìm trang Motchill gốc trong iframe và chỉ hiện nút mở khi nguồn tương thích đã được xác minh.
+// @match        https://embed.streamc.xyz/embed.php*
 // @match        https://embed1.streamc.xyz/embed.php*
 // @match        https://embed12.streamc.xyz/embed.php*
 // @match        https://embed2.streamc.xyz/embed.php*
@@ -24,6 +25,7 @@
 // @match        https://v10.streamvsmov.com/video/*
 // @match        https://v11.streamvsmov.com/video/*
 // @match        https://v12.streamvsmov.com/video/*
+// @match        https://v13.streamvsmov.com/video/*
 // @match        https://v14.streamvsmov.com/video/*
 // @match        https://v15.streamvsmov.com/video/*
 // @include      /^https?:\/\/[^\/?#]*motchill[^\/?#]*\//

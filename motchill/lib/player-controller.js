@@ -630,12 +630,15 @@ function startMotchillPlayerController(sites) {
                 const nextPage = sites.read(parsed, url.href);
                 if (nextPage && sites.sameEpisode(requested, nextPage)) {
                   const choices = players.serverChoices(parsed, nextFamily);
-                  const match = preferredServer
+                  let match = preferredServer
                     ? choices.find((c) => c.key === preferredServer)
                     : (choices.find((c) => c.selected) || choices[0]);
+                  if (match && !match.source) {
+                    match = choices.find((c) => c.source && (c.kind === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(c.source)) && /^https:\/\//i.test(c.source)) || match;
+                  }
                   const file = match?.source || '';
                   if (match && (match.kind === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(file)) && /^https:\/\//i.test(file)) {
-                    return { directJw: true, jwApi, file, parsedDoc: parsed, target, page: nextPage, preferredServer: match.key || preferredServer, activated: false, prevFile: '' };
+                    return { directJw: true, jwApi, file, subtitle: match.subtitle || '', parsedDoc: parsed, target, page: nextPage, preferredServer: match.key || preferredServer, activated: false, prevFile: '' };
                   }
                 }
               }
@@ -706,7 +709,11 @@ function startMotchillPlayerController(sites) {
       if (candidate.directJw) {
         try { candidate.prevFile = candidate.jwApi.getPlaylistItem?.()?.file || ''; } catch (_) {}
         const prevSrc = media.currentSrc || media.src || '';
-        candidate.jwApi.load([{ file: candidate.file }]);
+        const playlistItem = candidate.subtitle
+          ? { file: candidate.file, tracks: [{ file: candidate.subtitle, label: 'Tiếng Việt', kind: 'captions', default: true }] }
+          : { file: candidate.file };
+        candidate.jwApi.load([playlistItem]);
+        try { candidate.jwApi.setMute?.(true); candidate.jwApi.play?.(true)?.catch?.(() => {}); } catch (_) {}
         await wait(() => {
           validateCandidate(candidate);
           const curFile = candidate.jwApi.getPlaylistItem?.()?.file || '';
@@ -727,7 +734,7 @@ function startMotchillPlayerController(sites) {
         } else {
           try { candidate.jwApi.play?.(true)?.catch?.(() => {}); } catch (_) { media.play?.()?.catch?.(() => {}); }
         }
-        return { playing: true, startedAt: resumedTo, resumedTo };
+        return { playing: true, startedAt: 0, resumedTo };
       }
       bridge.setRole(candidate.frame, 'current');
       candidate.remote.command('start-zero');
