@@ -40,8 +40,9 @@
 // @match        https://v15.streamvsmov.com/video/*
 // @match        https://api.clubc.live/embed/*
 // @run-at       document-start
-// @inject-into  page
-// @grant        none
+// @grant        unsafeWindow
+// @grant        GM_getValue
+// @grant        GM_setValue
 // ==/UserScript==
 
 (() => {
@@ -51,7 +52,8 @@
 // END MOTCHILL SITES
 
   const sites = createMotchillSites();
-  if(window.parent!==window || sites.route(location.href) || /^\/(?:xem-phim|phim|tap-phim|phim-le|play)\//.test(location.pathname))SharedPlayer.observeHlsOwners(window);
+  const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+  if(window.parent!==window || sites.route(location.href) || /^\/(?:xem-phim|phim|tap-phim|phim-le|play)\//.test(location.pathname))SharedPlayer.observeHlsOwners(pageWin);
   sites.runWhenAllowed(() => {
   const controller = startMotchillPlayerController(sites);
   startMotchillTranslations(sites, controller);

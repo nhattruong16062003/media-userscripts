@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      6.0.28
+// @version      6.0.29
 // @author       zic
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
 // @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
@@ -40,8 +40,9 @@
 // @match        https://v15.streamvsmov.com/video/*
 // @match        https://api.clubc.live/embed/*
 // @run-at       document-start
-// @inject-into  page
-// @grant        none
+// @grant        unsafeWindow
+// @grant        GM_getValue
+// @grant        GM_setValue
 // ==/UserScript==
 
 (() => {
@@ -1459,7 +1460,7 @@ var SharedPlayer = (() => {
 
   // shared/player/skip-preferences.js
   var KEY = "media.skip.prefs.v1";
-  var MAX_MARKS = 200;
+  var MAX_FILMS = 200;
   function readRaw(win) {
     for (const gm of [typeof GM_getValue === "function" ? GM_getValue : null, win?.GM_getValue]) {
       try {
@@ -1496,28 +1497,58 @@ var SharedPlayer = (() => {
     }
     return wroteGm;
   }
+  function normalizeAdMark(v) {
+    if (!v || typeof v !== "object") return null;
+    if (!Number.isFinite(v.start) || v.start < 0 || !Number.isFinite(v.duration) || v.duration < 5 || v.duration > 180) return null;
+    return { start: Math.round(v.start), duration: Math.round(v.duration), updated: Number.isFinite(v.updated) ? v.updated : 0 };
+  }
+  function normalizeOutro(v) {
+    if (!Number.isFinite(v)) return null;
+    const r = Math.round(v);
+    return r >= 5 && r <= 600 ? r : null;
+  }
+  function emptyFilm() {
+    return { autoSkipIntro: false, autoSkipAd: false, autoSkipOutro: false, adMark: null, outroRemaining: null, updated: 0 };
+  }
   function normalizeData(raw) {
-    const out = { autoSkipIntro: false, autoSkipAd: false, adMarks: {} };
+    const out = { films: {} };
     if (!raw || typeof raw !== "object") return out;
-    out.autoSkipIntro = raw.autoSkipIntro === true;
-    out.autoSkipAd = raw.autoSkipAd === true;
+    if (raw.films && typeof raw.films === "object" && !Array.isArray(raw.films)) {
+      for (const [k, v] of Object.entries(raw.films)) {
+        if (typeof k !== "string" || !k || !v || typeof v !== "object" || Array.isArray(v)) continue;
+        const entry = {
+          autoSkipIntro: v.autoSkipIntro === true,
+          autoSkipAd: v.autoSkipAd === true,
+          autoSkipOutro: v.autoSkipOutro === true,
+          adMark: normalizeAdMark(v.adMark),
+          outroRemaining: normalizeOutro(v.outroRemaining),
+          updated: Number.isFinite(v.updated) ? v.updated : 0
+        };
+        if (entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.adMark || entry.outroRemaining !== null) {
+          out.films[k] = entry;
+        }
+      }
+    }
     if (raw.adMarks && typeof raw.adMarks === "object" && !Array.isArray(raw.adMarks)) {
       for (const [k, v] of Object.entries(raw.adMarks)) {
-        if (typeof k === "string" && k && v && Number.isFinite(v.start) && v.start >= 0 && Number.isFinite(v.duration) && v.duration >= 5 && v.duration <= 180) {
-          out.adMarks[k] = { start: Math.round(v.start), duration: Math.round(v.duration), updated: Number.isFinite(v.updated) ? v.updated : 0 };
-        }
+        if (typeof k !== "string" || !k) continue;
+        const mark = normalizeAdMark(v);
+        if (!mark) continue;
+        if (!out.films[k]) out.films[k] = { ...emptyFilm(), adMark: mark, updated: mark.updated };
+        else if (!out.films[k].adMark) out.films[k].adMark = mark;
       }
     }
     return out;
   }
   function filmKeyFromContext(context) {
     if (!context || typeof context !== "object") return "";
-    if (typeof context.movie === "string" && context.movie.trim()) return context.movie.trim().toLowerCase();
-    if (typeof context.film === "string" && context.film.trim()) return context.film.trim().toLowerCase();
+    for (const field of ["film", "movie", "slug"]) {
+      if (typeof context[field] === "string" && context[field].trim()) return context[field].trim().toLowerCase();
+    }
     if (typeof context.url === "string") {
       try {
         const p = new URL(context.url).pathname.replace(/\/+$/, "");
-        const m = p.match(/\/(?:xem-phim|phim-le|phim|tap-phim)\/([^/]+)/i);
+        const m = p.match(/\/(?:xem-phim|phim-le|phim-bo|phim|tap-phim|play|movies|tvshows|episodes)\/([^/]+)/i);
         if (m) return m[1].replace(/\.\d+$/, "").replace(/-tap-\d+.*$/i, "").toLowerCase();
       } catch {
       }
@@ -1526,44 +1557,100 @@ var SharedPlayer = (() => {
   }
   function createSkipPreferences(win) {
     let data = normalizeData(readRaw(win));
+    const refresh = () => {
+      const fresh = readRaw(win);
+      if (fresh) data = normalizeData(fresh);
+    };
+    const ensureFilm = (filmKey) => {
+      if (!data.films[filmKey]) data.films[filmKey] = emptyFilm();
+      return data.films[filmKey];
+    };
     const save = () => {
-      const entries = Object.entries(data.adMarks);
-      if (entries.length > MAX_MARKS) {
+      for (const [k, v] of Object.entries(data.films)) {
+        if (!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.adMark && v.outroRemaining === null) delete data.films[k];
+      }
+      const entries = Object.entries(data.films);
+      if (entries.length > MAX_FILMS) {
         entries.sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0));
-        data.adMarks = Object.fromEntries(entries.slice(0, MAX_MARKS));
+        data.films = Object.fromEntries(entries.slice(0, MAX_FILMS));
       }
       writeRaw(win, data);
     };
     return {
-      get() {
-        const fresh = readRaw(win);
-        if (fresh) data = normalizeData(fresh);
-        return { autoSkipIntro: data.autoSkipIntro, autoSkipAd: data.autoSkipAd };
+      get(filmKey) {
+        refresh();
+        const entry = filmKey ? data.films[filmKey] : null;
+        return {
+          autoSkipIntro: entry?.autoSkipIntro === true,
+          autoSkipAd: entry?.autoSkipAd === true,
+          autoSkipOutro: entry?.autoSkipOutro === true
+        };
       },
-      set(patch) {
-        if (typeof patch?.autoSkipIntro === "boolean") data.autoSkipIntro = patch.autoSkipIntro;
-        if (typeof patch?.autoSkipAd === "boolean") data.autoSkipAd = patch.autoSkipAd;
+      set(filmKey, patch) {
+        if (!filmKey) return { autoSkipIntro: false, autoSkipAd: false, autoSkipOutro: false };
+        refresh();
+        const entry = ensureFilm(filmKey);
+        if (typeof patch?.autoSkipIntro === "boolean") entry.autoSkipIntro = patch.autoSkipIntro;
+        if (typeof patch?.autoSkipAd === "boolean") entry.autoSkipAd = patch.autoSkipAd;
+        if (typeof patch?.autoSkipOutro === "boolean") entry.autoSkipOutro = patch.autoSkipOutro;
+        entry.updated = Date.now();
         save();
-        return { autoSkipIntro: data.autoSkipIntro, autoSkipAd: data.autoSkipAd };
+        return {
+          autoSkipIntro: entry.autoSkipIntro,
+          autoSkipAd: entry.autoSkipAd,
+          autoSkipOutro: entry.autoSkipOutro
+        };
       },
       getAdMark(filmKey) {
         if (!filmKey) return null;
-        const fresh = readRaw(win);
-        if (fresh) data = normalizeData(fresh);
-        return data.adMarks[filmKey] || null;
+        refresh();
+        return data.films[filmKey]?.adMark || null;
       },
       setAdMark(filmKey, start, end) {
         if (!filmKey || !Number.isFinite(start) || !Number.isFinite(end)) return null;
         const duration = Math.round(end - start);
         if (start < 0 || duration < 5 || duration > 180) return null;
-        const mark = { start: Math.round(start), duration, updated: Date.now() };
-        data.adMarks[filmKey] = mark;
+        refresh();
+        const now = Date.now();
+        const mark = { start: Math.round(start), duration, updated: now };
+        const entry = ensureFilm(filmKey);
+        entry.adMark = mark;
+        entry.updated = now;
         save();
         return mark;
       },
       clearAdMark(filmKey) {
-        if (!filmKey || !data.adMarks[filmKey]) return false;
-        delete data.adMarks[filmKey];
+        if (!filmKey) return false;
+        refresh();
+        if (!data.films[filmKey]?.adMark) return false;
+        data.films[filmKey].adMark = null;
+        data.films[filmKey].updated = Date.now();
+        save();
+        return true;
+      },
+      getOutroRemaining(filmKey) {
+        if (!filmKey) return null;
+        refresh();
+        const r = data.films[filmKey]?.outroRemaining;
+        return typeof r === "number" ? r : null;
+      },
+      setOutroRemaining(filmKey, remaining) {
+        if (!filmKey || !Number.isFinite(remaining)) return null;
+        const r = normalizeOutro(remaining);
+        if (r === null) return null;
+        refresh();
+        const entry = ensureFilm(filmKey);
+        entry.outroRemaining = r;
+        entry.updated = Date.now();
+        save();
+        return r;
+      },
+      clearOutroRemaining(filmKey) {
+        if (!filmKey) return false;
+        refresh();
+        if (data.films[filmKey]?.outroRemaining == null) return false;
+        data.films[filmKey].outroRemaining = null;
+        data.films[filmKey].updated = Date.now();
         save();
         return true;
       }
@@ -1757,13 +1844,13 @@ var SharedPlayer = (() => {
     settings.append(tracks);
     let trackSignature = "";
     const skipPrefs = createSkipPreferences(win);
-    let pendingAdStart = null, autoIntroKey = "", lastAutoAdKey = "", activeAdTarget = null;
+    let pendingAdStart = null, autoIntroKey = "", autoOutroKey = "", lastAutoAdKey = "", activeAdTarget = null;
     const skipSection = doc.createElement("div");
     skipSection.className = "rp-skip-section";
     settings.append(skipSection);
     const skipLabel = doc.createElement("div");
     skipLabel.className = "rp-track-label";
-    skipLabel.textContent = "B\u1ECF qua t\u1EF1 \u0111\u1ED9ng";
+    skipLabel.textContent = "B\u1ECF qua t\u1EF1 \u0111\u1ED9ng (theo phim)";
     skipSection.append(skipLabel);
     const autoIntroBtn = doc.createElement("button");
     autoIntroBtn.type = "button";
@@ -1793,17 +1880,61 @@ var SharedPlayer = (() => {
     clearMarkBtn.textContent = "X\xF3a";
     clearMarkBtn.hidden = true;
     markRow.append(clearMarkBtn);
+    const autoOutroBtn = doc.createElement("button");
+    autoOutroBtn.type = "button";
+    autoOutroBtn.className = "rp-skip-btn";
+    autoOutroBtn.dataset.rpSetting = "auto-outro";
+    autoOutroBtn.textContent = "T\u1EF1 b\u1ECF qua cu\u1ED1i video";
+    skipSection.append(autoOutroBtn);
+    const outroRow = doc.createElement("div");
+    outroRow.className = "rp-skip-row";
+    skipSection.append(outroRow);
+    const markOutroBtn = doc.createElement("button");
+    markOutroBtn.type = "button";
+    markOutroBtn.className = "rp-skip-btn";
+    markOutroBtn.dataset.rpAction = "mark-outro";
+    markOutroBtn.textContent = "\u0110\xE1nh d\u1EA5u cu\u1ED1i video";
+    outroRow.append(markOutroBtn);
+    const clearOutroBtn = doc.createElement("button");
+    clearOutroBtn.type = "button";
+    clearOutroBtn.className = "rp-skip-btn rp-skip-clear";
+    clearOutroBtn.dataset.rpAction = "clear-outro-mark";
+    clearOutroBtn.textContent = "X\xF3a";
+    clearOutroBtn.hidden = true;
+    outroRow.append(clearOutroBtn);
     autoIntroBtn.addEventListener("click", () => {
       if (locked) return;
-      const next2 = !skipPrefs.get().autoSkipIntro;
-      skipPrefs.set({ autoSkipIntro: next2 });
+      const fk = filmKeyFromContext(context);
+      if (!fk) {
+        report("Ch\u01B0a x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c phim \u0111\u1EC3 l\u01B0u c\xE0i \u0111\u1EB7t.");
+        return;
+      }
+      const next2 = !skipPrefs.get(fk).autoSkipIntro;
+      skipPrefs.set(fk, { autoSkipIntro: next2 });
       show();
       update();
     });
     autoAdBtn.addEventListener("click", () => {
       if (locked) return;
-      const next2 = !skipPrefs.get().autoSkipAd;
-      skipPrefs.set({ autoSkipAd: next2 });
+      const fk = filmKeyFromContext(context);
+      if (!fk) {
+        report("Ch\u01B0a x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c phim \u0111\u1EC3 l\u01B0u c\xE0i \u0111\u1EB7t.");
+        return;
+      }
+      const next2 = !skipPrefs.get(fk).autoSkipAd;
+      skipPrefs.set(fk, { autoSkipAd: next2 });
+      show();
+      update();
+    });
+    autoOutroBtn.addEventListener("click", () => {
+      if (locked) return;
+      const fk = filmKeyFromContext(context);
+      if (!fk) {
+        report("Ch\u01B0a x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c phim \u0111\u1EC3 l\u01B0u c\xE0i \u0111\u1EB7t.");
+        return;
+      }
+      const next2 = !skipPrefs.get(fk).autoSkipOutro;
+      skipPrefs.set(fk, { autoSkipOutro: next2 });
       show();
       update();
     });
@@ -1821,7 +1952,7 @@ var SharedPlayer = (() => {
       } else {
         const saved = skipPrefs.setAdMark(fk, pendingAdStart, nowTime);
         pendingAdStart = null;
-        if (saved) notify("\u0110\xE3 l\u01B0u m\u1ED1c QC (+" + saved.duration + "s) cho c\xE1c t\u1EADp sau.");
+        if (saved) notify("\u0110\xE3 l\u01B0u m\u1ED1c QC (" + format(saved.start) + " \u2192 " + format(saved.start + saved.duration) + ") cho phim n\xE0y.");
         else report("Kho\u1EA3ng QC ph\u1EA3i t\u1EEB 5 gi\xE2y \u0111\u1EBFn 3 ph\xFAt.");
       }
       show();
@@ -1833,6 +1964,29 @@ var SharedPlayer = (() => {
       const fk = filmKeyFromContext(context);
       if (fk) skipPrefs.clearAdMark(fk);
       notify("\u0110\xE3 x\xF3a m\u1ED1c QC c\u1EE7a phim n\xE0y.");
+      show();
+      update();
+    });
+    markOutroBtn.addEventListener("click", () => {
+      if (locked || !player.state().ready) return;
+      const fk = filmKeyFromContext(context);
+      if (!fk) {
+        report("Ch\u01B0a x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c phim \u0111\u1EC3 l\u01B0u m\u1ED1c cu\u1ED1i.");
+        return;
+      }
+      const st = player.state();
+      const remaining = st.duration - st.time;
+      const saved = skipPrefs.setOutroRemaining(fk, remaining);
+      if (saved !== null) notify("\u0110\xE3 l\u01B0u m\u1ED1c cu\u1ED1i video (c\xF2n " + format(saved) + ") cho phim n\xE0y.");
+      else report("M\u1ED1c cu\u1ED1i video ph\u1EA3i c\xF2n t\u1EEB 5 gi\xE2y \u0111\u1EBFn 10 ph\xFAt.");
+      show();
+      update();
+    });
+    clearOutroBtn.addEventListener("click", () => {
+      if (locked) return;
+      const fk = filmKeyFromContext(context);
+      if (fk) skipPrefs.clearOutroRemaining(fk);
+      notify("\u0110\xE3 x\xF3a m\u1ED1c cu\u1ED1i video c\u1EE7a phim n\xE0y.");
       show();
       update();
     });
@@ -1998,9 +2152,9 @@ var SharedPlayer = (() => {
           break;
         case "context":
           if (node.dataset.rpMode === "ad-hls" && activeAdTarget?.source === "hls") {
-            if (command("seek", Math.min(activeAdTarget.end + 3, player.state().duration - 0.5))) notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
+            if (command("seek", Math.min(activeAdTarget.end + 1, player.state().duration - 0.5))) notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
           } else if (node.dataset.rpMode === "ad-mark" && activeAdTarget?.source === "mark") {
-            if (command("seek", Math.min(player.state().time + activeAdTarget.duration + 3, player.state().duration - 0.5))) notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (+" + activeAdTarget.duration + "s)");
+            if (command("seek", Math.min(activeAdTarget.end, player.state().duration - 0.5))) notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
           } else if (node.dataset.rpMode === "intro") {
             if (options.onIntro) options.onIntro();
             else command("seek", Math.min(introEnd(), player.state().duration));
@@ -2256,31 +2410,45 @@ var SharedPlayer = (() => {
         paintTime(state.time, state.duration);
       }
       for (const node of rates.children) attr(node, "aria-pressed", Number(node.dataset.rpRate) === state.rate);
-      const sp = skipPrefs.get(), fk = filmKeyFromContext(context), userMark = fk ? skipPrefs.getAdMark(fk) : null;
+      const fk = filmKeyFromContext(context), sp = skipPrefs.get(fk), userMark = fk ? skipPrefs.getAdMark(fk) : null, outroRemaining = fk ? skipPrefs.getOutroRemaining(fk) : null;
       attr(autoIntroBtn, "aria-pressed", sp.autoSkipIntro);
-      prop(autoIntroBtn, "disabled", locked);
+      prop(autoIntroBtn, "disabled", locked || !fk);
       attr(autoAdBtn, "aria-pressed", sp.autoSkipAd);
-      prop(autoAdBtn, "disabled", locked);
-      prop(markAdBtn, "disabled", !state.ready || locked);
-      text(markAdBtn, pendingAdStart !== null ? "K\u1EBFt th\xFAc QC (t\u1EEB " + format(pendingAdStart) + ")" : userMark ? "\u0110\xE1nh d\u1EA5u l\u1EA1i QC (+" + userMark.duration + "s)" : "\u0110\xE1nh d\u1EA5u b\u1EAFt \u0111\u1EA7u QC");
+      prop(autoAdBtn, "disabled", locked || !fk);
+      attr(autoOutroBtn, "aria-pressed", sp.autoSkipOutro);
+      prop(autoOutroBtn, "disabled", locked || !fk);
+      prop(markAdBtn, "disabled", !state.ready || locked || !fk);
+      text(markAdBtn, pendingAdStart !== null ? "K\u1EBFt th\xFAc QC (t\u1EEB " + format(pendingAdStart) + ")" : userMark ? "\u0110\xE1nh d\u1EA5u l\u1EA1i QC (" + format(userMark.start) + "\u2013" + format(userMark.start + userMark.duration) + ")" : "\u0110\xE1nh d\u1EA5u b\u1EAFt \u0111\u1EA7u QC");
       prop(clearMarkBtn, "hidden", pendingAdStart === null && !userMark);
       prop(clearMarkBtn, "disabled", locked);
+      prop(markOutroBtn, "disabled", !state.ready || locked || !fk);
+      text(markOutroBtn, outroRemaining !== null ? "\u0110\u1ED5i m\u1ED1c cu\u1ED1i (c\xF2n " + format(outroRemaining) + ")" : "\u0110\xE1nh d\u1EA5u cu\u1ED1i video");
+      prop(clearOutroBtn, "hidden", outroRemaining === null);
+      prop(clearOutroBtn, "disabled", locked);
       const hlsBreaks = state.ready && !state.ad ? readPlayerAdBreaks(player) : [];
       const hlsAd = sp.autoSkipAd ? null : hlsBreaks.find((b) => state.time >= b.start - 10 && state.time < b.end - 1) || null;
-      const autoHlsAd = sp.autoSkipAd ? hlsBreaks.find((b) => state.time >= b.start - 5 && state.time < b.end) || null : null;
-      const markAd = !sp.autoSkipAd && !hlsAd && state.ready && !state.ad && userMark && state.time >= userMark.start - 10 && state.time <= userMark.start + Math.max(30, userMark.duration) ? { ...userMark, source: "mark" } : null;
-      const autoMarkAd = !autoHlsAd && sp.autoSkipAd && state.ready && !state.ad && userMark && state.time >= userMark.start - 5 && state.time < userMark.start + userMark.duration ? { ...userMark, end: userMark.start + userMark.duration, source: "mark" } : null;
+      const autoHlsAd = sp.autoSkipAd ? hlsBreaks.find((b) => state.time >= b.start - 2 && state.time < b.end) || null : null;
+      const markAd = !sp.autoSkipAd && !hlsAd && state.ready && !state.ad && userMark && state.time >= userMark.start - 10 && state.time < userMark.start + userMark.duration ? { ...userMark, end: userMark.start + userMark.duration, source: "mark" } : null;
+      const autoMarkAd = !autoHlsAd && sp.autoSkipAd && state.ready && !state.ad && userMark && state.time >= userMark.start && state.time < userMark.start + userMark.duration ? { ...userMark, end: userMark.start + userMark.duration, source: "mark" } : null;
       activeAdTarget = hlsAd || markAd;
       const epKey = (context ? [context.url, context.episodeID, context.lane].join("|") : "") || player.fingerprint?.() || "current";
       const autoAd = autoHlsAd || autoMarkAd;
       if (state.ready && !state.ad && !state.paused && sp.autoSkipAd && autoAd) {
         const adKey = epKey + "|" + autoAd.source + "|" + Math.round(autoAd.start);
-        if (adKey !== lastAutoAdKey && command("seek", Math.min(autoAd.end + 3, state.duration - 0.5))) {
+        const seekTarget = autoAd.source === "hls" ? autoAd.end + 1 : autoAd.end;
+        if (adKey !== lastAutoAdKey && command("seek", Math.min(seekTarget, state.duration - 0.5))) {
           lastAutoAdKey = adKey;
           notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + autoAd.duration + "s)");
         }
       }
-      const intro = state.ready && !state.ad && state.time < introEnd() - 5 && state.duration >= 600, nearEnd = state.ready && state.duration - state.time <= 180;
+      const remaining = state.duration - state.time;
+      const hasNext = !context || context.next !== null;
+      if (state.ready && !state.ad && !state.paused && sp.autoSkipOutro && outroRemaining !== null && state.duration >= 600 && state.time >= 30 && remaining >= 0 && remaining <= outroRemaining && !nextPending && context && hasNext && autoOutroKey !== epKey) {
+        autoOutroKey = epKey;
+        notify("T\u1EF1 \u0111\u1ED9ng b\u1ECF qua cu\u1ED1i video");
+        beginNext(contextAction);
+      }
+      const intro = state.ready && !state.ad && state.time < introEnd() - 5 && state.duration >= 600, nearEnd = state.ready && remaining <= Math.max(180, outroRemaining ?? 0);
       const videoReady = video?.nodeType === 1 ? video.readyState >= 3 : !(video?.readyState < 2);
       if (intro && !state.paused && sp.autoSkipIntro && videoReady && state.time >= 0.5 && autoIntroKey !== epKey) {
         const target = Math.min(introEnd(), state.duration);
@@ -2370,6 +2538,7 @@ var SharedPlayer = (() => {
           nextError = null;
           pendingAdStart = null;
           lastAutoAdKey = "";
+          autoOutroKey = "";
           win.clearTimeout(nextTimer);
           cancelGestures();
           settings.hidden = true;
@@ -3564,7 +3733,7 @@ function createMotchillSites() {
       { selector: '#contenedor', position: 'prepend' },
       { selector: 'main', position: 'prepend' },
       { selector: 'body', position: 'prepend' },
-    ], '.episodiotitle a[href],.episodios a[href],a[href*="/xem-phim/"],a[href*="/tap-phim/"]', doc, pageUrl);
+    ], '.episodiotitle a[href],.episodios a[href],a[href*="/xem-phim/"],a[href*="/tap-phim/"],a[href*="/episodes/"]', doc, pageUrl);
   }
 
 
@@ -3673,11 +3842,12 @@ function createMotchillSites() {
       case families.APIPHIM:
         match = path.match(/^\/play\/([^/]+)\/([^/]+)\/?$/); break;
       case families.DOO:
-        match = path.match(/^\/(phim-le)\/([^/]+)\/?$/);
-        if (match) return { slug: match[2], episode: 'full', path };
+        match = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
+        if (match) return { slug: match[1], episode: 'full', path };
         // Live: https://motchillkd.net/xem-phim/tam-sinh-tam-the-thap-ly-dao-hoa-tap-1/
         // Live: https://motchillsc.mom/tap-phim/hom-nay-troi-do-mua-bong-may-tap-1 (DooPlay episodes post type).
-        match = path.match(/^\/(?:xem-phim|tap-phim)\/(.+)-tap-(\d+)\/?$/);
+        // Live: https://motchilltv.cab/movies/... & /tvshows/... & /episodes/... (English DooPlay 2.5.5).
+        match = path.match(/^\/(?:xem-phim|tap-phim|episodes)\/(.+)-(?:tap-|episode-|\d+x)(\d+)\/?$/i);
         if (match) return { slug: match[1], episode: 'tap-' + match[2], path };
         return null;
       case families.CHIBIFLIX:
@@ -3706,9 +3876,9 @@ function createMotchillSites() {
         match = path.match(/^\/intro\/([^/]+)\/?$/);
         return match ? { slug: match[1], path, isWatch: false } : null;
       case families.DOO:
-        match = path.match(/^\/phim-bo\/([^/]+)\/?$/);
+        match = path.match(/^\/(?:phim-bo|tvshows)\/([^/]+)\/?$/);
         if (match) return { slug: match[1], path, isWatch: false };
-        match = path.match(/^\/phim-le\/([^/]+)\/?$/);
+        match = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
         return match ? { slug: match[1], path, isWatch: true } : null;
       default: return null;
     }
@@ -4142,9 +4312,10 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
     // provide its current playlist file; server buttons/DOM attributes are not
     // proof that their source is the media currently being played.
     const root = video.closest('.jwplayer');
-    if (!root?.id || !root.isConnected || typeof window.jwplayer !== 'function') return '';
+    const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+    if (!root?.id || !root.isConnected || typeof pageWin.jwplayer !== 'function') return '';
     try {
-      const player = window.jwplayer(root.id);
+      const player = pageWin.jwplayer(root.id);
       if (player?.getContainer?.() !== root || typeof player.getPlaylistItem !== 'function') return '';
       const active = [...root.querySelectorAll('video')].filter((node) => sites.visible(node)
         && !sites.isPrepared(node) && !node.closest('.jw-flag-ads,[data-ad]'));
@@ -4208,7 +4379,7 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
     const session = sessions.get(frame);
     if (!session || !['prepared', 'current'].includes(value)) return;
     session.assignedRole=value;
-    frame.contentWindow?.postMessage({ tag: channel, type: 'role', token: session.token, role: value, managed: true }, session.origin);
+    frame.contentWindow?.postMessage({ tag: channel, type: 'role', token: session.token, role: value, managed: true, presented: parentPresented && !sites.isPrepared(frame) && value === 'current' }, session.origin);
   }
   function hello(frame, session) {
     const currentRole = documentRole();
@@ -4371,6 +4542,7 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
       }
       if (data.type === 'role' && upstream?.token === data.token && data.managed && ['prepared', 'current'].includes(data.role)) {
         managed = true; role = data.role; roleFromParent = true;
+        if (typeof data.presented === 'boolean') parentPresented = data.presented;
         for (const frame of frames()) setRole(frame, role);
         document.dispatchEvent(new CustomEvent('mc-player-role', { detail: { role, managed } }));
       }
@@ -4410,24 +4582,36 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
           const operation = ++startGeneration;
           lastStarted = false;
           seekStartOff();
+          const enforceMute = () => { if (operation === startGeneration && !parentPresented && !video.muted) video.muted = true; };
           video.muted = true;
           options.beforeSeek?.(0);
-          video.currentTime = 0;
+          let sought = false;
+          try {
+            const jwRoot = video.closest?.('.jwplayer');
+            const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+            const jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null;
+            if (jwApi && typeof jwApi.seek === 'function') { jwApi.setMute?.(true); jwApi.seek(0); sought = true; }
+          } catch (_) {}
+          if (!sought) video.currentTime = 0;
           const source = video.currentSrc || video.src || '';
           // Phải quan sát seek thực tế, không coi command gửi đi là thành công.
           const start = () => {
             if (operation !== startGeneration) return;
+            enforceMute();
             if (video.currentTime > .5 || video.seeking) return;
             video.removeEventListener('seeked', start);
+            video.removeEventListener('volumechange', enforceMute);
             seekStartOff = () => {};
             Promise.resolve(video.play()).then(() => {
               if (operation !== startGeneration || video !== local || !video.isConnected || source !== (video.currentSrc || video.src || '') || video.currentTime > 3 || video.paused) return;
+              enforceMute();
               lastStarted = true;
               sendState();
             }).catch(() => { if (operation === startGeneration) { lastStarted = false; sendState(); } });
           };
           video.addEventListener('seeked', start);
-          seekStartOff = () => video.removeEventListener('seeked', start);
+          video.addEventListener('volumechange', enforceMute);
+          seekStartOff = () => { video.removeEventListener('seeked', start); video.removeEventListener('volumechange', enforceMute); };
           start();
         }
       }
@@ -4734,9 +4918,10 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
       if (epoch === generation && switching) report('switching', 'Đang tải tập mới, vui lòng chờ…', reason);
     }, noticeMs);
     const task = (async () => {
-      let candidate = null;
+      let candidate = null, lastCandidate = null;
       try {
         candidate = usable(prepared) ? prepared : warming ? await warming : null;
+        if (candidate) lastCandidate = candidate;
         for (let attempt = 0; attempt < 2; attempt++) {
           if (signal.aborted || epoch !== generation) throw abortError();
           let committing = false;
@@ -4745,6 +4930,7 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
               discard(candidate);
               candidate = await limited((s) => hooks.prepare(target, { signal: s, fresh: attempt > 0 }), signal, discard);
             }
+            lastCandidate = candidate;
             const result = await limited((s) => hooks.activate(candidate, target, { signal: s }), signal);
             if (signal.aborted || epoch !== generation) throw abortError();
             const deferred = options.activateInCommit===true && result?.deferred==='persistent';
@@ -4767,11 +4953,11 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
           }
         }
       } catch (error) {
-        discard(candidate);
         if (epoch === generation && error.name !== 'AbortError') {
-          hooks.rollback?.();
+          hooks.rollback?.(candidate || lastCandidate);
           report('error', 'Không chuyển được tập. Thử lại hoặc quay về tập hiện tại.', reason);
         }
+        discard(candidate);
         return false;
       } finally {
         clearTimeout(notice);
@@ -4781,7 +4967,7 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
     switching = task;
     return task;
   }
-  function tick(media, key, target) {
+  function tick(media, key, target, tickOptions = {}) {
     reset(key, target);
     if (!next || !media || media.ad || media.prepared || switching || state.phase === 'playing') return;
     const duration = Number(media.duration);
@@ -4791,11 +4977,13 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
     // not lose most of its content to the fixed ninety-second credits skip.
     // Actual ended remains a separate fallback below.
     const valid = Number.isFinite(duration) && duration >= 600 && Number.isFinite(time) && time > 0 && remaining >= 0;
-    if (valid && remaining <= 240 && !warmAttempted && state.phase !== 'error') warmup();
+    const autoThreshold = Number.isFinite(tickOptions.autoNextRemaining) ? tickOptions.autoNextRemaining : 90;
+    const warmThreshold = Math.max(240, autoThreshold + 120);
+    if (valid && remaining <= warmThreshold && !warmAttempted && state.phase !== 'error') warmup();
     // Ended là dự phòng, kể cả nguồn không báo duration hợp lệ. Tách guard để
     // một lần thất bại ở mốc 90s còn có thể thử lại khi thực sự ended.
     if (media.ended && !attemptedEnd) { attemptedEnd = true; go('ended'); }
-    else if (valid && !media.paused && remaining <= 90 && time >= 30 && !attemptedAuto && state.phase !== 'error') {
+    else if (tickOptions.autoNextEnabled !== false && valid && !media.paused && remaining <= autoThreshold && time >= 30 && !attemptedAuto && state.phase !== 'error') {
       attemptedAuto = true;
       go('auto');
     }
@@ -4954,9 +5142,10 @@ function createMotchillPlayerAdapters(sites) {
     // playlist and provider preload; playing through JW initializes its media.
     // Pausing its first `play` synchronously prevents metadata/buffering.
     const root = video.closest('.jwplayer');
+    const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
     let player, jwReady = false;
     try {
-      if (root?.id && typeof window.jwplayer === 'function') player = window.jwplayer(root.id);
+      if (root?.id && typeof pageWin.jwplayer === 'function') player = pageWin.jwplayer(root.id);
       jwReady = player && typeof player.getState === 'function' && player.getState()
         && typeof player.setMute === 'function' && typeof player.play === 'function';
     } catch (_) {}
@@ -5040,7 +5229,8 @@ function createMotchillPlayerLearning(sites, getPage, options = {}) {
     let sought = false;
     try {
       const jwRoot = value.closest?.('.jwplayer');
-      const jwApi = jwRoot?.id && typeof jwplayer === 'function' ? jwplayer(jwRoot.id) : null;
+      const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+      const jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null;
       if (jwApi && typeof jwApi.seek === 'function') { jwApi.seek(target); sought = true; }
     } catch (_) {}
     if (!sought) value.currentTime = target;
@@ -5084,6 +5274,7 @@ function startMotchillPlayerController(sites) {
     onNext:()=>{const hasNext=!!activePage()?.next;return Promise.resolve(nativeNavigation?.active?nativeNavigation.goNext():goNext('manual')).then(ok=>ok?'navigating':hasNext?'error':'missing');},
     playAudible:video=>customUI?.playAudible(video),initializePlayAudible:video=>customUI?.initializePlayAudible(video),setMute:(video,value)=>customUI?.setMute?.(video,value),restoreAudio:(video,value)=>customUI?.restoreAudio(video,value),replaceMedia:(video,value,signal)=>customUI?.replaceMedia(video,value,signal) });
   const players = createMotchillPlayerAdapters(sites);
+  const skipPrefsStore = typeof SharedPlayer !== 'undefined' && SharedPlayer.createSkipPreferences ? SharedPlayer.createSkipPreferences(window) : null;
   const supported = () => {
     switch (sites.detect()) {
       case sites.families.CLASSIC: // https://motchillsa.com/ (mẫu cũ)
@@ -5595,8 +5786,9 @@ function startMotchillPlayerController(sites) {
       // avoids hidden iframe Turnstile blocks, keeps the exact <video> and fullscreenElement intact.
       if (!currentFrame && !media?.frame && typeof fetch === 'function') {
         const jwRoot = media?.closest?.('.jwplayer');
+        const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
         let jwApi = null;
-        try { jwApi = jwRoot?.id && typeof jwplayer === 'function' ? jwplayer(jwRoot.id) : null; } catch (_) {}
+        try { jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null; } catch (_) {}
         if (jwApi && typeof jwApi.load === 'function') {
           try {
             const res = await fetch(url.href, { credentials: 'same-origin', signal });
@@ -5766,6 +5958,7 @@ function startMotchillPlayerController(sites) {
       }
       candidate.frame.dataset.mcRole = 'current'; candidate.frame.dataset.mcPage = JSON.stringify(candidate.page);
       candidate.frame.classList.remove('mc-prepared'); candidate.activated = true;
+      bridge.setRole(candidate.frame, 'current');
       currentFrame = candidate.frame; currentPage = { ...candidate.page, url: target.url };
       selectedServerKey = candidate.preferredServer;
       media = candidate.remote; media.muted = rollbackMuted;
@@ -5791,7 +5984,12 @@ function startMotchillPlayerController(sites) {
       if (rollbackMedia) { rollbackMedia.muted = rollbackMuted; if (!rollbackPaused) rollbackMedia.play()?.catch(() => {}); }
       rollbackMedia = null;
     },
-    discard: (candidate) => { if (!candidate.activated) candidate.frame?.remove(); },
+    discard: (candidate) => {
+      if (!candidate.activated) {
+        try { if (candidate.remote) { candidate.remote.muted = true; candidate.remote.pause(); } } catch (_) {}
+        candidate.frame?.remove();
+      }
+    },
   });
   function poll() {
     if (!supported()) return;
@@ -5856,8 +6054,19 @@ function startMotchillPlayerController(sites) {
     if (surface) { const hideSurface = !gestureReady || !locked && (!media.frame || media.state?.nativeGestures === true); if (surface.hidden !== hideSurface) surface.hidden = hideSurface; }
     if (!gestureReady) { down = null; stopHold(); }
     if (restoringServer) return; // Không dùng thời gian/ended của server cũ để tự chuyển.
+    let tickOpts = {};
+    if (skipPrefsStore && SharedPlayer.filmKeyFromContext) {
+      const fk = SharedPlayer.filmKeyFromContext({ film: info.film, slug: info.slug, url: info.url });
+      if (fk) {
+        const outroRem = skipPrefsStore.getOutroRemaining(fk);
+        const sp = skipPrefsStore.get(fk);
+        if (outroRem !== null) {
+          tickOpts = { autoNextRemaining: outroRem, autoNextEnabled: sp.autoSkipOutro };
+        }
+      }
+    }
     machine.tick({ currentTime: media.currentTime, duration: media.duration, paused: media.paused || autoSuppressed, ended: media.ended && !autoSuppressed,
-      ad: isAd }, key, transitionTarget || info.next);
+      ad: isAd }, key, transitionTarget || info.next, tickOpts);
     if (!machine.busy && machine.state.phase !== 'error') {
       const left = media.duration - media.currentTime;
       const nextVisible = !!info.next && Number.isFinite(media.duration) && media.duration > 0 && left <= 180 && left >= 0;
@@ -5940,11 +6149,13 @@ function startMotchillPlayerController(sites) {
   addEventListener('popstate', () => { if (currentFrame) location.reload(); });
   addEventListener('pagehide', event => { machine.cancel(); stopHold();if(!event.persisted){customUI?.dispose();fullscreenManager?.dispose();} });
   const guardPreparedPlayback = (e) => {
-    if (window.top === window || !bridge.managed || bridge.role !== 'prepared') return;
+    if (window.top === window) return;
+    const isHiddenPrepared = bridge.managed && bridge.role === 'prepared' || bridge.parentPresented === false;
+    if (!isHiddenPrepared) return;
     const video = e?.target?.tagName === 'VIDEO' ? e.target : sites.findVideo();
     if (!video) return;
     if (!video.muted) video.muted = true;
-    if (video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0 && !video.paused) video.pause();
+    if (bridge.role === 'prepared' && video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0 && !video.paused) video.pause();
   };
   for (const event of ['play', 'playing', 'volumechange', 'loadedmetadata', 'loadeddata', 'canplay', 'timeupdate']) document.addEventListener(event, guardPreparedPlayback, true);
   document.addEventListener('mc-player-role', event=>{
@@ -5984,6 +6195,7 @@ function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,ho
   let rollback=null,clicked=null,transferring=false,recovering=null;
   const state=()=>sites.nextProviderState();
   const page=()=>sites.read();
+  const skipPrefsStore=typeof SharedPlayer!=='undefined' && SharedPlayer.createSkipPreferences?SharedPlayer.createSkipPreferences(window):null;
   const key=()=>{const source=state();return [location.href,source?.frame.src,source?.episode.id,source && bridge.getFrame(source.frame)?.state.mediaId].join('|');};
   const ready=remote=>remote?.state?.customCapable===true && remote.state.nativeEnhanced===true && remote.readyState>=2 && remote.duration>0 && !remote.state.ad && !remote.state.error;
   // HAVE_METADATA during seek/buffering is not a different media resource.
@@ -6093,6 +6305,7 @@ function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,ho
       document.dispatchEvent(new Event('mc-before-server-change'));rollback?.media?.pause();
       bridge.setRole(old,'prepared');old.dataset.mcRole='prepared';old.hidden=true;old.style.display='none';
       candidate.frame.classList.remove('mc-native-prepared');candidate.frame.dataset.mcRole='current';candidate.frame.dataset.mcStartZero=target.historySelection?'0':'1';candidate.frame.title='Trình phát phim';candidate.activated=true;
+      bridge.setRole(candidate.frame,'current');
       currentMedia=candidate.remote;currentMedia.muted=rollback?.muted ?? false;
       // Keep Pause for an explicit server change; Next starts the new episode.
       if(['server','translation'].includes(target.intent) && rollback?.paused)currentMedia.pause();
@@ -6108,7 +6321,7 @@ function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,ho
     // A persistent child owns its rollback, including Pause/audio. Parent
     // commands here could unmute or resume an unconfirmed intermediate source.
     rollback(){if(rollback?.media && !rollback.persistent){rollback.media.muted=rollback.muted;if(!rollback.paused)rollback.media.play()?.catch(()=>{});}rollback=null;},
-    discard(candidate){if(!candidate.activated)candidate.frame.remove();},
+    discard(candidate){if(!candidate.activated){try{if(candidate.remote){candidate.remote.muted=true;candidate.remote.pause();}}catch{/* ignore */}candidate.frame.remove();}},
   },{commitTimeoutMs:45000,activateInCommit:true});
   const style=document.createElement('style');style.dataset.mcNativeNavigation='1';style.textContent='.mc-native-prepared{position:fixed!important;left:-10000px!important;top:0!important;width:640px!important;height:360px!important;opacity:0!important;pointer-events:none!important}.player-frame-stable:fullscreen{width:100vw!important;height:100vh!important;padding:0!important;background:#000}';
   function syncButtons(){
@@ -6137,7 +6350,15 @@ function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,ho
     lastURL=location.href;syncButtons();
     currentMedia=bridge.getFrame(source.frame) || null;
     if(currentMedia)hooks.poll?.(currentMedia,newKey);
-    if(!machine.busy && (!keepError || currentMedia?.ended)){const info=page(),target=override || info?.next;machine.tick({currentTime:currentMedia?.currentTime,duration:currentMedia?.duration,paused:currentMedia?.paused!==false,ended:currentMedia?.ended,ad:currentMedia?.state.ad},keepError?identity:newKey,target);}
+    if(!machine.busy && (!keepError || currentMedia?.ended)){
+      const info=page(),target=override || info?.next;
+      let tickOpts={};
+      if(skipPrefsStore && info && SharedPlayer.filmKeyFromContext){
+        const fk=SharedPlayer.filmKeyFromContext({film:info.film,slug:info.slug,url:info.url});
+        if(fk){const outroRem=skipPrefsStore.getOutroRemaining(fk),sp=skipPrefsStore.get(fk);if(outroRem!==null)tickOpts={autoNextRemaining:outroRem,autoNextEnabled:sp.autoSkipOutro};}
+      }
+      machine.tick({currentTime:currentMedia?.currentTime,duration:currentMedia?.duration,paused:currentMedia?.paused!==false,ended:currentMedia?.ended,ad:currentMedia?.state.ad},keepError?identity:newKey,target,tickOpts);
+    }
     return true;
   }
   async function transitionTo(target,reason='manual'){
@@ -6334,11 +6555,12 @@ function startMotchillTranslations(sites, controller, options = {}) {
 // controls; remote commands still cross the existing authenticated MC bridge.
 function createMotchillCustomPlayer(sites,bridge,hooks){
   if(typeof SharedPlayer==='undefined')return null;
+  const pageWin=typeof unsafeWindow==='undefined'?window:unsafeWindow;
   const nativeContract=video=>video.matches('#video') && video.closest('#player-wrap')?.querySelector('#controls #fs-btn') ? video.closest('#player-wrap'):false;
   // #video_mask is a loading poster: the provider removes it on JW ready.
   // Only persistent layout nodes identify this native controls contract.
   const enhancementRoot=()=>document.querySelector('#rp-player:has(.main-player > #player):has(#video_eps):has(#player_top)');
-  const candidate=()=>SharedPlayer.playerCandidate(window,window,{nativeContract});
+  const candidate=()=>SharedPlayer.playerCandidate(window,pageWin,{nativeContract});
   let mounted=null,probe=null,probeSource='',guardOff=null,disposed=false,observer=null,rootObserver=null;
   let localFullscreen=null,localRoot=null,persistent=null,changing=false,providerIdentity=null,resumeAlias=null,statusPanel=null,preservePause=false;
   const mobile=()=>window.matchMedia?.('(pointer: coarse)').matches===true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -6395,11 +6617,11 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
     const found=candidate();
     const fingerprint=found?SharedPlayer.playerFingerprint(found):'';
     if(probe && (!found || probe.video!==found.video || probe.api!==found.api || probeSource!==fingerprint)){probe.dispose();probe=null;}
-    if(found && !probe){probe=SharedPlayer.attachPlayer(found,{canRestoreAudio:()=>!changing && bridge.role!=='prepared' && !sites.isPrepared(found.video)});probeSource=fingerprint;}
+    if(found && !probe){probe=SharedPlayer.attachPlayer(found,{canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(found.video)});probeSource=fingerprint;}
     const own=found?.video===video,state=own?probe.state():null;
     const transfer=own && !!enhancementRoot() && found.kind==='jw' && typeof found.api.load==='function';
     const localPres=own && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role!=='prepared';
-    const provider=providerIdentity || (transfer && window.episode && {id:String(window.episode.id),movieId:String(window.episode.movieId),server:window.episode.server,season:window.episode.season_number});
+    const provider=providerIdentity || (transfer && pageWin.episode && {id:String(pageWin.episode.id),movieId:String(pageWin.episode.movieId),server:pageWin.episode.server,season:pageWin.episode.season_number});
     return {nativeEnhanced:!!own && !!enhancementRoot(),customCapable:!!own,localPresentation:localPres,playlist:transfer && state?.ready?SharedPlayer.mediaPlaylist(found.api.getPlaylistItem?.()):null,provider,changing,tracks:own?SharedPlayer.playerTracks(found):{},adBreaks:own && state?.ready && !state.ad?SharedPlayer.readPlayerAdBreaks(found):[],...(state?{ad:state.ad,initializable:state.initializable===true,load:state.load,...probe.audio()}: {})};
   }
   function commandTrack(video,group,id){const found=candidate(),state=localState(video);return !changing && state.customCapable && !state.ad && !video.error && video.readyState>=1 && found?.video===video && SharedPlayer.selectPlayerTrack(found,group,id);}
@@ -6434,7 +6656,7 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
   }
   function replaceMedia(video,value,signal){
     const found=candidate(),provider=value?.provider,playlist=SharedPlayer.mediaPlaylist(value?.playlist);
-    const original=providerIdentity || window.episode && {movieId:String(window.episode.movieId),season:window.episode.season_number};
+    const original=providerIdentity || pageWin.episode && {movieId:String(pageWin.episode.movieId),season:pageWin.episode.season_number};
     if(!persistentProvider() || found?.video!==video || !playlist || !provider || !/^[1-9]\d*$/.test(provider.id) || provider.movieId!==original?.movieId || provider.season!==original?.season || !sites.translationKey(provider.server))return Promise.reject(new Error('Không xác minh được tập mới'));
     // This provider captures resumeData once at ready. Reusing its engine must
     // not save episode 3 into episode 2's native key, including onunload's
@@ -6442,14 +6664,14 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
     // and our separate GM history keep their original identity and contents.
     if(!resumeAlias){
       try{
-        const descriptor=Object.getOwnPropertyDescriptor(window,'localStorage'),target=window.localStorage;
-        if(!descriptor?.configurable || !/^[1-9]\d*$/.test(String(window.episode?.id)))throw new Error('Không thể giữ định danh tiến độ');
-        const initial='PlayerPosition-'+window.episode.id,active=()=>providerIdentity?'PlayerPosition-'+providerIdentity.id:initial;
+        const descriptor=Object.getOwnPropertyDescriptor(pageWin,'localStorage'),target=pageWin.localStorage;
+        if(!descriptor?.configurable || !/^[1-9]\d*$/.test(String(pageWin.episode?.id)))throw new Error('Không thể giữ định danh tiến độ');
+        const initial='PlayerPosition-'+pageWin.episode.id,active=()=>providerIdentity?'PlayerPosition-'+providerIdentity.id:initial;
         const get=key=>String(key)===initial?changing?null:target.getItem(active()):target.getItem(key);
         const set=(key,text)=>{if(String(key)!==initial)target.setItem(key,text);else if(!changing)target.setItem(active(),text);};
         const remove=key=>{if(String(key)!==initial)target.removeItem(key);else if(!changing)target.removeItem(active());};
         const proxy=new Proxy(target,{get(object,key){if(key==='getItem')return get;if(key==='setItem')return set;if(key==='removeItem')return remove;if(key===initial)return get(key);const result=Reflect.get(object,key,object);return typeof result==='function'?result.bind(object):result;},set(object,key,text){if(key===initial){set(key,text);return true;}return Reflect.set(object,key,text,object);},deleteProperty(object,key){if(key===initial){remove(key);return true;}return Reflect.deleteProperty(object,key);}});
-        const getter=()=>proxy;Object.defineProperty(window,'localStorage',{...descriptor,get:getter});resumeAlias={descriptor,getter};
+        const getter=()=>proxy;Object.defineProperty(pageWin,'localStorage',{...descriptor,get:getter});resumeAlias={descriptor,getter};
       }catch(error){return Promise.reject(error);}
     }
     // A fresh source can have empty played ranges after its muted warmup.
@@ -6500,18 +6722,18 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
         // second monitor on the presentation would capture an already-tuned
         // value as its "native" config and undo the other monitor's rollback.
         localState(local.video);
-        player=SharedPlayer.attachPlayer(local,{monitorLoad:false,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && !sites.isPrepared(local.video)});player.nativeRoot=local.root;player.root=root;
+        player=SharedPlayer.attachPlayer(local,{monitorLoad:false,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(local.video)});player.nativeRoot=local.root;player.root=root;
         const mediaState=player.state;
         player.state=()=>{const value={...mediaState(),load:probe?.video===local.video && probe.api===local.api?probe.state().load:null};return changing?{...value,ready:false,initializable:false}:value;};
       }
       const ui=SharedPlayer.customPlayerControls(window,player,{autoPlay:true,nextTimeoutMs:localPresentation() || remote && media.state.nativeEnhanced?45000:undefined,
         canAutoPlay:()=>!changing && !preservePause,
-        audioPreferences,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && !sites.isPrepared(media) && media.state?.role!=='prepared',
+        audioPreferences,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(media) && media.state?.role!=='prepared',
         introSeconds:()=>localPresentation()?bridge.parentContext?.introSeconds ?? 90:hooks.introSeconds(),onIntro:()=>localPresentation()?bridge.requestIntro():hooks.onIntro(),onNext:()=>localPresentation()?bridge.requestNext():Promise.resolve(hooks.onNext()).then(ok=>ok===true || ok==='navigating'?'navigating':ok==='error'?'error':'missing'),
         isFullscreen:()=>localPresentation()?document.fullscreenElement===root:hooks.isFullscreen(),onFullscreen:()=>localPresentation()?localFullscreen.toggle(root):hooks.onFullscreen()});
       mounted={media,root,signature,player,ui};
     }
-    mounted.ui.setContext({url:page.url,episodeID:page.episodeKey,lane:page.language,server:localPresentation()?page.server:hooks.serverKey(),next:page.next});
+    mounted.ui.setContext({url:page.url,film:page.film,slug:page.slug,episodeID:page.episodeKey,lane:page.language,server:localPresentation()?page.server:hooks.serverKey(),next:page.next});
     if(remote){
       const record=waiting.get(media.frame),currentState=mounted.player.state(),ready=(currentState.ready || currentState.initializable) && !mounted.ui.shell.hidden;
       if(ready){media.frame.dataset.mcDisplay='custom';record?.panel?.dispose();if(record)record.panel=null;}
@@ -6525,7 +6747,8 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
 // END MOTCHILL SITES
 
   const sites = createMotchillSites();
-  if(window.parent!==window || sites.route(location.href) || /^\/(?:xem-phim|phim|tap-phim|phim-le|play)\//.test(location.pathname))SharedPlayer.observeHlsOwners(window);
+  const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+  if(window.parent!==window || sites.route(location.href) || /^\/(?:xem-phim|phim|tap-phim|phim-le|play)\//.test(location.pathname))SharedPlayer.observeHlsOwners(pageWin);
   MediaSiteOwner.runFamily(window,{family:'motchill',feature:'gestures',isSiteURL:value=>{const parsed=sites.url(value);return !!parsed && sites.isMotchill(parsed.hostname);},isFrameURL:value=>sites.knownEmbedPage(value),isFrameOrigin:value=>{const parsed=sites.url(value);return !!parsed && sites.embedHosts.has(parsed.hostname);}},()=>{
   sites.runWhenAllowed(() => {
   const controller = startMotchillPlayerController(sites);

@@ -1,5 +1,5 @@
 const KEY='media.skip.prefs.v1';
-const MAX_MARKS=200;
+const MAX_FILMS=200;
 
 function readRaw(win){
   for(const gm of [typeof GM_getValue==='function'?GM_getValue:null,win?.GM_getValue]){
@@ -17,16 +17,46 @@ function writeRaw(win,data){
   try{win?.localStorage?.setItem(KEY,json);}catch{/* blocked storage */}
   return wroteGm;
 }
+function normalizeAdMark(v){
+  if(!v || typeof v!=='object')return null;
+  if(!Number.isFinite(v.start) || v.start<0 || !Number.isFinite(v.duration) || v.duration<5 || v.duration>180)return null;
+  return {start:Math.round(v.start),duration:Math.round(v.duration),updated:Number.isFinite(v.updated)?v.updated:0};
+}
+function normalizeOutro(v){
+  if(!Number.isFinite(v))return null;
+  const r=Math.round(v);
+  return r>=5 && r<=600?r:null;
+}
+function emptyFilm(){
+  return {autoSkipIntro:false,autoSkipAd:false,autoSkipOutro:false,adMark:null,outroRemaining:null,updated:0};
+}
 function normalizeData(raw){
-  const out={autoSkipIntro:false,autoSkipAd:false,adMarks:{}};
+  const out={films:{}};
   if(!raw || typeof raw!=='object')return out;
-  out.autoSkipIntro=raw.autoSkipIntro===true;
-  out.autoSkipAd=raw.autoSkipAd===true;
+  if(raw.films && typeof raw.films==='object' && !Array.isArray(raw.films)){
+    for(const [k,v] of Object.entries(raw.films)){
+      if(typeof k!=='string' || !k || !v || typeof v!=='object' || Array.isArray(v))continue;
+      const entry={
+        autoSkipIntro:v.autoSkipIntro===true,
+        autoSkipAd:v.autoSkipAd===true,
+        autoSkipOutro:v.autoSkipOutro===true,
+        adMark:normalizeAdMark(v.adMark),
+        outroRemaining:normalizeOutro(v.outroRemaining),
+        updated:Number.isFinite(v.updated)?v.updated:0,
+      };
+      if(entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.adMark || entry.outroRemaining!==null){
+        out.films[k]=entry;
+      }
+    }
+  }
+  // Migrate legacy v1 adMarks keyed by filmKey without copying old global booleans onto every film.
   if(raw.adMarks && typeof raw.adMarks==='object' && !Array.isArray(raw.adMarks)){
     for(const [k,v] of Object.entries(raw.adMarks)){
-      if(typeof k==='string' && k && v && Number.isFinite(v.start) && v.start>=0 && Number.isFinite(v.duration) && v.duration>=5 && v.duration<=180){
-        out.adMarks[k]={start:Math.round(v.start),duration:Math.round(v.duration),updated:Number.isFinite(v.updated)?v.updated:0};
-      }
+      if(typeof k!=='string' || !k)continue;
+      const mark=normalizeAdMark(v);
+      if(!mark)continue;
+      if(!out.films[k])out.films[k]={...emptyFilm(),adMark:mark,updated:mark.updated};
+      else if(!out.films[k].adMark)out.films[k].adMark=mark;
     }
   }
   return out;
@@ -34,12 +64,13 @@ function normalizeData(raw){
 
 export function filmKeyFromContext(context){
   if(!context || typeof context!=='object')return '';
-  if(typeof context.movie==='string' && context.movie.trim())return context.movie.trim().toLowerCase();
-  if(typeof context.film==='string' && context.film.trim())return context.film.trim().toLowerCase();
+  for(const field of ['film','movie','slug']){
+    if(typeof context[field]==='string' && context[field].trim())return context[field].trim().toLowerCase();
+  }
   if(typeof context.url==='string'){
     try{
       const p=new URL(context.url).pathname.replace(/\/+$/,'');
-      const m=p.match(/\/(?:xem-phim|phim-le|phim|tap-phim)\/([^/]+)/i);
+      const m=p.match(/\/(?:xem-phim|phim-le|phim-bo|phim|tap-phim|play|movies|tvshows|episodes)\/([^/]+)/i);
       if(m)return m[1].replace(/\.\d+$/,'').replace(/-tap-\d+.*$/i,'').toLowerCase();
     }catch{/* invalid url */}
   }
@@ -48,44 +79,100 @@ export function filmKeyFromContext(context){
 
 export function createSkipPreferences(win){
   let data=normalizeData(readRaw(win));
+  const refresh=()=>{
+    const fresh=readRaw(win);
+    if(fresh)data=normalizeData(fresh);
+  };
+  const ensureFilm=(filmKey)=>{
+    if(!data.films[filmKey])data.films[filmKey]=emptyFilm();
+    return data.films[filmKey];
+  };
   const save=()=>{
-    const entries=Object.entries(data.adMarks);
-    if(entries.length>MAX_MARKS){
+    for(const [k,v] of Object.entries(data.films)){
+      if(!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.adMark && v.outroRemaining===null)delete data.films[k];
+    }
+    const entries=Object.entries(data.films);
+    if(entries.length>MAX_FILMS){
       entries.sort((a,b)=>(b[1].updated||0)-(a[1].updated||0));
-      data.adMarks=Object.fromEntries(entries.slice(0,MAX_MARKS));
+      data.films=Object.fromEntries(entries.slice(0,MAX_FILMS));
     }
     writeRaw(win,data);
   };
   return {
-    get(){
-      const fresh=readRaw(win);
-      if(fresh)data=normalizeData(fresh);
-      return {autoSkipIntro:data.autoSkipIntro,autoSkipAd:data.autoSkipAd};
+    get(filmKey){
+      refresh();
+      const entry=filmKey?data.films[filmKey]:null;
+      return {
+        autoSkipIntro:entry?.autoSkipIntro===true,
+        autoSkipAd:entry?.autoSkipAd===true,
+        autoSkipOutro:entry?.autoSkipOutro===true,
+      };
     },
-    set(patch){
-      if(typeof patch?.autoSkipIntro==='boolean')data.autoSkipIntro=patch.autoSkipIntro;
-      if(typeof patch?.autoSkipAd==='boolean')data.autoSkipAd=patch.autoSkipAd;
+    set(filmKey,patch){
+      if(!filmKey)return {autoSkipIntro:false,autoSkipAd:false,autoSkipOutro:false};
+      refresh();
+      const entry=ensureFilm(filmKey);
+      if(typeof patch?.autoSkipIntro==='boolean')entry.autoSkipIntro=patch.autoSkipIntro;
+      if(typeof patch?.autoSkipAd==='boolean')entry.autoSkipAd=patch.autoSkipAd;
+      if(typeof patch?.autoSkipOutro==='boolean')entry.autoSkipOutro=patch.autoSkipOutro;
+      entry.updated=Date.now();
       save();
-      return {autoSkipIntro:data.autoSkipIntro,autoSkipAd:data.autoSkipAd};
+      return {
+        autoSkipIntro:entry.autoSkipIntro,
+        autoSkipAd:entry.autoSkipAd,
+        autoSkipOutro:entry.autoSkipOutro,
+      };
     },
     getAdMark(filmKey){
       if(!filmKey)return null;
-      const fresh=readRaw(win);
-      if(fresh)data=normalizeData(fresh);
-      return data.adMarks[filmKey] || null;
+      refresh();
+      return data.films[filmKey]?.adMark || null;
     },
     setAdMark(filmKey,start,end){
       if(!filmKey || !Number.isFinite(start) || !Number.isFinite(end))return null;
       const duration=Math.round(end-start);
       if(start<0 || duration<5 || duration>180)return null;
-      const mark={start:Math.round(start),duration,updated:Date.now()};
-      data.adMarks[filmKey]=mark;
+      refresh();
+      const now=Date.now();
+      const mark={start:Math.round(start),duration,updated:now};
+      const entry=ensureFilm(filmKey);
+      entry.adMark=mark;
+      entry.updated=now;
       save();
       return mark;
     },
     clearAdMark(filmKey){
-      if(!filmKey || !data.adMarks[filmKey])return false;
-      delete data.adMarks[filmKey];
+      if(!filmKey)return false;
+      refresh();
+      if(!data.films[filmKey]?.adMark)return false;
+      data.films[filmKey].adMark=null;
+      data.films[filmKey].updated=Date.now();
+      save();
+      return true;
+    },
+    getOutroRemaining(filmKey){
+      if(!filmKey)return null;
+      refresh();
+      const r=data.films[filmKey]?.outroRemaining;
+      return typeof r==='number'?r:null;
+    },
+    setOutroRemaining(filmKey,remaining){
+      if(!filmKey || !Number.isFinite(remaining))return null;
+      const r=normalizeOutro(remaining);
+      if(r===null)return null;
+      refresh();
+      const entry=ensureFilm(filmKey);
+      entry.outroRemaining=r;
+      entry.updated=Date.now();
+      save();
+      return r;
+    },
+    clearOutroRemaining(filmKey){
+      if(!filmKey)return false;
+      refresh();
+      if(data.films[filmKey]?.outroRemaining==null)return false;
+      data.films[filmKey].outroRemaining=null;
+      data.films[filmKey].updated=Date.now();
       save();
       return true;
     },

@@ -2,11 +2,12 @@
 // controls; remote commands still cross the existing authenticated MC bridge.
 function createMotchillCustomPlayer(sites,bridge,hooks){
   if(typeof SharedPlayer==='undefined')return null;
+  const pageWin=typeof unsafeWindow==='undefined'?window:unsafeWindow;
   const nativeContract=video=>video.matches('#video') && video.closest('#player-wrap')?.querySelector('#controls #fs-btn') ? video.closest('#player-wrap'):false;
   // #video_mask is a loading poster: the provider removes it on JW ready.
   // Only persistent layout nodes identify this native controls contract.
   const enhancementRoot=()=>document.querySelector('#rp-player:has(.main-player > #player):has(#video_eps):has(#player_top)');
-  const candidate=()=>SharedPlayer.playerCandidate(window,window,{nativeContract});
+  const candidate=()=>SharedPlayer.playerCandidate(window,pageWin,{nativeContract});
   let mounted=null,probe=null,probeSource='',guardOff=null,disposed=false,observer=null,rootObserver=null;
   let localFullscreen=null,localRoot=null,persistent=null,changing=false,providerIdentity=null,resumeAlias=null,statusPanel=null,preservePause=false;
   const mobile=()=>window.matchMedia?.('(pointer: coarse)').matches===true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -63,11 +64,11 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
     const found=candidate();
     const fingerprint=found?SharedPlayer.playerFingerprint(found):'';
     if(probe && (!found || probe.video!==found.video || probe.api!==found.api || probeSource!==fingerprint)){probe.dispose();probe=null;}
-    if(found && !probe){probe=SharedPlayer.attachPlayer(found,{canRestoreAudio:()=>!changing && bridge.role!=='prepared' && !sites.isPrepared(found.video)});probeSource=fingerprint;}
+    if(found && !probe){probe=SharedPlayer.attachPlayer(found,{canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(found.video)});probeSource=fingerprint;}
     const own=found?.video===video,state=own?probe.state():null;
     const transfer=own && !!enhancementRoot() && found.kind==='jw' && typeof found.api.load==='function';
     const localPres=own && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role!=='prepared';
-    const provider=providerIdentity || (transfer && window.episode && {id:String(window.episode.id),movieId:String(window.episode.movieId),server:window.episode.server,season:window.episode.season_number});
+    const provider=providerIdentity || (transfer && pageWin.episode && {id:String(pageWin.episode.id),movieId:String(pageWin.episode.movieId),server:pageWin.episode.server,season:pageWin.episode.season_number});
     return {nativeEnhanced:!!own && !!enhancementRoot(),customCapable:!!own,localPresentation:localPres,playlist:transfer && state?.ready?SharedPlayer.mediaPlaylist(found.api.getPlaylistItem?.()):null,provider,changing,tracks:own?SharedPlayer.playerTracks(found):{},adBreaks:own && state?.ready && !state.ad?SharedPlayer.readPlayerAdBreaks(found):[],...(state?{ad:state.ad,initializable:state.initializable===true,load:state.load,...probe.audio()}: {})};
   }
   function commandTrack(video,group,id){const found=candidate(),state=localState(video);return !changing && state.customCapable && !state.ad && !video.error && video.readyState>=1 && found?.video===video && SharedPlayer.selectPlayerTrack(found,group,id);}
@@ -102,7 +103,7 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
   }
   function replaceMedia(video,value,signal){
     const found=candidate(),provider=value?.provider,playlist=SharedPlayer.mediaPlaylist(value?.playlist);
-    const original=providerIdentity || window.episode && {movieId:String(window.episode.movieId),season:window.episode.season_number};
+    const original=providerIdentity || pageWin.episode && {movieId:String(pageWin.episode.movieId),season:pageWin.episode.season_number};
     if(!persistentProvider() || found?.video!==video || !playlist || !provider || !/^[1-9]\d*$/.test(provider.id) || provider.movieId!==original?.movieId || provider.season!==original?.season || !sites.translationKey(provider.server))return Promise.reject(new Error('Không xác minh được tập mới'));
     // This provider captures resumeData once at ready. Reusing its engine must
     // not save episode 3 into episode 2's native key, including onunload's
@@ -110,14 +111,14 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
     // and our separate GM history keep their original identity and contents.
     if(!resumeAlias){
       try{
-        const descriptor=Object.getOwnPropertyDescriptor(window,'localStorage'),target=window.localStorage;
-        if(!descriptor?.configurable || !/^[1-9]\d*$/.test(String(window.episode?.id)))throw new Error('Không thể giữ định danh tiến độ');
-        const initial='PlayerPosition-'+window.episode.id,active=()=>providerIdentity?'PlayerPosition-'+providerIdentity.id:initial;
+        const descriptor=Object.getOwnPropertyDescriptor(pageWin,'localStorage'),target=pageWin.localStorage;
+        if(!descriptor?.configurable || !/^[1-9]\d*$/.test(String(pageWin.episode?.id)))throw new Error('Không thể giữ định danh tiến độ');
+        const initial='PlayerPosition-'+pageWin.episode.id,active=()=>providerIdentity?'PlayerPosition-'+providerIdentity.id:initial;
         const get=key=>String(key)===initial?changing?null:target.getItem(active()):target.getItem(key);
         const set=(key,text)=>{if(String(key)!==initial)target.setItem(key,text);else if(!changing)target.setItem(active(),text);};
         const remove=key=>{if(String(key)!==initial)target.removeItem(key);else if(!changing)target.removeItem(active());};
         const proxy=new Proxy(target,{get(object,key){if(key==='getItem')return get;if(key==='setItem')return set;if(key==='removeItem')return remove;if(key===initial)return get(key);const result=Reflect.get(object,key,object);return typeof result==='function'?result.bind(object):result;},set(object,key,text){if(key===initial){set(key,text);return true;}return Reflect.set(object,key,text,object);},deleteProperty(object,key){if(key===initial){remove(key);return true;}return Reflect.deleteProperty(object,key);}});
-        const getter=()=>proxy;Object.defineProperty(window,'localStorage',{...descriptor,get:getter});resumeAlias={descriptor,getter};
+        const getter=()=>proxy;Object.defineProperty(pageWin,'localStorage',{...descriptor,get:getter});resumeAlias={descriptor,getter};
       }catch(error){return Promise.reject(error);}
     }
     // A fresh source can have empty played ranges after its muted warmup.
@@ -168,18 +169,18 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
         // second monitor on the presentation would capture an already-tuned
         // value as its "native" config and undo the other monitor's rollback.
         localState(local.video);
-        player=SharedPlayer.attachPlayer(local,{monitorLoad:false,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && !sites.isPrepared(local.video)});player.nativeRoot=local.root;player.root=root;
+        player=SharedPlayer.attachPlayer(local,{monitorLoad:false,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(local.video)});player.nativeRoot=local.root;player.root=root;
         const mediaState=player.state;
         player.state=()=>{const value={...mediaState(),load:probe?.video===local.video && probe.api===local.api?probe.state().load:null};return changing?{...value,ready:false,initializable:false}:value;};
       }
       const ui=SharedPlayer.customPlayerControls(window,player,{autoPlay:true,nextTimeoutMs:localPresentation() || remote && media.state.nativeEnhanced?45000:undefined,
         canAutoPlay:()=>!changing && !preservePause,
-        audioPreferences,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && !sites.isPrepared(media) && media.state?.role!=='prepared',
+        audioPreferences,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(media) && media.state?.role!=='prepared',
         introSeconds:()=>localPresentation()?bridge.parentContext?.introSeconds ?? 90:hooks.introSeconds(),onIntro:()=>localPresentation()?bridge.requestIntro():hooks.onIntro(),onNext:()=>localPresentation()?bridge.requestNext():Promise.resolve(hooks.onNext()).then(ok=>ok===true || ok==='navigating'?'navigating':ok==='error'?'error':'missing'),
         isFullscreen:()=>localPresentation()?document.fullscreenElement===root:hooks.isFullscreen(),onFullscreen:()=>localPresentation()?localFullscreen.toggle(root):hooks.onFullscreen()});
       mounted={media,root,signature,player,ui};
     }
-    mounted.ui.setContext({url:page.url,episodeID:page.episodeKey,lane:page.language,server:localPresentation()?page.server:hooks.serverKey(),next:page.next});
+    mounted.ui.setContext({url:page.url,film:page.film,slug:page.slug,episodeID:page.episodeKey,lane:page.language,server:localPresentation()?page.server:hooks.serverKey(),next:page.next});
     if(remote){
       const record=waiting.get(media.frame),currentState=mounted.player.state(),ready=(currentState.ready || currentState.initializable) && !mounted.ui.shell.hidden;
       if(ready){media.frame.dataset.mcDisplay='custom';record?.panel?.dispose();if(record)record.panel=null;}

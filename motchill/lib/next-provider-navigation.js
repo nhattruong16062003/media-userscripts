@@ -6,6 +6,7 @@ function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,ho
   let rollback=null,clicked=null,transferring=false,recovering=null;
   const state=()=>sites.nextProviderState();
   const page=()=>sites.read();
+  const skipPrefsStore=typeof SharedPlayer!=='undefined' && SharedPlayer.createSkipPreferences?SharedPlayer.createSkipPreferences(window):null;
   const key=()=>{const source=state();return [location.href,source?.frame.src,source?.episode.id,source && bridge.getFrame(source.frame)?.state.mediaId].join('|');};
   const ready=remote=>remote?.state?.customCapable===true && remote.state.nativeEnhanced===true && remote.readyState>=2 && remote.duration>0 && !remote.state.ad && !remote.state.error;
   // HAVE_METADATA during seek/buffering is not a different media resource.
@@ -115,6 +116,7 @@ function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,ho
       document.dispatchEvent(new Event('mc-before-server-change'));rollback?.media?.pause();
       bridge.setRole(old,'prepared');old.dataset.mcRole='prepared';old.hidden=true;old.style.display='none';
       candidate.frame.classList.remove('mc-native-prepared');candidate.frame.dataset.mcRole='current';candidate.frame.dataset.mcStartZero=target.historySelection?'0':'1';candidate.frame.title='Trình phát phim';candidate.activated=true;
+      bridge.setRole(candidate.frame,'current');
       currentMedia=candidate.remote;currentMedia.muted=rollback?.muted ?? false;
       // Keep Pause for an explicit server change; Next starts the new episode.
       if(['server','translation'].includes(target.intent) && rollback?.paused)currentMedia.pause();
@@ -130,7 +132,7 @@ function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,ho
     // A persistent child owns its rollback, including Pause/audio. Parent
     // commands here could unmute or resume an unconfirmed intermediate source.
     rollback(){if(rollback?.media && !rollback.persistent){rollback.media.muted=rollback.muted;if(!rollback.paused)rollback.media.play()?.catch(()=>{});}rollback=null;},
-    discard(candidate){if(!candidate.activated)candidate.frame.remove();},
+    discard(candidate){if(!candidate.activated){try{if(candidate.remote){candidate.remote.muted=true;candidate.remote.pause();}}catch{/* ignore */}candidate.frame.remove();}},
   },{commitTimeoutMs:45000,activateInCommit:true});
   const style=document.createElement('style');style.dataset.mcNativeNavigation='1';style.textContent='.mc-native-prepared{position:fixed!important;left:-10000px!important;top:0!important;width:640px!important;height:360px!important;opacity:0!important;pointer-events:none!important}.player-frame-stable:fullscreen{width:100vw!important;height:100vh!important;padding:0!important;background:#000}';
   function syncButtons(){
@@ -159,7 +161,15 @@ function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,ho
     lastURL=location.href;syncButtons();
     currentMedia=bridge.getFrame(source.frame) || null;
     if(currentMedia)hooks.poll?.(currentMedia,newKey);
-    if(!machine.busy && (!keepError || currentMedia?.ended)){const info=page(),target=override || info?.next;machine.tick({currentTime:currentMedia?.currentTime,duration:currentMedia?.duration,paused:currentMedia?.paused!==false,ended:currentMedia?.ended,ad:currentMedia?.state.ad},keepError?identity:newKey,target);}
+    if(!machine.busy && (!keepError || currentMedia?.ended)){
+      const info=page(),target=override || info?.next;
+      let tickOpts={};
+      if(skipPrefsStore && info && SharedPlayer.filmKeyFromContext){
+        const fk=SharedPlayer.filmKeyFromContext({film:info.film,slug:info.slug,url:info.url});
+        if(fk){const outroRem=skipPrefsStore.getOutroRemaining(fk),sp=skipPrefsStore.get(fk);if(outroRem!==null)tickOpts={autoNextRemaining:outroRem,autoNextEnabled:sp.autoSkipOutro};}
+      }
+      machine.tick({currentTime:currentMedia?.currentTime,duration:currentMedia?.duration,paused:currentMedia?.paused!==false,ended:currentMedia?.ended,ad:currentMedia?.state.ad},keepError?identity:newKey,target,tickOpts);
+    }
     return true;
   }
   async function transitionTo(target,reason='manual'){

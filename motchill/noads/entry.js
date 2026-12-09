@@ -226,7 +226,8 @@
       .container-aam,
       .container-aam-player,
       #popup-overlay,
-      .hide-qc {
+      .hide-qc,
+      .mc-toast {
         display: none !important;
       }
     `);
@@ -301,6 +302,7 @@
     // ins được loader Revive clone nhưng giữ data-revive-id, CSS tiếp tục khớp.
     addStyle(`
       .catfish-banner,
+      aside[aria-label="Quảng cáo"],
       .home-rail-mini-banner,
       .site-rail-ad,
       .site-rail-promo,

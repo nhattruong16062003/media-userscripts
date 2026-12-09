@@ -260,11 +260,12 @@ function createMotchillSites() {
       case families.APIPHIM:
         match = path.match(/^\/play\/([^/]+)\/([^/]+)\/?$/); break;
       case families.DOO:
-        match = path.match(/^\/(phim-le)\/([^/]+)\/?$/);
-        if (match) return { slug: match[2], episode: 'full', path };
+        match = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
+        if (match) return { slug: match[1], episode: 'full', path };
         // Live: https://motchillkd.net/xem-phim/tam-sinh-tam-the-thap-ly-dao-hoa-tap-1/
         // Live: https://motchillsc.mom/tap-phim/hom-nay-troi-do-mua-bong-may-tap-1 (DooPlay episodes post type).
-        match = path.match(/^\/(?:xem-phim|tap-phim)\/(.+)-tap-(\d+)\/?$/);
+        // Live: https://motchilltv.cab/movies/... & /tvshows/... & /episodes/... (English DooPlay 2.5.5).
+        match = path.match(/^\/(?:xem-phim|tap-phim|episodes)\/(.+)-(?:tap-|episode-|\d+x)(\d+)\/?$/i);
         if (match) return { slug: match[1], episode: 'tap-' + match[2], path };
         return null;
       case families.CHIBIFLIX:
@@ -293,9 +294,9 @@ function createMotchillSites() {
         match = path.match(/^\/intro\/([^/]+)\/?$/);
         return match ? { slug: match[1], path, isWatch: false } : null;
       case families.DOO:
-        match = path.match(/^\/phim-bo\/([^/]+)\/?$/);
+        match = path.match(/^\/(?:phim-bo|tvshows)\/([^/]+)\/?$/);
         if (match) return { slug: match[1], path, isWatch: false };
-        match = path.match(/^\/phim-le\/([^/]+)\/?$/);
+        match = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
         return match ? { slug: match[1], path, isWatch: true } : null;
       default: return null;
     }

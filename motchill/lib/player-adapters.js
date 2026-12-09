@@ -146,9 +146,10 @@ function createMotchillPlayerAdapters(sites) {
     // playlist and provider preload; playing through JW initializes its media.
     // Pausing its first `play` synchronously prevents metadata/buffering.
     const root = video.closest('.jwplayer');
+    const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
     let player, jwReady = false;
     try {
-      if (root?.id && typeof window.jwplayer === 'function') player = window.jwplayer(root.id);
+      if (root?.id && typeof pageWin.jwplayer === 'function') player = pageWin.jwplayer(root.id);
       jwReady = player && typeof player.getState === 'function' && player.getState()
         && typeof player.setMute === 'function' && typeof player.play === 'function';
     } catch (_) {}

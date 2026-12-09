@@ -123,9 +123,10 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
       if (epoch === generation && switching) report('switching', 'Đang tải tập mới, vui lòng chờ…', reason);
     }, noticeMs);
     const task = (async () => {
-      let candidate = null;
+      let candidate = null, lastCandidate = null;
       try {
         candidate = usable(prepared) ? prepared : warming ? await warming : null;
+        if (candidate) lastCandidate = candidate;
         for (let attempt = 0; attempt < 2; attempt++) {
           if (signal.aborted || epoch !== generation) throw abortError();
           let committing = false;
@@ -134,6 +135,7 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
               discard(candidate);
               candidate = await limited((s) => hooks.prepare(target, { signal: s, fresh: attempt > 0 }), signal, discard);
             }
+            lastCandidate = candidate;
             const result = await limited((s) => hooks.activate(candidate, target, { signal: s }), signal);
             if (signal.aborted || epoch !== generation) throw abortError();
             const deferred = options.activateInCommit===true && result?.deferred==='persistent';
@@ -156,11 +158,11 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
           }
         }
       } catch (error) {
-        discard(candidate);
         if (epoch === generation && error.name !== 'AbortError') {
-          hooks.rollback?.();
+          hooks.rollback?.(candidate || lastCandidate);
           report('error', 'Không chuyển được tập. Thử lại hoặc quay về tập hiện tại.', reason);
         }
+        discard(candidate);
         return false;
       } finally {
         clearTimeout(notice);
@@ -170,7 +172,7 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
     switching = task;
     return task;
   }
-  function tick(media, key, target) {
+  function tick(media, key, target, tickOptions = {}) {
     reset(key, target);
     if (!next || !media || media.ad || media.prepared || switching || state.phase === 'playing') return;
     const duration = Number(media.duration);
@@ -180,11 +182,13 @@ function createMotchillEpisodeMachine(hooks, options = {}) {
     // not lose most of its content to the fixed ninety-second credits skip.
     // Actual ended remains a separate fallback below.
     const valid = Number.isFinite(duration) && duration >= 600 && Number.isFinite(time) && time > 0 && remaining >= 0;
-    if (valid && remaining <= 240 && !warmAttempted && state.phase !== 'error') warmup();
+    const autoThreshold = Number.isFinite(tickOptions.autoNextRemaining) ? tickOptions.autoNextRemaining : 90;
+    const warmThreshold = Math.max(240, autoThreshold + 120);
+    if (valid && remaining <= warmThreshold && !warmAttempted && state.phase !== 'error') warmup();
     // Ended là dự phòng, kể cả nguồn không báo duration hợp lệ. Tách guard để
     // một lần thất bại ở mốc 90s còn có thể thử lại khi thực sự ended.
     if (media.ended && !attemptedEnd) { attemptedEnd = true; go('ended'); }
-    else if (valid && !media.paused && remaining <= 90 && time >= 30 && !attemptedAuto && state.phase !== 'error') {
+    else if (tickOptions.autoNextEnabled !== false && valid && !media.paused && remaining <= autoThreshold && time >= 30 && !attemptedAuto && state.phase !== 'error') {
       attemptedAuto = true;
       go('auto');
     }

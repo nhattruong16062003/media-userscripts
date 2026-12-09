@@ -62,7 +62,8 @@ function createMotchillPlayerLearning(sites, getPage, options = {}) {
     let sought = false;
     try {
       const jwRoot = value.closest?.('.jwplayer');
-      const jwApi = jwRoot?.id && typeof jwplayer === 'function' ? jwplayer(jwRoot.id) : null;
+      const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+      const jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null;
       if (jwApi && typeof jwApi.seek === 'function') { jwApi.seek(target); sought = true; }
     } catch (_) {}
     if (!sought) value.currentTime = target;
@@ -106,6 +107,7 @@ function startMotchillPlayerController(sites) {
     onNext:()=>{const hasNext=!!activePage()?.next;return Promise.resolve(nativeNavigation?.active?nativeNavigation.goNext():goNext('manual')).then(ok=>ok?'navigating':hasNext?'error':'missing');},
     playAudible:video=>customUI?.playAudible(video),initializePlayAudible:video=>customUI?.initializePlayAudible(video),setMute:(video,value)=>customUI?.setMute?.(video,value),restoreAudio:(video,value)=>customUI?.restoreAudio(video,value),replaceMedia:(video,value,signal)=>customUI?.replaceMedia(video,value,signal) });
   const players = createMotchillPlayerAdapters(sites);
+  const skipPrefsStore = typeof SharedPlayer !== 'undefined' && SharedPlayer.createSkipPreferences ? SharedPlayer.createSkipPreferences(window) : null;
   const supported = () => {
     switch (sites.detect()) {
       case sites.families.CLASSIC: // https://motchillsa.com/ (mẫu cũ)
@@ -617,8 +619,9 @@ function startMotchillPlayerController(sites) {
       // avoids hidden iframe Turnstile blocks, keeps the exact <video> and fullscreenElement intact.
       if (!currentFrame && !media?.frame && typeof fetch === 'function') {
         const jwRoot = media?.closest?.('.jwplayer');
+        const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
         let jwApi = null;
-        try { jwApi = jwRoot?.id && typeof jwplayer === 'function' ? jwplayer(jwRoot.id) : null; } catch (_) {}
+        try { jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null; } catch (_) {}
         if (jwApi && typeof jwApi.load === 'function') {
           try {
             const res = await fetch(url.href, { credentials: 'same-origin', signal });
@@ -788,6 +791,7 @@ function startMotchillPlayerController(sites) {
       }
       candidate.frame.dataset.mcRole = 'current'; candidate.frame.dataset.mcPage = JSON.stringify(candidate.page);
       candidate.frame.classList.remove('mc-prepared'); candidate.activated = true;
+      bridge.setRole(candidate.frame, 'current');
       currentFrame = candidate.frame; currentPage = { ...candidate.page, url: target.url };
       selectedServerKey = candidate.preferredServer;
       media = candidate.remote; media.muted = rollbackMuted;
@@ -813,7 +817,12 @@ function startMotchillPlayerController(sites) {
       if (rollbackMedia) { rollbackMedia.muted = rollbackMuted; if (!rollbackPaused) rollbackMedia.play()?.catch(() => {}); }
       rollbackMedia = null;
     },
-    discard: (candidate) => { if (!candidate.activated) candidate.frame?.remove(); },
+    discard: (candidate) => {
+      if (!candidate.activated) {
+        try { if (candidate.remote) { candidate.remote.muted = true; candidate.remote.pause(); } } catch (_) {}
+        candidate.frame?.remove();
+      }
+    },
   });
   function poll() {
     if (!supported()) return;
@@ -878,8 +887,19 @@ function startMotchillPlayerController(sites) {
     if (surface) { const hideSurface = !gestureReady || !locked && (!media.frame || media.state?.nativeGestures === true); if (surface.hidden !== hideSurface) surface.hidden = hideSurface; }
     if (!gestureReady) { down = null; stopHold(); }
     if (restoringServer) return; // Không dùng thời gian/ended của server cũ để tự chuyển.
+    let tickOpts = {};
+    if (skipPrefsStore && SharedPlayer.filmKeyFromContext) {
+      const fk = SharedPlayer.filmKeyFromContext({ film: info.film, slug: info.slug, url: info.url });
+      if (fk) {
+        const outroRem = skipPrefsStore.getOutroRemaining(fk);
+        const sp = skipPrefsStore.get(fk);
+        if (outroRem !== null) {
+          tickOpts = { autoNextRemaining: outroRem, autoNextEnabled: sp.autoSkipOutro };
+        }
+      }
+    }
     machine.tick({ currentTime: media.currentTime, duration: media.duration, paused: media.paused || autoSuppressed, ended: media.ended && !autoSuppressed,
-      ad: isAd }, key, transitionTarget || info.next);
+      ad: isAd }, key, transitionTarget || info.next, tickOpts);
     if (!machine.busy && machine.state.phase !== 'error') {
       const left = media.duration - media.currentTime;
       const nextVisible = !!info.next && Number.isFinite(media.duration) && media.duration > 0 && left <= 180 && left >= 0;
@@ -962,11 +982,13 @@ function startMotchillPlayerController(sites) {
   addEventListener('popstate', () => { if (currentFrame) location.reload(); });
   addEventListener('pagehide', event => { machine.cancel(); stopHold();if(!event.persisted){customUI?.dispose();fullscreenManager?.dispose();} });
   const guardPreparedPlayback = (e) => {
-    if (window.top === window || !bridge.managed || bridge.role !== 'prepared') return;
+    if (window.top === window) return;
+    const isHiddenPrepared = bridge.managed && bridge.role === 'prepared' || bridge.parentPresented === false;
+    if (!isHiddenPrepared) return;
     const video = e?.target?.tagName === 'VIDEO' ? e.target : sites.findVideo();
     if (!video) return;
     if (!video.muted) video.muted = true;
-    if (video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0 && !video.paused) video.pause();
+    if (bridge.role === 'prepared' && video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0 && !video.paused) video.pause();
   };
   for (const event of ['play', 'playing', 'volumechange', 'loadedmetadata', 'loadeddata', 'canplay', 'timeupdate']) document.addEventListener(event, guardPreparedPlayback, true);
   document.addEventListener('mc-player-role', event=>{

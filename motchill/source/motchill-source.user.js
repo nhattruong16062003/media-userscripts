@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - mở bản trực tiếp
 // @namespace    motchill-source
-// @version      6.0.28
+// @version      6.0.29
 // @author       zic
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
 // @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/source/motchill-source.user.js
@@ -693,7 +693,7 @@ function createMotchillSites() {
       { selector: '#contenedor', position: 'prepend' },
       { selector: 'main', position: 'prepend' },
       { selector: 'body', position: 'prepend' },
-    ], '.episodiotitle a[href],.episodios a[href],a[href*="/xem-phim/"],a[href*="/tap-phim/"]', doc, pageUrl);
+    ], '.episodiotitle a[href],.episodios a[href],a[href*="/xem-phim/"],a[href*="/tap-phim/"],a[href*="/episodes/"]', doc, pageUrl);
   }
 
 
@@ -802,11 +802,12 @@ function createMotchillSites() {
       case families.APIPHIM:
         match = path.match(/^\/play\/([^/]+)\/([^/]+)\/?$/); break;
       case families.DOO:
-        match = path.match(/^\/(phim-le)\/([^/]+)\/?$/);
-        if (match) return { slug: match[2], episode: 'full', path };
+        match = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
+        if (match) return { slug: match[1], episode: 'full', path };
         // Live: https://motchillkd.net/xem-phim/tam-sinh-tam-the-thap-ly-dao-hoa-tap-1/
         // Live: https://motchillsc.mom/tap-phim/hom-nay-troi-do-mua-bong-may-tap-1 (DooPlay episodes post type).
-        match = path.match(/^\/(?:xem-phim|tap-phim)\/(.+)-tap-(\d+)\/?$/);
+        // Live: https://motchilltv.cab/movies/... & /tvshows/... & /episodes/... (English DooPlay 2.5.5).
+        match = path.match(/^\/(?:xem-phim|tap-phim|episodes)\/(.+)-(?:tap-|episode-|\d+x)(\d+)\/?$/i);
         if (match) return { slug: match[1], episode: 'tap-' + match[2], path };
         return null;
       case families.CHIBIFLIX:
@@ -835,9 +836,9 @@ function createMotchillSites() {
         match = path.match(/^\/intro\/([^/]+)\/?$/);
         return match ? { slug: match[1], path, isWatch: false } : null;
       case families.DOO:
-        match = path.match(/^\/phim-bo\/([^/]+)\/?$/);
+        match = path.match(/^\/(?:phim-bo|tvshows)\/([^/]+)\/?$/);
         if (match) return { slug: match[1], path, isWatch: false };
-        match = path.match(/^\/phim-le\/([^/]+)\/?$/);
+        match = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
         return match ? { slug: match[1], path, isWatch: true } : null;
       default: return null;
     }
@@ -1271,9 +1272,10 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
     // provide its current playlist file; server buttons/DOM attributes are not
     // proof that their source is the media currently being played.
     const root = video.closest('.jwplayer');
-    if (!root?.id || !root.isConnected || typeof window.jwplayer !== 'function') return '';
+    const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+    if (!root?.id || !root.isConnected || typeof pageWin.jwplayer !== 'function') return '';
     try {
-      const player = window.jwplayer(root.id);
+      const player = pageWin.jwplayer(root.id);
       if (player?.getContainer?.() !== root || typeof player.getPlaylistItem !== 'function') return '';
       const active = [...root.querySelectorAll('video')].filter((node) => sites.visible(node)
         && !sites.isPrepared(node) && !node.closest('.jw-flag-ads,[data-ad]'));
@@ -1337,7 +1339,7 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
     const session = sessions.get(frame);
     if (!session || !['prepared', 'current'].includes(value)) return;
     session.assignedRole=value;
-    frame.contentWindow?.postMessage({ tag: channel, type: 'role', token: session.token, role: value, managed: true }, session.origin);
+    frame.contentWindow?.postMessage({ tag: channel, type: 'role', token: session.token, role: value, managed: true, presented: parentPresented && !sites.isPrepared(frame) && value === 'current' }, session.origin);
   }
   function hello(frame, session) {
     const currentRole = documentRole();
@@ -1500,6 +1502,7 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
       }
       if (data.type === 'role' && upstream?.token === data.token && data.managed && ['prepared', 'current'].includes(data.role)) {
         managed = true; role = data.role; roleFromParent = true;
+        if (typeof data.presented === 'boolean') parentPresented = data.presented;
         for (const frame of frames()) setRole(frame, role);
         document.dispatchEvent(new CustomEvent('mc-player-role', { detail: { role, managed } }));
       }
@@ -1539,24 +1542,36 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
           const operation = ++startGeneration;
           lastStarted = false;
           seekStartOff();
+          const enforceMute = () => { if (operation === startGeneration && !parentPresented && !video.muted) video.muted = true; };
           video.muted = true;
           options.beforeSeek?.(0);
-          video.currentTime = 0;
+          let sought = false;
+          try {
+            const jwRoot = video.closest?.('.jwplayer');
+            const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+            const jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null;
+            if (jwApi && typeof jwApi.seek === 'function') { jwApi.setMute?.(true); jwApi.seek(0); sought = true; }
+          } catch (_) {}
+          if (!sought) video.currentTime = 0;
           const source = video.currentSrc || video.src || '';
           // Phải quan sát seek thực tế, không coi command gửi đi là thành công.
           const start = () => {
             if (operation !== startGeneration) return;
+            enforceMute();
             if (video.currentTime > .5 || video.seeking) return;
             video.removeEventListener('seeked', start);
+            video.removeEventListener('volumechange', enforceMute);
             seekStartOff = () => {};
             Promise.resolve(video.play()).then(() => {
               if (operation !== startGeneration || video !== local || !video.isConnected || source !== (video.currentSrc || video.src || '') || video.currentTime > 3 || video.paused) return;
+              enforceMute();
               lastStarted = true;
               sendState();
             }).catch(() => { if (operation === startGeneration) { lastStarted = false; sendState(); } });
           };
           video.addEventListener('seeked', start);
-          seekStartOff = () => video.removeEventListener('seeked', start);
+          video.addEventListener('volumechange', enforceMute);
+          seekStartOff = () => { video.removeEventListener('seeked', start); video.removeEventListener('volumechange', enforceMute); };
           start();
         }
       }

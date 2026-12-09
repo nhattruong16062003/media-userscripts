@@ -71,16 +71,21 @@ export function customPlayerControls(win,player,options={}) {
   for(const rate of [.75,1,1.25,1.5,2]){const node=doc.createElement('button');node.type='button';node.className='rp-speed';node.dataset.rpRate=String(rate);node.textContent=rate+'x';node.addEventListener('click',()=>{if(!locked){command('rate',rate);settings.hidden=true;show();update();}});rates.append(node);}
   const tracks=doc.createElement('div');tracks.className='rp-player-tracks';settings.append(tracks);let trackSignature='';
   const skipPrefs=createSkipPreferences(win);
-  let pendingAdStart=null,autoIntroKey='',lastAutoAdKey='',activeAdTarget=null;
+  let pendingAdStart=null,autoIntroKey='',autoOutroKey='',lastAutoAdKey='',activeAdTarget=null;
   const skipSection=doc.createElement('div');skipSection.className='rp-skip-section';settings.append(skipSection);
-  const skipLabel=doc.createElement('div');skipLabel.className='rp-track-label';skipLabel.textContent='Bỏ qua tự động';skipSection.append(skipLabel);
+  const skipLabel=doc.createElement('div');skipLabel.className='rp-track-label';skipLabel.textContent='Bỏ qua tự động (theo phim)';skipSection.append(skipLabel);
   const autoIntroBtn=doc.createElement('button');autoIntroBtn.type='button';autoIntroBtn.className='rp-skip-btn';autoIntroBtn.dataset.rpSetting='auto-intro';autoIntroBtn.textContent='Tự bỏ qua giới thiệu';skipSection.append(autoIntroBtn);
   const autoAdBtn=doc.createElement('button');autoAdBtn.type='button';autoAdBtn.className='rp-skip-btn';autoAdBtn.dataset.rpSetting='auto-ad';autoAdBtn.textContent='Tự bỏ qua QC video';skipSection.append(autoAdBtn);
   const markRow=doc.createElement('div');markRow.className='rp-skip-row';skipSection.append(markRow);
   const markAdBtn=doc.createElement('button');markAdBtn.type='button';markAdBtn.className='rp-skip-btn';markAdBtn.dataset.rpAction='mark-ad';markAdBtn.textContent='Đánh dấu bắt đầu QC';markRow.append(markAdBtn);
   const clearMarkBtn=doc.createElement('button');clearMarkBtn.type='button';clearMarkBtn.className='rp-skip-btn rp-skip-clear';clearMarkBtn.dataset.rpAction='clear-ad-mark';clearMarkBtn.textContent='Xóa';clearMarkBtn.hidden=true;markRow.append(clearMarkBtn);
-  autoIntroBtn.addEventListener('click',()=>{if(locked)return;const next=!skipPrefs.get().autoSkipIntro;skipPrefs.set({autoSkipIntro:next});show();update();});
-  autoAdBtn.addEventListener('click',()=>{if(locked)return;const next=!skipPrefs.get().autoSkipAd;skipPrefs.set({autoSkipAd:next});show();update();});
+  const autoOutroBtn=doc.createElement('button');autoOutroBtn.type='button';autoOutroBtn.className='rp-skip-btn';autoOutroBtn.dataset.rpSetting='auto-outro';autoOutroBtn.textContent='Tự bỏ qua cuối video';skipSection.append(autoOutroBtn);
+  const outroRow=doc.createElement('div');outroRow.className='rp-skip-row';skipSection.append(outroRow);
+  const markOutroBtn=doc.createElement('button');markOutroBtn.type='button';markOutroBtn.className='rp-skip-btn';markOutroBtn.dataset.rpAction='mark-outro';markOutroBtn.textContent='Đánh dấu cuối video';outroRow.append(markOutroBtn);
+  const clearOutroBtn=doc.createElement('button');clearOutroBtn.type='button';clearOutroBtn.className='rp-skip-btn rp-skip-clear';clearOutroBtn.dataset.rpAction='clear-outro-mark';clearOutroBtn.textContent='Xóa';clearOutroBtn.hidden=true;outroRow.append(clearOutroBtn);
+  autoIntroBtn.addEventListener('click',()=>{if(locked)return;const fk=filmKeyFromContext(context);if(!fk){report('Chưa xác định được phim để lưu cài đặt.');return;}const next=!skipPrefs.get(fk).autoSkipIntro;skipPrefs.set(fk,{autoSkipIntro:next});show();update();});
+  autoAdBtn.addEventListener('click',()=>{if(locked)return;const fk=filmKeyFromContext(context);if(!fk){report('Chưa xác định được phim để lưu cài đặt.');return;}const next=!skipPrefs.get(fk).autoSkipAd;skipPrefs.set(fk,{autoSkipAd:next});show();update();});
+  autoOutroBtn.addEventListener('click',()=>{if(locked)return;const fk=filmKeyFromContext(context);if(!fk){report('Chưa xác định được phim để lưu cài đặt.');return;}const next=!skipPrefs.get(fk).autoSkipOutro;skipPrefs.set(fk,{autoSkipOutro:next});show();update();});
   markAdBtn.addEventListener('click',()=>{
     if(locked || !player.state().ready)return;
     const fk=filmKeyFromContext(context);
@@ -92,7 +97,7 @@ export function customPlayerControls(win,player,options={}) {
     }else{
       const saved=skipPrefs.setAdMark(fk,pendingAdStart,nowTime);
       pendingAdStart=null;
-      if(saved)notify('Đã lưu mốc QC (+'+saved.duration+'s) cho các tập sau.');
+      if(saved)notify('Đã lưu mốc QC ('+format(saved.start)+' → '+format(saved.start+saved.duration)+') cho phim này.');
       else report('Khoảng QC phải từ 5 giây đến 3 phút.');
     }
     show();update();
@@ -103,6 +108,24 @@ export function customPlayerControls(win,player,options={}) {
     const fk=filmKeyFromContext(context);
     if(fk)skipPrefs.clearAdMark(fk);
     notify('Đã xóa mốc QC của phim này.');
+    show();update();
+  });
+  markOutroBtn.addEventListener('click',()=>{
+    if(locked || !player.state().ready)return;
+    const fk=filmKeyFromContext(context);
+    if(!fk){report('Chưa xác định được phim để lưu mốc cuối.');return;}
+    const st=player.state();
+    const remaining=st.duration-st.time;
+    const saved=skipPrefs.setOutroRemaining(fk,remaining);
+    if(saved!==null)notify('Đã lưu mốc cuối video (còn '+format(saved)+') cho phim này.');
+    else report('Mốc cuối video phải còn từ 5 giây đến 10 phút.');
+    show();update();
+  });
+  clearOutroBtn.addEventListener('click',()=>{
+    if(locked)return;
+    const fk=filmKeyFromContext(context);
+    if(fk)skipPrefs.clearOutroRemaining(fk);
+    notify('Đã xóa mốc cuối video của phim này.');
     show();update();
   });
   const loadDetail=doc.createElement('div');loadDetail.className='rp-load-detail';settings.append(loadDetail);
@@ -139,8 +162,8 @@ export function customPlayerControls(win,player,options={}) {
       case 'lock':setLocked(true);break;
       case 'settings':settings.hidden=!settings.hidden;show();break;
       case 'context':
-        if(node.dataset.rpMode==='ad-hls' && activeAdTarget?.source==='hls'){if(command('seek',Math.min(activeAdTarget.end+3,player.state().duration-0.5)))notify('Đã bỏ qua quảng cáo ('+activeAdTarget.duration+'s)');}
-        else if(node.dataset.rpMode==='ad-mark' && activeAdTarget?.source==='mark'){if(command('seek',Math.min(player.state().time+activeAdTarget.duration+3,player.state().duration-0.5)))notify('Đã bỏ qua quảng cáo (+'+activeAdTarget.duration+'s)');}
+        if(node.dataset.rpMode==='ad-hls' && activeAdTarget?.source==='hls'){if(command('seek',Math.min(activeAdTarget.end+1,player.state().duration-0.5)))notify('Đã bỏ qua quảng cáo ('+activeAdTarget.duration+'s)');}
+        else if(node.dataset.rpMode==='ad-mark' && activeAdTarget?.source==='mark'){if(command('seek',Math.min(activeAdTarget.end,player.state().duration-0.5)))notify('Đã bỏ qua quảng cáo ('+activeAdTarget.duration+'s)');}
         else if(node.dataset.rpMode==='intro'){if(options.onIntro)options.onIntro();else command('seek',Math.min(introEnd(),player.state().duration));}
         else beginNext(node);
         break;
@@ -209,25 +232,39 @@ export function customPlayerControls(win,player,options={}) {
     icon(lock,locked?'lock':'unlock');attr(lock,'aria-label',locked?'Mở khóa màn hình':'Khóa màn hình');
     if(!scrubbing && (chromeVisible&&!locked || state.paused)){prop(seek,'max',String(Math.max(1,state.duration)));prop(seek,'value',String(state.time));paintTime(state.time,state.duration);}
     for(const node of rates.children)attr(node,'aria-pressed',Number(node.dataset.rpRate)===state.rate);
-    const sp=skipPrefs.get(),fk=filmKeyFromContext(context),userMark=fk?skipPrefs.getAdMark(fk):null;
-    attr(autoIntroBtn,'aria-pressed',sp.autoSkipIntro);prop(autoIntroBtn,'disabled',locked);
-    attr(autoAdBtn,'aria-pressed',sp.autoSkipAd);prop(autoAdBtn,'disabled',locked);
-    prop(markAdBtn,'disabled',!state.ready || locked);
-    text(markAdBtn,pendingAdStart!==null?'Kết thúc QC (từ '+format(pendingAdStart)+')':userMark?'Đánh dấu lại QC (+'+userMark.duration+'s)':'Đánh dấu bắt đầu QC');
+    const fk=filmKeyFromContext(context),sp=skipPrefs.get(fk),userMark=fk?skipPrefs.getAdMark(fk):null,outroRemaining=fk?skipPrefs.getOutroRemaining(fk):null;
+    attr(autoIntroBtn,'aria-pressed',sp.autoSkipIntro);prop(autoIntroBtn,'disabled',locked || !fk);
+    attr(autoAdBtn,'aria-pressed',sp.autoSkipAd);prop(autoAdBtn,'disabled',locked || !fk);
+    attr(autoOutroBtn,'aria-pressed',sp.autoSkipOutro);prop(autoOutroBtn,'disabled',locked || !fk);
+    prop(markAdBtn,'disabled',!state.ready || locked || !fk);
+    text(markAdBtn,pendingAdStart!==null?'Kết thúc QC (từ '+format(pendingAdStart)+')':userMark?'Đánh dấu lại QC ('+format(userMark.start)+'–'+format(userMark.start+userMark.duration)+')':'Đánh dấu bắt đầu QC');
     prop(clearMarkBtn,'hidden',pendingAdStart===null && !userMark);prop(clearMarkBtn,'disabled',locked);
+    prop(markOutroBtn,'disabled',!state.ready || locked || !fk);
+    text(markOutroBtn,outroRemaining!==null?'Đổi mốc cuối (còn '+format(outroRemaining)+')':'Đánh dấu cuối video');
+    prop(clearOutroBtn,'hidden',outroRemaining===null);prop(clearOutroBtn,'disabled',locked);
     const hlsBreaks=state.ready && !state.ad?readPlayerAdBreaks(player):[];
     const hlsAd=sp.autoSkipAd?null:hlsBreaks.find(b=>state.time>=b.start-10 && state.time<b.end-1) || null;
-    const autoHlsAd=sp.autoSkipAd?hlsBreaks.find(b=>state.time>=b.start-5 && state.time<b.end) || null:null;
-    const markAd=!sp.autoSkipAd && !hlsAd && state.ready && !state.ad && userMark && state.time>=userMark.start-10 && state.time<=userMark.start+Math.max(30,userMark.duration)?{...userMark,source:'mark'}:null;
-    const autoMarkAd=!autoHlsAd && sp.autoSkipAd && state.ready && !state.ad && userMark && state.time>=userMark.start-5 && state.time<userMark.start+userMark.duration?{...userMark,end:userMark.start+userMark.duration,source:'mark'}:null;
+    // Luồng tự động HLS (đọc từ code): bỏ qua trước 2s và sau 1s quảng cáo.
+    const autoHlsAd=sp.autoSkipAd?hlsBreaks.find(b=>state.time>=b.start-2 && state.time<b.end) || null:null;
+    const markAd=!sp.autoSkipAd && !hlsAd && state.ready && !state.ad && userMark && state.time>=userMark.start-10 && state.time<userMark.start+userMark.duration?{...userMark,end:userMark.start+userMark.duration,source:'mark'}:null;
+    // Luồng thủ công (userMark): bỏ đúng mốc đã set, không cộng thêm trước 2s / sau 1s.
+    const autoMarkAd=!autoHlsAd && sp.autoSkipAd && state.ready && !state.ad && userMark && state.time>=userMark.start && state.time<userMark.start+userMark.duration?{...userMark,end:userMark.start+userMark.duration,source:'mark'}:null;
     activeAdTarget=hlsAd || markAd;
     const epKey=(context?[context.url,context.episodeID,context.lane].join('|'):'') || player.fingerprint?.() || 'current';
     const autoAd=autoHlsAd || autoMarkAd;
     if(state.ready && !state.ad && !state.paused && sp.autoSkipAd && autoAd){
       const adKey=epKey+'|'+autoAd.source+'|'+Math.round(autoAd.start);
-      if(adKey!==lastAutoAdKey && command('seek',Math.min(autoAd.end+3,state.duration-0.5))){lastAutoAdKey=adKey;notify('Đã bỏ qua quảng cáo ('+autoAd.duration+'s)');}
+      const seekTarget=autoAd.source==='hls'?autoAd.end+1:autoAd.end;
+      if(adKey!==lastAutoAdKey && command('seek',Math.min(seekTarget,state.duration-0.5))){lastAutoAdKey=adKey;notify('Đã bỏ qua quảng cáo ('+autoAd.duration+'s)');}
     }
-    const intro=state.ready && !state.ad && state.time<introEnd()-5 && state.duration>=600,nearEnd=state.ready && state.duration-state.time<=180;
+    const remaining=state.duration-state.time;
+    const hasNext=!context || context.next!==null;
+    if(state.ready && !state.ad && !state.paused && sp.autoSkipOutro && outroRemaining!==null && state.duration>=600 && state.time>=30 && remaining>=0 && remaining<=outroRemaining && !nextPending && context && hasNext && autoOutroKey!==epKey){
+      autoOutroKey=epKey;
+      notify('Tự động bỏ qua cuối video');
+      beginNext(contextAction);
+    }
+    const intro=state.ready && !state.ad && state.time<introEnd()-5 && state.duration>=600,nearEnd=state.ready && remaining<=Math.max(180,outroRemaining ?? 0);
     const videoReady=video?.nodeType===1?video.readyState>=3:!(video?.readyState<2);
     if(intro && !state.paused && sp.autoSkipIntro && videoReady && state.time>=0.5 && autoIntroKey!==epKey){
       const target=Math.min(introEnd(),state.duration);
@@ -273,7 +310,7 @@ export function customPlayerControls(win,player,options={}) {
   };
   if(nativeMode){center.remove();chrome.remove();settings.remove();surface.remove();root.addEventListener('click',nativeClick,true);root.addEventListener('click',nativeVolume,true);root.addEventListener('pointerup',nativeVolume,true);}
   root.append(shell);update();if(locked)revealLock();
-  return {shell,surface,update,syncLocked(value){setLocked(!!value,false);},setContext(value){const key=c=>c ? [c.url,c.episodeID,c.lane,c.server].join('|') : '';const oldKey=key(context);context=value;if(oldKey && oldKey!==key(value)){nextPending=null;nextError=null;pendingAdStart=null;lastAutoAdKey='';win.clearTimeout(nextTimer);cancelGestures();settings.hidden=true;if(!inFullscreen())setLocked(false);}update();},
+  return {shell,surface,update,syncLocked(value){setLocked(!!value,false);},setContext(value){const key=c=>c ? [c.url,c.episodeID,c.lane,c.server].join('|') : '';const oldKey=key(context);context=value;if(oldKey && oldKey!==key(value)){nextPending=null;nextError=null;pendingAdStart=null;lastAutoAdKey='';autoOutroKey='';win.clearTimeout(nextTimer);cancelGestures();settings.hidden=true;if(!inFullscreen())setLocked(false);}update();},
     requestResult(status){if(status!=='navigating')finishNext(status);},
     dispose(){if(disposed)return;checkpointAudio();disposed=true;win.clearInterval(loadTimer);root.removeEventListener('click',nativeClick,true);root.removeEventListener('click',nativeVolume,true);root.removeEventListener('pointerup',nativeVolume,true);offGestures();offPlayer?.();nativeObserver.disconnect();for(const timer of [hideTimer,lockTimer,tipTimer,noticeTimer,errorTimer,nextErrorTimer,nextTimer,scrubTimer])win.clearTimeout(timer);for(const name of mediaEvents)video.removeEventListener(name,changed);for(const name of inputEvents)shell.removeEventListener(name,block);doc.removeEventListener('fullscreenchange',fsChanged);doc.removeEventListener('visibilitychange',changed);win.removeEventListener('blur',cancelScrub);win.removeEventListener('pointerup',releaseScrub);win.removeEventListener('keydown',lockedKey,true);win.removeEventListener('keyup',lockedKey,true);win.removeEventListener('pagehide',checkpointAudio);restoreNative();if(positioned)root.style.position=originalPosition;shell.remove();},
   };
