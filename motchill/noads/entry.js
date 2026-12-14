@@ -225,6 +225,7 @@
       .cat-header-wrapper,
       .container-aam,
       .container-aam-player,
+      .aam-banner-wrapper,
       #popup-overlay,
       .hide-qc,
       .mc-toast {
@@ -285,6 +286,9 @@
     // 3) Ẩn banner, nút "AD Blocker" giả, popup, nút quảng cáo nhấp nháy.
     addStyle(`
       .ads-banner,
+      [class*="ads-banner-"],
+      .ads-catfish,
+      .ads-stack,
       .popup-ads-banner,
       div:has(> button[aria-label="Button handle hide all ads"]),
       .fixed.inset-0:has(.no-ads-under),

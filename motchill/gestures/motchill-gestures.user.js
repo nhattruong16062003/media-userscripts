@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      6.0.29
+// @version      6.0.30
 // @author       zic
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
 // @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
@@ -3380,7 +3380,7 @@ function createMotchillSites() {
     // Next.js dùng cho nhiều website. Kết hợp runtime với nhận dạng ứng dụng,
     // layout phim hoặc schema RSC mà adapter thực sự đọc; không dùng domain.
     const nextApp = [...doc.querySelectorAll('meta[name="application-name"],meta[property="og:site_name"]')]
-      .some((el) => normalize(el.getAttribute('content')) === 'motchill');
+      .some((el) => /^motchill/i.test(normalize(el.getAttribute('content'))));
     const nextLayout = doc.querySelector('main#main-content') && [...doc.querySelectorAll('a[href]')]
       .some((el) => /^\/phim\/[^/]+(?:\/[^/]+)?\/?$/.test(url(el.getAttribute('href'), pageUrl)?.pathname || ''));
     if (nextRuntime && (nextApp || nextLayout || nextData(doc, pageUrl)
@@ -3390,10 +3390,11 @@ function createMotchillSites() {
     if (/^\/xem-phim\/[^/]+\/[^/]+\/?$/.test(path)
       && episodeLinks.some((entry) => /^\/xem-phim\/[^/]+\/[^/]+\/?$/.test(entry))) return families.CLASSIC;
     // Dẫn chứng live: https://motchillcu.mx/phim/thuong-cong-chua/tap-1-sv-0
-    // Cùng source: https://motchillt.si/ (đã đọc HTML, không suy ra bằng tên miền).
+    // Cùng source: https://motchillt.si/, https://motchillr.biz/, https://motchillnn.com/ (MotchillTV).
     if (/\/themes\/ophim-theme-motchill[^/]*\//.test(sources)
+      || (/\/themes\/motchill\//.test(sources) && (doc.querySelector('.streaming-server,#player-video,.list-episode,.list-films') || episodeLinks.some((entry) => /^\/[^/]+\/tap-[^/]+\/?$/i.test(entry))))
       || (doc.querySelector('.tip-change-server,.server-episode-block,.phoneContent')
-        && episodeLinks.some((entry) => /^\/phim\/[^/]+\/[^/]+\/?$/.test(entry)))) return families.OPHIM;
+        && episodeLinks.some((entry) => /^\/(?:phim\/)?[^/]+\/[^/]+\/?$/.test(entry)))) return families.OPHIM;
     // Wrapper là kiểu nhúng, không phải một framework. Chỉ nhận iframe trang Motchill,
     // không coi iframe quảng cáo/YouTube/trình phát m3u8 là bản web gốc.
     if ([...doc.querySelectorAll('iframe[src]')].some((el) => {
@@ -3836,7 +3837,9 @@ function createMotchillSites() {
       case families.CLASSIC:
         match = path.match(/^\/xem-phim\/([^/]+)\/([^/]+)\/?$/); break;
       case families.OPHIM:
-        match = path.match(/^\/(?:phim|xem-phim)\/([^/]+)\/([^/]+)\/?$/); break;
+        match = path.match(/^\/(?:phim|xem-phim)\/([^/]+)\/([^/]+)\/?$/)
+          || path.match(/^\/(?!(?:danh-sach|the-loai|quoc-gia|nam|tim-kiem|phim|xem-phim)\/)([^/]+)\/(tap-[^/]+)\/?$/i);
+        break;
       case families.NEXT: case families.MYUI:
         match = path.match(/^\/phim\/([^/]+)\/([^/]+)\/?$/); break;
       case families.APIPHIM:
@@ -3869,7 +3872,11 @@ function createMotchillSites() {
       case families.CLASSIC:
         match = path.match(/^\/(?:xem-phim|phim)\/([^/]+)\/?$/);
         return match ? { slug: match[1], path, isWatch: false } : null;
-      case families.OPHIM: case families.NEXT: case families.NEXT_REVIVE: case families.MYUI: case families.CHIBIFLIX:
+      case families.OPHIM:
+        match = path.match(/^\/phim\/([^/]+)\/?$/)
+          || path.match(/^\/(?!(?:danh-sach|the-loai|quoc-gia|nam|tim-kiem)\/)([a-z0-9-]+)-\d{3,}\/?$/i);
+        return match ? { slug: match[1], path, isWatch: false } : null;
+      case families.NEXT: case families.NEXT_REVIVE: case families.MYUI: case families.CHIBIFLIX:
         match = path.match(/^\/phim\/([^/]+)\/?$/);
         return match ? { slug: match[1], path, isWatch: false } : null;
       case families.APIPHIM:
@@ -3925,8 +3932,8 @@ function createMotchillSites() {
   }
   function episodeKey(value) {
     const normalized = normalize(value);
-    if (/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?(?:full|full-hd|hoan-tat|movie)(?:-(?:sv|src)-.*)?$/.test(normalized)) return 'full';
-    const match = normalized.match(/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?0*(\d+)(?:-(?:sv|src)-.*)?$/);
+    if (/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?(?:full|full-hd|hoan-tat|movie)(?:-(?:sv|src)-.*|-\d{4,})?$/.test(normalized)) return 'full';
+    const match = normalized.match(/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?0*(\d+)(?:-(?:sv|src)-.*|-\d{4,})?$/);
     return match ? 'ep:' + Number(match[1]) : 'special:' + normalized;
   }
 
