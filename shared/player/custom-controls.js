@@ -71,10 +71,14 @@ export function customPlayerControls(win,player,options={}) {
   for(const rate of [.75,1,1.25,1.5,2]){const node=doc.createElement('button');node.type='button';node.className='rp-speed';node.dataset.rpRate=String(rate);node.textContent=rate+'x';node.addEventListener('click',()=>{if(!locked){command('rate',rate);settings.hidden=true;show();update();}});rates.append(node);}
   const tracks=doc.createElement('div');tracks.className='rp-player-tracks';settings.append(tracks);let trackSignature='';
   const skipPrefs=createSkipPreferences(win);
-  let pendingAdStart=null,autoIntroKey='',autoOutroKey='',lastAutoAdKey='',activeAdTarget=null;
+  let pendingIntroStart=null,pendingAdStart=null,autoIntroKey='',autoOutroKey='',lastAutoAdKey='',activeAdTarget=null;
   const skipSection=doc.createElement('div');skipSection.className='rp-skip-section';settings.append(skipSection);
   const skipLabel=doc.createElement('div');skipLabel.className='rp-track-label';skipLabel.textContent='Bỏ qua tự động (theo phim)';skipSection.append(skipLabel);
   const autoIntroBtn=doc.createElement('button');autoIntroBtn.type='button';autoIntroBtn.className='rp-skip-btn';autoIntroBtn.dataset.rpSetting='auto-intro';autoIntroBtn.textContent='Tự bỏ qua giới thiệu';skipSection.append(autoIntroBtn);
+  const introRow=doc.createElement('div');introRow.className='rp-skip-row';skipSection.append(introRow);
+  const markIntroStartBtn=doc.createElement('button');markIntroStartBtn.type='button';markIntroStartBtn.className='rp-skip-btn';markIntroStartBtn.dataset.rpAction='mark-intro-start';markIntroStartBtn.textContent='Đầu intro';introRow.append(markIntroStartBtn);
+  const markIntroEndBtn=doc.createElement('button');markIntroEndBtn.type='button';markIntroEndBtn.className='rp-skip-btn';markIntroEndBtn.dataset.rpAction='mark-intro-end';markIntroEndBtn.textContent='Cuối intro';introRow.append(markIntroEndBtn);
+  const clearIntroBtn=doc.createElement('button');clearIntroBtn.type='button';clearIntroBtn.className='rp-skip-btn rp-skip-clear';clearIntroBtn.dataset.rpAction='clear-intro-mark';clearIntroBtn.textContent='Xóa';clearIntroBtn.hidden=true;introRow.append(clearIntroBtn);
   const autoAdBtn=doc.createElement('button');autoAdBtn.type='button';autoAdBtn.className='rp-skip-btn';autoAdBtn.dataset.rpSetting='auto-ad';autoAdBtn.textContent='Tự bỏ qua QC video';skipSection.append(autoAdBtn);
   const markRow=doc.createElement('div');markRow.className='rp-skip-row';skipSection.append(markRow);
   const markAdBtn=doc.createElement('button');markAdBtn.type='button';markAdBtn.className='rp-skip-btn';markAdBtn.dataset.rpAction='mark-ad';markAdBtn.textContent='Đánh dấu bắt đầu QC';markRow.append(markAdBtn);
@@ -84,6 +88,37 @@ export function customPlayerControls(win,player,options={}) {
   const markOutroBtn=doc.createElement('button');markOutroBtn.type='button';markOutroBtn.className='rp-skip-btn';markOutroBtn.dataset.rpAction='mark-outro';markOutroBtn.textContent='Đánh dấu cuối video';outroRow.append(markOutroBtn);
   const clearOutroBtn=doc.createElement('button');clearOutroBtn.type='button';clearOutroBtn.className='rp-skip-btn rp-skip-clear';clearOutroBtn.dataset.rpAction='clear-outro-mark';clearOutroBtn.textContent='Xóa';clearOutroBtn.hidden=true;outroRow.append(clearOutroBtn);
   autoIntroBtn.addEventListener('click',()=>{if(locked)return;const fk=filmKeyFromContext(context);if(!fk){report('Chưa xác định được phim để lưu cài đặt.');return;}const next=!skipPrefs.get(fk).autoSkipIntro;skipPrefs.set(fk,{autoSkipIntro:next});show();update();});
+  markIntroStartBtn.addEventListener('click',()=>{
+    if(locked || !player.state().ready)return;
+    const fk=filmKeyFromContext(context);
+    if(!fk){report('Chưa xác định được phim để lưu mốc intro.');return;}
+    const nowTime=Math.round(player.state().time);
+    if(nowTime<0 || nowTime>=595){report('Mốc bắt đầu intro không hợp lệ.');return;}
+    pendingIntroStart=nowTime;
+    notify('Đã đánh dấu đầu intro tại '+format(nowTime)+'. Bấm Cuối intro khi hết giới thiệu.');
+    show();update();
+  });
+  markIntroEndBtn.addEventListener('click',()=>{
+    if(locked || !player.state().ready)return;
+    const fk=filmKeyFromContext(context);
+    if(!fk){report('Chưa xác định được phim để lưu mốc intro.');return;}
+    const nowTime=player.state().time;
+    const existing=skipPrefs.getIntroMark(fk);
+    const start=pendingIntroStart!==null?pendingIntroStart:(existing && nowTime>existing.start+5?existing.start:0);
+    const saved=skipPrefs.setIntroMark(fk,start,nowTime);
+    pendingIntroStart=null;
+    if(saved)notify('Đã lưu mốc đầu video ('+format(saved.start)+' → '+format(saved.end)+') cho phim này.');
+    else report('Mốc đầu video phải dài từ 5 giây và kết thúc trước 10 phút.');
+    show();update();
+  });
+  clearIntroBtn.addEventListener('click',()=>{
+    if(locked)return;
+    pendingIntroStart=null;
+    const fk=filmKeyFromContext(context);
+    if(fk)skipPrefs.clearIntroMark(fk);
+    notify('Đã đặt lại mốc đầu video về mặc định (0:00 → 1:30).');
+    show();update();
+  });
   autoAdBtn.addEventListener('click',()=>{if(locked)return;const fk=filmKeyFromContext(context);if(!fk){report('Chưa xác định được phim để lưu cài đặt.');return;}const next=!skipPrefs.get(fk).autoSkipAd;skipPrefs.set(fk,{autoSkipAd:next});show();update();});
   autoOutroBtn.addEventListener('click',()=>{if(locked)return;const fk=filmKeyFromContext(context);if(!fk){report('Chưa xác định được phim để lưu cài đặt.');return;}const next=!skipPrefs.get(fk).autoSkipOutro;skipPrefs.set(fk,{autoSkipOutro:next});show();update();});
   markAdBtn.addEventListener('click',()=>{
@@ -164,7 +199,7 @@ export function customPlayerControls(win,player,options={}) {
       case 'context':
         if(node.dataset.rpMode==='ad-hls' && activeAdTarget?.source==='hls'){if(command('seek',Math.min(activeAdTarget.end+1,player.state().duration-0.5)))notify('Đã bỏ qua quảng cáo ('+activeAdTarget.duration+'s)');}
         else if(node.dataset.rpMode==='ad-mark' && activeAdTarget?.source==='mark'){if(command('seek',Math.min(activeAdTarget.end,player.state().duration-0.5)))notify('Đã bỏ qua quảng cáo ('+activeAdTarget.duration+'s)');}
-        else if(node.dataset.rpMode==='intro'){if(options.onIntro)options.onIntro();else command('seek',Math.min(introEnd(),player.state().duration));}
+        else if(node.dataset.rpMode==='intro'){const fk=filmKeyFromContext(context),im=fk?skipPrefs.getIntroMark(fk):null,target=Math.min(im?im.end:introEnd(),player.state().duration-0.5);if(command('seek',target))notify('Đã bỏ qua giới thiệu');}
         else beginNext(node);
         break;
       case 'next':beginNext(node);break;
@@ -232,8 +267,14 @@ export function customPlayerControls(win,player,options={}) {
     icon(lock,locked?'lock':'unlock');attr(lock,'aria-label',locked?'Mở khóa màn hình':'Khóa màn hình');
     if(!scrubbing && (chromeVisible&&!locked || state.paused)){prop(seek,'max',String(Math.max(1,state.duration)));prop(seek,'value',String(state.time));paintTime(state.time,state.duration);}
     for(const node of rates.children)attr(node,'aria-pressed',Number(node.dataset.rpRate)===state.rate);
-    const fk=filmKeyFromContext(context),sp=skipPrefs.get(fk),userMark=fk?skipPrefs.getAdMark(fk):null,outroRemaining=fk?skipPrefs.getOutroRemaining(fk):null;
+    const fk=filmKeyFromContext(context),sp=skipPrefs.get(fk),introMark=fk?skipPrefs.getIntroMark(fk):null,userMark=fk?skipPrefs.getAdMark(fk):null,outroRemaining=fk?skipPrefs.getOutroRemaining(fk):null;
+    const introStart=introMark?introMark.start:0,introTarget=introMark?introMark.end:introEnd();
     attr(autoIntroBtn,'aria-pressed',sp.autoSkipIntro);prop(autoIntroBtn,'disabled',locked || !fk);
+    prop(markIntroStartBtn,'disabled',!state.ready || locked || !fk);
+    text(markIntroStartBtn,pendingIntroStart!==null?'Đầu: '+format(pendingIntroStart):introMark?'Đầu: '+format(introMark.start):'Đầu intro');
+    prop(markIntroEndBtn,'disabled',!state.ready || locked || !fk);
+    text(markIntroEndBtn,introMark?'Cuối: '+format(introMark.end):'Cuối (1:30)');
+    prop(clearIntroBtn,'hidden',pendingIntroStart===null && !introMark);prop(clearIntroBtn,'disabled',locked);
     attr(autoAdBtn,'aria-pressed',sp.autoSkipAd);prop(autoAdBtn,'disabled',locked || !fk);
     attr(autoOutroBtn,'aria-pressed',sp.autoSkipOutro);prop(autoOutroBtn,'disabled',locked || !fk);
     prop(markAdBtn,'disabled',!state.ready || locked || !fk);
@@ -264,12 +305,12 @@ export function customPlayerControls(win,player,options={}) {
       notify('Tự động bỏ qua cuối video');
       beginNext(contextAction);
     }
-    const intro=state.ready && !state.ad && state.time<introEnd()-5 && state.duration>=600,nearEnd=state.ready && remaining<=Math.max(180,outroRemaining ?? 0);
+    const intro=state.ready && !state.ad && state.duration>=600 && state.time>=Math.max(0,introStart-5) && state.time<introTarget-1,nearEnd=state.ready && remaining<=Math.max(180,outroRemaining ?? 0);
     const videoReady=video?.nodeType===1?video.readyState>=3:!(video?.readyState<2);
-    if(intro && !state.paused && sp.autoSkipIntro && videoReady && state.time>=0.5 && autoIntroKey!==epKey){
-      const target=Math.min(introEnd(),state.duration);
-      const jumped=options.onIntro?(options.onIntro(),true):command('seek',target);
-      if(jumped){autoIntroKey=epKey;notify('Đã bỏ qua giới thiệu');}
+    const introInRange=introStart>0?state.time>=introStart:state.time>=0.5;
+    if(intro && !state.paused && sp.autoSkipIntro && videoReady && introInRange && autoIntroKey!==epKey){
+      const target=Math.min(introTarget,state.duration-0.5);
+      if(command('seek',target)){autoIntroKey=epKey;notify('Đã bỏ qua giới thiệu');}
     }
     const ctxMode=(nextPending?.node===contextAction || nextError?.node===contextAction)?'next':hlsAd?'ad-hls':markAd?'ad-mark':intro?'intro':'next';
     data(contextAction,'rpMode',ctxMode);
@@ -310,7 +351,7 @@ export function customPlayerControls(win,player,options={}) {
   };
   if(nativeMode){center.remove();chrome.remove();settings.remove();surface.remove();root.addEventListener('click',nativeClick,true);root.addEventListener('click',nativeVolume,true);root.addEventListener('pointerup',nativeVolume,true);}
   root.append(shell);update();if(locked)revealLock();
-  return {shell,surface,update,syncLocked(value){setLocked(!!value,false);},setContext(value){const key=c=>c ? [c.url,c.episodeID,c.lane,c.server].join('|') : '';const oldKey=key(context);context=value;if(oldKey && oldKey!==key(value)){nextPending=null;nextError=null;pendingAdStart=null;lastAutoAdKey='';autoOutroKey='';win.clearTimeout(nextTimer);cancelGestures();settings.hidden=true;if(!inFullscreen())setLocked(false);}update();},
+  return {shell,surface,update,syncLocked(value){setLocked(!!value,false);},setContext(value){const key=c=>c ? [c.url,c.episodeID,c.lane,c.server].join('|') : '';const oldKey=key(context);context=value;if(oldKey && oldKey!==key(value)){nextPending=null;nextError=null;pendingIntroStart=null;pendingAdStart=null;lastAutoAdKey='';autoOutroKey='';win.clearTimeout(nextTimer);cancelGestures();settings.hidden=true;if(!inFullscreen())setLocked(false);}update();},
     requestResult(status){if(status!=='navigating')finishNext(status);},
     dispose(){if(disposed)return;checkpointAudio();disposed=true;win.clearInterval(loadTimer);root.removeEventListener('click',nativeClick,true);root.removeEventListener('click',nativeVolume,true);root.removeEventListener('pointerup',nativeVolume,true);offGestures();offPlayer?.();nativeObserver.disconnect();for(const timer of [hideTimer,lockTimer,tipTimer,noticeTimer,errorTimer,nextErrorTimer,nextTimer,scrubTimer])win.clearTimeout(timer);for(const name of mediaEvents)video.removeEventListener(name,changed);for(const name of inputEvents)shell.removeEventListener(name,block);doc.removeEventListener('fullscreenchange',fsChanged);doc.removeEventListener('visibilitychange',changed);win.removeEventListener('blur',cancelScrub);win.removeEventListener('pointerup',releaseScrub);win.removeEventListener('keydown',lockedKey,true);win.removeEventListener('keyup',lockedKey,true);win.removeEventListener('pagehide',checkpointAudio);restoreNative();if(positioned)root.style.position=originalPosition;shell.remove();},
   };

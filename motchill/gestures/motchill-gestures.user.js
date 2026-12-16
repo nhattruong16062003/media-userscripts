@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      6.0.31
+// @version      6.0.32
 // @author       zic
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
 // @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
@@ -1502,13 +1502,20 @@ var SharedPlayer = (() => {
     if (!Number.isFinite(v.start) || v.start < 0 || !Number.isFinite(v.duration) || v.duration < 5 || v.duration > 180) return null;
     return { start: Math.round(v.start), duration: Math.round(v.duration), updated: Number.isFinite(v.updated) ? v.updated : 0 };
   }
+  function normalizeIntroMark(v) {
+    if (!v || typeof v !== "object") return null;
+    const start = Number.isFinite(v.start) && v.start >= 0 ? Math.round(v.start) : 0;
+    const end = Number.isFinite(v.end) ? Math.round(v.end) : NaN;
+    if (!Number.isFinite(end) || end <= start || end - start < 5 || end > 600) return null;
+    return { start, end, updated: Number.isFinite(v.updated) ? v.updated : 0 };
+  }
   function normalizeOutro(v) {
     if (!Number.isFinite(v)) return null;
     const r = Math.round(v);
     return r >= 5 && r <= 600 ? r : null;
   }
   function emptyFilm() {
-    return { autoSkipIntro: false, autoSkipAd: false, autoSkipOutro: false, adMark: null, outroRemaining: null, updated: 0 };
+    return { autoSkipIntro: false, autoSkipAd: false, autoSkipOutro: false, introMark: null, adMark: null, outroRemaining: null, updated: 0 };
   }
   function normalizeData(raw) {
     const out = { films: {} };
@@ -1520,11 +1527,12 @@ var SharedPlayer = (() => {
           autoSkipIntro: v.autoSkipIntro === true,
           autoSkipAd: v.autoSkipAd === true,
           autoSkipOutro: v.autoSkipOutro === true,
+          introMark: normalizeIntroMark(v.introMark),
           adMark: normalizeAdMark(v.adMark),
           outroRemaining: normalizeOutro(v.outroRemaining),
           updated: Number.isFinite(v.updated) ? v.updated : 0
         };
-        if (entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.adMark || entry.outroRemaining !== null) {
+        if (entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.introMark || entry.adMark || entry.outroRemaining !== null) {
           out.films[k] = entry;
         }
       }
@@ -1567,7 +1575,7 @@ var SharedPlayer = (() => {
     };
     const save = () => {
       for (const [k, v] of Object.entries(data.films)) {
-        if (!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.adMark && v.outroRemaining === null) delete data.films[k];
+        if (!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.introMark && !v.adMark && v.outroRemaining === null) delete data.films[k];
       }
       const entries = Object.entries(data.films);
       if (entries.length > MAX_FILMS) {
@@ -1600,6 +1608,34 @@ var SharedPlayer = (() => {
           autoSkipAd: entry.autoSkipAd,
           autoSkipOutro: entry.autoSkipOutro
         };
+      },
+      getIntroMark(filmKey) {
+        if (!filmKey) return null;
+        refresh();
+        return data.films[filmKey]?.introMark || null;
+      },
+      setIntroMark(filmKey, start, end) {
+        if (!filmKey || !Number.isFinite(end)) return null;
+        const s = Number.isFinite(start) && start >= 0 ? Math.round(start) : 0;
+        const e = Math.round(end);
+        if (e <= s || e - s < 5 || e > 600) return null;
+        refresh();
+        const now = Date.now();
+        const mark = { start: s, end: e, updated: now };
+        const entry = ensureFilm(filmKey);
+        entry.introMark = mark;
+        entry.updated = now;
+        save();
+        return mark;
+      },
+      clearIntroMark(filmKey) {
+        if (!filmKey) return false;
+        refresh();
+        if (!data.films[filmKey]?.introMark) return false;
+        data.films[filmKey].introMark = null;
+        data.films[filmKey].updated = Date.now();
+        save();
+        return true;
       },
       getAdMark(filmKey) {
         if (!filmKey) return null;
@@ -1844,7 +1880,7 @@ var SharedPlayer = (() => {
     settings.append(tracks);
     let trackSignature = "";
     const skipPrefs = createSkipPreferences(win);
-    let pendingAdStart = null, autoIntroKey = "", autoOutroKey = "", lastAutoAdKey = "", activeAdTarget = null;
+    let pendingIntroStart = null, pendingAdStart = null, autoIntroKey = "", autoOutroKey = "", lastAutoAdKey = "", activeAdTarget = null;
     const skipSection = doc.createElement("div");
     skipSection.className = "rp-skip-section";
     settings.append(skipSection);
@@ -1858,6 +1894,28 @@ var SharedPlayer = (() => {
     autoIntroBtn.dataset.rpSetting = "auto-intro";
     autoIntroBtn.textContent = "T\u1EF1 b\u1ECF qua gi\u1EDBi thi\u1EC7u";
     skipSection.append(autoIntroBtn);
+    const introRow = doc.createElement("div");
+    introRow.className = "rp-skip-row";
+    skipSection.append(introRow);
+    const markIntroStartBtn = doc.createElement("button");
+    markIntroStartBtn.type = "button";
+    markIntroStartBtn.className = "rp-skip-btn";
+    markIntroStartBtn.dataset.rpAction = "mark-intro-start";
+    markIntroStartBtn.textContent = "\u0110\u1EA7u intro";
+    introRow.append(markIntroStartBtn);
+    const markIntroEndBtn = doc.createElement("button");
+    markIntroEndBtn.type = "button";
+    markIntroEndBtn.className = "rp-skip-btn";
+    markIntroEndBtn.dataset.rpAction = "mark-intro-end";
+    markIntroEndBtn.textContent = "Cu\u1ED1i intro";
+    introRow.append(markIntroEndBtn);
+    const clearIntroBtn = doc.createElement("button");
+    clearIntroBtn.type = "button";
+    clearIntroBtn.className = "rp-skip-btn rp-skip-clear";
+    clearIntroBtn.dataset.rpAction = "clear-intro-mark";
+    clearIntroBtn.textContent = "X\xF3a";
+    clearIntroBtn.hidden = true;
+    introRow.append(clearIntroBtn);
     const autoAdBtn = doc.createElement("button");
     autoAdBtn.type = "button";
     autoAdBtn.className = "rp-skip-btn";
@@ -1911,6 +1969,49 @@ var SharedPlayer = (() => {
       }
       const next2 = !skipPrefs.get(fk).autoSkipIntro;
       skipPrefs.set(fk, { autoSkipIntro: next2 });
+      show();
+      update();
+    });
+    markIntroStartBtn.addEventListener("click", () => {
+      if (locked || !player.state().ready) return;
+      const fk = filmKeyFromContext(context);
+      if (!fk) {
+        report("Ch\u01B0a x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c phim \u0111\u1EC3 l\u01B0u m\u1ED1c intro.");
+        return;
+      }
+      const nowTime = Math.round(player.state().time);
+      if (nowTime < 0 || nowTime >= 595) {
+        report("M\u1ED1c b\u1EAFt \u0111\u1EA7u intro kh\xF4ng h\u1EE3p l\u1EC7.");
+        return;
+      }
+      pendingIntroStart = nowTime;
+      notify("\u0110\xE3 \u0111\xE1nh d\u1EA5u \u0111\u1EA7u intro t\u1EA1i " + format(nowTime) + ". B\u1EA5m Cu\u1ED1i intro khi h\u1EBFt gi\u1EDBi thi\u1EC7u.");
+      show();
+      update();
+    });
+    markIntroEndBtn.addEventListener("click", () => {
+      if (locked || !player.state().ready) return;
+      const fk = filmKeyFromContext(context);
+      if (!fk) {
+        report("Ch\u01B0a x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c phim \u0111\u1EC3 l\u01B0u m\u1ED1c intro.");
+        return;
+      }
+      const nowTime = player.state().time;
+      const existing = skipPrefs.getIntroMark(fk);
+      const start = pendingIntroStart !== null ? pendingIntroStart : existing && nowTime > existing.start + 5 ? existing.start : 0;
+      const saved = skipPrefs.setIntroMark(fk, start, nowTime);
+      pendingIntroStart = null;
+      if (saved) notify("\u0110\xE3 l\u01B0u m\u1ED1c \u0111\u1EA7u video (" + format(saved.start) + " \u2192 " + format(saved.end) + ") cho phim n\xE0y.");
+      else report("M\u1ED1c \u0111\u1EA7u video ph\u1EA3i d\xE0i t\u1EEB 5 gi\xE2y v\xE0 k\u1EBFt th\xFAc tr\u01B0\u1EDBc 10 ph\xFAt.");
+      show();
+      update();
+    });
+    clearIntroBtn.addEventListener("click", () => {
+      if (locked) return;
+      pendingIntroStart = null;
+      const fk = filmKeyFromContext(context);
+      if (fk) skipPrefs.clearIntroMark(fk);
+      notify("\u0110\xE3 \u0111\u1EB7t l\u1EA1i m\u1ED1c \u0111\u1EA7u video v\u1EC1 m\u1EB7c \u0111\u1ECBnh (0:00 \u2192 1:30).");
       show();
       update();
     });
@@ -2156,8 +2257,8 @@ var SharedPlayer = (() => {
           } else if (node.dataset.rpMode === "ad-mark" && activeAdTarget?.source === "mark") {
             if (command("seek", Math.min(activeAdTarget.end, player.state().duration - 0.5))) notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
           } else if (node.dataset.rpMode === "intro") {
-            if (options.onIntro) options.onIntro();
-            else command("seek", Math.min(introEnd(), player.state().duration));
+            const fk = filmKeyFromContext(context), im = fk ? skipPrefs.getIntroMark(fk) : null, target = Math.min(im ? im.end : introEnd(), player.state().duration - 0.5);
+            if (command("seek", target)) notify("\u0110\xE3 b\u1ECF qua gi\u1EDBi thi\u1EC7u");
           } else beginNext(node);
           break;
         case "next":
@@ -2410,9 +2511,16 @@ var SharedPlayer = (() => {
         paintTime(state.time, state.duration);
       }
       for (const node of rates.children) attr(node, "aria-pressed", Number(node.dataset.rpRate) === state.rate);
-      const fk = filmKeyFromContext(context), sp = skipPrefs.get(fk), userMark = fk ? skipPrefs.getAdMark(fk) : null, outroRemaining = fk ? skipPrefs.getOutroRemaining(fk) : null;
+      const fk = filmKeyFromContext(context), sp = skipPrefs.get(fk), introMark = fk ? skipPrefs.getIntroMark(fk) : null, userMark = fk ? skipPrefs.getAdMark(fk) : null, outroRemaining = fk ? skipPrefs.getOutroRemaining(fk) : null;
+      const introStart = introMark ? introMark.start : 0, introTarget = introMark ? introMark.end : introEnd();
       attr(autoIntroBtn, "aria-pressed", sp.autoSkipIntro);
       prop(autoIntroBtn, "disabled", locked || !fk);
+      prop(markIntroStartBtn, "disabled", !state.ready || locked || !fk);
+      text(markIntroStartBtn, pendingIntroStart !== null ? "\u0110\u1EA7u: " + format(pendingIntroStart) : introMark ? "\u0110\u1EA7u: " + format(introMark.start) : "\u0110\u1EA7u intro");
+      prop(markIntroEndBtn, "disabled", !state.ready || locked || !fk);
+      text(markIntroEndBtn, introMark ? "Cu\u1ED1i: " + format(introMark.end) : "Cu\u1ED1i (1:30)");
+      prop(clearIntroBtn, "hidden", pendingIntroStart === null && !introMark);
+      prop(clearIntroBtn, "disabled", locked);
       attr(autoAdBtn, "aria-pressed", sp.autoSkipAd);
       prop(autoAdBtn, "disabled", locked || !fk);
       attr(autoOutroBtn, "aria-pressed", sp.autoSkipOutro);
@@ -2448,12 +2556,12 @@ var SharedPlayer = (() => {
         notify("T\u1EF1 \u0111\u1ED9ng b\u1ECF qua cu\u1ED1i video");
         beginNext(contextAction);
       }
-      const intro = state.ready && !state.ad && state.time < introEnd() - 5 && state.duration >= 600, nearEnd = state.ready && remaining <= Math.max(180, outroRemaining ?? 0);
+      const intro = state.ready && !state.ad && state.duration >= 600 && state.time >= Math.max(0, introStart - 5) && state.time < introTarget - 1, nearEnd = state.ready && remaining <= Math.max(180, outroRemaining ?? 0);
       const videoReady = video?.nodeType === 1 ? video.readyState >= 3 : !(video?.readyState < 2);
-      if (intro && !state.paused && sp.autoSkipIntro && videoReady && state.time >= 0.5 && autoIntroKey !== epKey) {
-        const target = Math.min(introEnd(), state.duration);
-        const jumped = options.onIntro ? (options.onIntro(), true) : command("seek", target);
-        if (jumped) {
+      const introInRange = introStart > 0 ? state.time >= introStart : state.time >= 0.5;
+      if (intro && !state.paused && sp.autoSkipIntro && videoReady && introInRange && autoIntroKey !== epKey) {
+        const target = Math.min(introTarget, state.duration - 0.5);
+        if (command("seek", target)) {
           autoIntroKey = epKey;
           notify("\u0110\xE3 b\u1ECF qua gi\u1EDBi thi\u1EC7u");
         }
@@ -2536,6 +2644,7 @@ var SharedPlayer = (() => {
         if (oldKey && oldKey !== key(value)) {
           nextPending = null;
           nextError = null;
+          pendingIntroStart = null;
           pendingAdStart = null;
           lastAutoAdKey = "";
           autoOutroKey = "";
@@ -5204,67 +5313,21 @@ function createMotchillPlayerAdapters(sites) {
 
 
 // ---- lib/player-controller.js ----
-// Keep the original per-origin mc-marks intro data and silent learning.
-// Only the top document stores marks; children report genuine user seeks via
-// the authenticated video bridge, never read/write a second marks database.
-function createMotchillPlayerLearning(sites, getPage, options = {}) {
-  const owner = window.top === window;
-  let inputAt = -Infinity, ignoredSeek = null, userSeek = null, serial = 0;
-  let context = '', media = null, source = '', intro = null, introTimer = null;
-  const identity = (page = getPage()) => [page?.url, page?.film, page?.episodeKey, page?.language].join('|');
-  const mediaSource = (value) => value?.state?.mediaId || value?.currentSrc || value?.src || '';
-  function readMarks() {
-    try {
-      const marks = JSON.parse(localStorage.getItem('mc-marks') || '{}');
-      return marks && typeof marks === 'object' && !Array.isArray(marks) ? marks : null;
-    } catch (_) { return null; }
-  }
-  function filmMarks() {
-    const page = getPage(), marks = owner && readMarks();
-    if (!marks || !page) return {};
-    for (const film of [page.film, page.slug]) {
-      const value = film && Object.hasOwn(marks, film) && marks[film];
-      if (value && typeof value === 'object' && !Array.isArray(value)) return value;
-    }
-    return {};
-  }
-  function saveMark(key, value) {
-    const film = getPage()?.film;
-    if (!owner || !film) return;
-    const marks = readMarks();
-    if (!marks) return; // Never replace unreadable storage with an empty object.
-    marks[film] = { ...filmMarks(), [key]: value };
-    try { localStorage.setItem('mc-marks', JSON.stringify(marks)); } catch (_) {}
-  }
+// Manual per-film intro marks (default 0-90s) replace silent mc-marks learning.
+function createMotchillPlayerLearning(sites, getPage) {
+  const skipStore = typeof SharedPlayer !== 'undefined' && SharedPlayer.createSkipPreferences ? SharedPlayer.createSkipPreferences(window) : null;
   function introEnd() {
-    const value = filmMarks().intro;
-    return Number.isFinite(value) && value >= 10 && value <= 300 ? value : 90;
+    if (skipStore && SharedPlayer.filmKeyFromContext) {
+      const page = getPage();
+      const fk = page && SharedPlayer.filmKeyFromContext({ film: page.film, slug: page.slug, url: page.url });
+      const mark = fk ? skipStore.getIntroMark(fk) : null;
+      if (mark && Number.isFinite(mark.end)) return mark.end;
+    }
+    return 90;
   }
-  function cancelIntro() { clearTimeout(introTimer); introTimer = null; intro = null; }
-  function poll(value, key) {
-    const currentSource = mediaSource(value);
-    if (context !== key || media !== value || source !== currentSource || value?.isConnected === false
-      || value?.frame && !value.frame.isConnected || value?.state?.ad || value?.closest?.('.jw-flag-ads,[data-ad]') || sites.isPrepared(value)) cancelIntro();
-    context = key; media = value; source = currentSource;
-    if (!intro) return;
-    const seek = value?.frame ? value.state?.userSeek : userSeek;
-    if (!seek || !Number.isFinite(seek.at) || !Number.isFinite(seek.position) || !Number.isSafeInteger(seek.serial)
-      || seek.at < intro.startedAt || seek.at > Date.now() || seek.at > intro.until
-      || seek.mediaId !== currentSource
-      || seek.position < 10 || seek.position > 300 || value?.state?.ad || sites.isPrepared(value)) return;
-    const stamp = [seek.at, seek.serial, seek.mediaId].join('|');
-    if (stamp === intro.seen) return;
-    intro.seen = stamp; intro.corrected = Math.round(seek.position);
-  }
-  function skipIntro(value, key) {
-    poll(value, key); cancelIntro();
-    const target = Math.min(introEnd(), Math.max(0, value.duration - .1));
-    const startedAt = Date.now();
-    intro = { startedAt, until: startedAt + 15000, page: identity(), seen: '', corrected: null };
-    // Ignore an earlier seek reported at the same millisecond as this click.
-    const previous = value?.frame ? value.state?.userSeek : userSeek;
-    if (previous) intro.seen = [previous.at, previous.serial, previous.mediaId].join('|');
-    ignoredSeek = target;
+  function skipIntro(value) {
+    if (!value || !Number.isFinite(value.duration)) return;
+    const target = Math.min(introEnd(), Math.max(0, value.duration - .5));
     let sought = false;
     try {
       const jwRoot = value.closest?.('.jwplayer');
@@ -5273,32 +5336,8 @@ function createMotchillPlayerLearning(sites, getPage, options = {}) {
       if (jwApi && typeof jwApi.seek === 'function') { jwApi.seek(target); sought = true; }
     } catch (_) {}
     if (!sought) value.currentTime = target;
-    introTimer = setTimeout(() => {
-      poll(media, context);
-      const result = intro;
-      if (result && result.page === identity() && Number.isFinite(result.corrected)) saveMark('intro', result.corrected);
-      cancelIntro();
-    }, 15000);
   }
-  for (const event of ['pointerdown', 'pointerup', 'keydown']) addEventListener(event, () => { inputAt = Date.now(); }, true);
-  document.addEventListener('seeking', (event) => {
-    const video = event.target;
-    if (video?.tagName !== 'VIDEO' || video !== sites.findVideo() || options.isCurrent?.() === false) return;
-    if (ignoredSeek !== null && Math.abs(video.currentTime - ignoredSeek) < .5) { ignoredSeek = null; return; }
-    ignoredSeek = null;
-    if (Date.now() - inputAt > 2000 || !Number.isFinite(video.duration) || video.duration < 600
-      || video.closest('.jw-flag-ads,[data-ad]') || sites.isPrepared(video)) return;
-    userSeek = { at: Date.now(), serial: ++serial, position: video.currentTime, mediaId: mediaSource(video) };
-    if (owner) poll(video, context);
-  }, true);
-  for (const event of ['loadstart', 'emptied']) document.addEventListener(event, (e) => {
-    if (e.target === media) cancelIntro();
-    userSeek = null;
-  }, true);
-  for (const event of ['mc-before-server-change', 'mc-episode-changed']) document.addEventListener(event, cancelIntro);
-  addEventListener('pagehide', cancelIntro);
-  return { introEnd, skipIntro, poll, cancelIntro,
-    ignoreSeek: (position) => { ignoredSeek = position; }, get userSeek() { return userSeek; } };
+  return { introEnd, skipIntro, poll() {}, cancelIntro() {}, ignoreSeek() {}, get userSeek() { return null; } };
 }
 
 // Điều khiển chung; website adapter chọn tập, player bridge xử lý native/JW/iframe.
@@ -5792,6 +5831,10 @@ function startMotchillPlayerController(sites) {
       if (!shell?.isConnected || !media?.isConnected || typeof candidate.jwApi?.load !== 'function') throw new Error('Khung phát trực tiếp đã thay đổi');
       return { managed: true, page: candidate.page };
     }
+    if (candidate?.reviveSpa) {
+      if (!shell?.isConnected || !candidate.link?.isConnected) throw new Error('Khung phát hoặc nút tập đã thay đổi');
+      return { managed: true, page: activePage() };
+    }
     const current = candidate?.frame.isConnected && bridge.getFrame(candidate.frame);
     const state = current?.state;
     if (!current || current !== candidate.remote || !state?.managed || !state.page
@@ -5853,6 +5896,15 @@ function startMotchillPlayerController(sites) {
               }
             }
           } catch (e) { if (e?.name === 'AbortError') throw e; /* fall back to managed iframe */ }
+        }
+      }
+      // NEXT_REVIVE (motchill.rip / motchill.win): episode links perform in-place
+      // Next.js SPA transitions that preserve the active server (Vietsub / Thuyết Minh)
+      // and keep the existing fullscreen shell intact without spawning a nested iframe.
+      if (!currentFrame && sites.detect() === sites.families.NEXT_REVIVE && !['server', 'translation'].includes(target.intent)) {
+        const link = [...document.querySelectorAll('a[href*="/xem-phim/"]')].find((a) => !a.closest('.mh-continue') && sites.url(a.getAttribute('href'))?.href === url.href);
+        if (link) {
+          return { reviveSpa: true, link, target, prevUrl: location.href, prevSrc: media?.frame?.src || sites.playerFrames()[0]?.src || '', activated: false };
         }
       }
       const frame = document.createElement('iframe');
@@ -5945,6 +5997,26 @@ function startMotchillPlayerController(sites) {
         }
         return { playing: true, startedAt: 0, resumedTo };
       }
+      if (candidate.reviveSpa) {
+        const currentEmbed = sites.playerFrames()[0];
+        if (currentEmbed) currentEmbed.dataset.mcStartZero = '1';
+        candidate.link.click();
+        await wait(() => {
+          bridge.poll();
+          const frame = sites.playerFrames()[0];
+          const remote = frame && bridge.getFrame(frame);
+          const srcChanged = !candidate.prevSrc || (frame?.src && frame.src !== candidate.prevSrc);
+          if (!srcChanged || !remote || remote.state?.error || remote.state?.ad) return false;
+          if (remote.readyState >= 1 && Number.isFinite(remote.duration) && remote.duration > 0) {
+            remote.muted = rollbackMuted;
+            if (!rollbackPaused) remote.play()?.catch?.(() => {});
+            return true;
+          }
+          if (remote.state?.initializable) remote.command('initialize-play-audible');
+          return false;
+        }, signal);
+        return { playing: true, startedAt: 0, resumedTo: 0 };
+      }
       bridge.setRole(candidate.frame, 'current');
       candidate.remote.command('start-zero');
       await wait(() => {
@@ -5976,6 +6048,26 @@ function startMotchillPlayerController(sites) {
         document.title = currentPage.title + ' · ' + currentPage.episode;
         document.dispatchEvent(new CustomEvent('mc-episode-changed', { detail: currentPage }));
         syncOuterControls(candidate.parsedDoc, currentPage);
+        rollbackMedia = null;
+        transitionTarget = null; autoSuppressed = false;
+        bridge.poll();
+        return;
+      }
+      if (candidate.reviveSpa) {
+        candidate.activated = true;
+        const frame = sites.playerFrames()[0];
+        if (frame) {
+          const remote = bridge.getFrame(frame);
+          if (remote) {
+            media = remote;
+            media.muted = rollbackMuted;
+            if (!rollbackPaused) media.play()?.catch?.(() => {});
+          }
+          setTimeout(() => { if (frame.isConnected) delete frame.dataset.mcStartZero; }, 4000);
+        }
+        currentPage = sites.adapter().read() || { ...activePage(), url: target.url };
+        lastActionKey = ''; action.hidden = true; action.dataset.action = ''; action.textContent = '';
+        document.dispatchEvent(new CustomEvent('mc-episode-changed', { detail: currentPage }));
         rollbackMedia = null;
         transitionTarget = null; autoSuppressed = false;
         bridge.poll();

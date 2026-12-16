@@ -22,13 +22,20 @@ function normalizeAdMark(v){
   if(!Number.isFinite(v.start) || v.start<0 || !Number.isFinite(v.duration) || v.duration<5 || v.duration>180)return null;
   return {start:Math.round(v.start),duration:Math.round(v.duration),updated:Number.isFinite(v.updated)?v.updated:0};
 }
+function normalizeIntroMark(v){
+  if(!v || typeof v!=='object')return null;
+  const start=Number.isFinite(v.start) && v.start>=0?Math.round(v.start):0;
+  const end=Number.isFinite(v.end)?Math.round(v.end):NaN;
+  if(!Number.isFinite(end) || end<=start || (end-start)<5 || end>600)return null;
+  return {start,end,updated:Number.isFinite(v.updated)?v.updated:0};
+}
 function normalizeOutro(v){
   if(!Number.isFinite(v))return null;
   const r=Math.round(v);
   return r>=5 && r<=600?r:null;
 }
 function emptyFilm(){
-  return {autoSkipIntro:false,autoSkipAd:false,autoSkipOutro:false,adMark:null,outroRemaining:null,updated:0};
+  return {autoSkipIntro:false,autoSkipAd:false,autoSkipOutro:false,introMark:null,adMark:null,outroRemaining:null,updated:0};
 }
 function normalizeData(raw){
   const out={films:{}};
@@ -40,11 +47,12 @@ function normalizeData(raw){
         autoSkipIntro:v.autoSkipIntro===true,
         autoSkipAd:v.autoSkipAd===true,
         autoSkipOutro:v.autoSkipOutro===true,
+        introMark:normalizeIntroMark(v.introMark),
         adMark:normalizeAdMark(v.adMark),
         outroRemaining:normalizeOutro(v.outroRemaining),
         updated:Number.isFinite(v.updated)?v.updated:0,
       };
-      if(entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.adMark || entry.outroRemaining!==null){
+      if(entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.introMark || entry.adMark || entry.outroRemaining!==null){
         out.films[k]=entry;
       }
     }
@@ -89,7 +97,7 @@ export function createSkipPreferences(win){
   };
   const save=()=>{
     for(const [k,v] of Object.entries(data.films)){
-      if(!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.adMark && v.outroRemaining===null)delete data.films[k];
+      if(!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.introMark && !v.adMark && v.outroRemaining===null)delete data.films[k];
     }
     const entries=Object.entries(data.films);
     if(entries.length>MAX_FILMS){
@@ -122,6 +130,34 @@ export function createSkipPreferences(win){
         autoSkipAd:entry.autoSkipAd,
         autoSkipOutro:entry.autoSkipOutro,
       };
+    },
+    getIntroMark(filmKey){
+      if(!filmKey)return null;
+      refresh();
+      return data.films[filmKey]?.introMark || null;
+    },
+    setIntroMark(filmKey,start,end){
+      if(!filmKey || !Number.isFinite(end))return null;
+      const s=Number.isFinite(start) && start>=0?Math.round(start):0;
+      const e=Math.round(end);
+      if(e<=s || (e-s)<5 || e>600)return null;
+      refresh();
+      const now=Date.now();
+      const mark={start:s,end:e,updated:now};
+      const entry=ensureFilm(filmKey);
+      entry.introMark=mark;
+      entry.updated=now;
+      save();
+      return mark;
+    },
+    clearIntroMark(filmKey){
+      if(!filmKey)return false;
+      refresh();
+      if(!data.films[filmKey]?.introMark)return false;
+      data.films[filmKey].introMark=null;
+      data.films[filmKey].updated=Date.now();
+      save();
+      return true;
     },
     getAdMark(filmKey){
       if(!filmKey)return null;

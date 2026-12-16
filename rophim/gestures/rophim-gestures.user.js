@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RoPhim — Thao tác trình phát
 // @namespace    rophim-userscripts.local
-// @version      0.4.31
+// @version      0.4.32
 // @author       zic
 // @description  Thao tác trình phát cho trang xem RoPhim.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/rophim
@@ -2136,13 +2136,20 @@ SOFTWARE.
     if (!Number.isFinite(v.start) || v.start < 0 || !Number.isFinite(v.duration) || v.duration < 5 || v.duration > 180) return null;
     return { start: Math.round(v.start), duration: Math.round(v.duration), updated: Number.isFinite(v.updated) ? v.updated : 0 };
   }
+  function normalizeIntroMark(v) {
+    if (!v || typeof v !== "object") return null;
+    const start = Number.isFinite(v.start) && v.start >= 0 ? Math.round(v.start) : 0;
+    const end = Number.isFinite(v.end) ? Math.round(v.end) : NaN;
+    if (!Number.isFinite(end) || end <= start || end - start < 5 || end > 600) return null;
+    return { start, end, updated: Number.isFinite(v.updated) ? v.updated : 0 };
+  }
   function normalizeOutro(v) {
     if (!Number.isFinite(v)) return null;
     const r = Math.round(v);
     return r >= 5 && r <= 600 ? r : null;
   }
   function emptyFilm() {
-    return { autoSkipIntro: false, autoSkipAd: false, autoSkipOutro: false, adMark: null, outroRemaining: null, updated: 0 };
+    return { autoSkipIntro: false, autoSkipAd: false, autoSkipOutro: false, introMark: null, adMark: null, outroRemaining: null, updated: 0 };
   }
   function normalizeData(raw) {
     const out = { films: {} };
@@ -2154,11 +2161,12 @@ SOFTWARE.
           autoSkipIntro: v.autoSkipIntro === true,
           autoSkipAd: v.autoSkipAd === true,
           autoSkipOutro: v.autoSkipOutro === true,
+          introMark: normalizeIntroMark(v.introMark),
           adMark: normalizeAdMark(v.adMark),
           outroRemaining: normalizeOutro(v.outroRemaining),
           updated: Number.isFinite(v.updated) ? v.updated : 0
         };
-        if (entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.adMark || entry.outroRemaining !== null) {
+        if (entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.introMark || entry.adMark || entry.outroRemaining !== null) {
           out.films[k] = entry;
         }
       }
@@ -2201,7 +2209,7 @@ SOFTWARE.
     };
     const save = () => {
       for (const [k, v] of Object.entries(data.films)) {
-        if (!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.adMark && v.outroRemaining === null) delete data.films[k];
+        if (!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.introMark && !v.adMark && v.outroRemaining === null) delete data.films[k];
       }
       const entries = Object.entries(data.films);
       if (entries.length > MAX_FILMS) {
@@ -2234,6 +2242,34 @@ SOFTWARE.
           autoSkipAd: entry.autoSkipAd,
           autoSkipOutro: entry.autoSkipOutro
         };
+      },
+      getIntroMark(filmKey) {
+        if (!filmKey) return null;
+        refresh();
+        return data.films[filmKey]?.introMark || null;
+      },
+      setIntroMark(filmKey, start, end) {
+        if (!filmKey || !Number.isFinite(end)) return null;
+        const s = Number.isFinite(start) && start >= 0 ? Math.round(start) : 0;
+        const e = Math.round(end);
+        if (e <= s || e - s < 5 || e > 600) return null;
+        refresh();
+        const now = Date.now();
+        const mark = { start: s, end: e, updated: now };
+        const entry = ensureFilm(filmKey);
+        entry.introMark = mark;
+        entry.updated = now;
+        save();
+        return mark;
+      },
+      clearIntroMark(filmKey) {
+        if (!filmKey) return false;
+        refresh();
+        if (!data.films[filmKey]?.introMark) return false;
+        data.films[filmKey].introMark = null;
+        data.films[filmKey].updated = Date.now();
+        save();
+        return true;
       },
       getAdMark(filmKey) {
         if (!filmKey) return null;
@@ -2478,7 +2514,7 @@ SOFTWARE.
     settings.append(tracks);
     let trackSignature = "";
     const skipPrefs = createSkipPreferences(win);
-    let pendingAdStart = null, autoIntroKey = "", autoOutroKey = "", lastAutoAdKey = "", activeAdTarget = null;
+    let pendingIntroStart = null, pendingAdStart = null, autoIntroKey = "", autoOutroKey = "", lastAutoAdKey = "", activeAdTarget = null;
     const skipSection = doc.createElement("div");
     skipSection.className = "rp-skip-section";
     settings.append(skipSection);
@@ -2492,6 +2528,28 @@ SOFTWARE.
     autoIntroBtn.dataset.rpSetting = "auto-intro";
     autoIntroBtn.textContent = "T\u1EF1 b\u1ECF qua gi\u1EDBi thi\u1EC7u";
     skipSection.append(autoIntroBtn);
+    const introRow = doc.createElement("div");
+    introRow.className = "rp-skip-row";
+    skipSection.append(introRow);
+    const markIntroStartBtn = doc.createElement("button");
+    markIntroStartBtn.type = "button";
+    markIntroStartBtn.className = "rp-skip-btn";
+    markIntroStartBtn.dataset.rpAction = "mark-intro-start";
+    markIntroStartBtn.textContent = "\u0110\u1EA7u intro";
+    introRow.append(markIntroStartBtn);
+    const markIntroEndBtn = doc.createElement("button");
+    markIntroEndBtn.type = "button";
+    markIntroEndBtn.className = "rp-skip-btn";
+    markIntroEndBtn.dataset.rpAction = "mark-intro-end";
+    markIntroEndBtn.textContent = "Cu\u1ED1i intro";
+    introRow.append(markIntroEndBtn);
+    const clearIntroBtn = doc.createElement("button");
+    clearIntroBtn.type = "button";
+    clearIntroBtn.className = "rp-skip-btn rp-skip-clear";
+    clearIntroBtn.dataset.rpAction = "clear-intro-mark";
+    clearIntroBtn.textContent = "X\xF3a";
+    clearIntroBtn.hidden = true;
+    introRow.append(clearIntroBtn);
     const autoAdBtn = doc.createElement("button");
     autoAdBtn.type = "button";
     autoAdBtn.className = "rp-skip-btn";
@@ -2545,6 +2603,49 @@ SOFTWARE.
       }
       const next2 = !skipPrefs.get(fk).autoSkipIntro;
       skipPrefs.set(fk, { autoSkipIntro: next2 });
+      show();
+      update();
+    });
+    markIntroStartBtn.addEventListener("click", () => {
+      if (locked || !player.state().ready) return;
+      const fk = filmKeyFromContext(context);
+      if (!fk) {
+        report("Ch\u01B0a x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c phim \u0111\u1EC3 l\u01B0u m\u1ED1c intro.");
+        return;
+      }
+      const nowTime = Math.round(player.state().time);
+      if (nowTime < 0 || nowTime >= 595) {
+        report("M\u1ED1c b\u1EAFt \u0111\u1EA7u intro kh\xF4ng h\u1EE3p l\u1EC7.");
+        return;
+      }
+      pendingIntroStart = nowTime;
+      notify("\u0110\xE3 \u0111\xE1nh d\u1EA5u \u0111\u1EA7u intro t\u1EA1i " + format(nowTime) + ". B\u1EA5m Cu\u1ED1i intro khi h\u1EBFt gi\u1EDBi thi\u1EC7u.");
+      show();
+      update();
+    });
+    markIntroEndBtn.addEventListener("click", () => {
+      if (locked || !player.state().ready) return;
+      const fk = filmKeyFromContext(context);
+      if (!fk) {
+        report("Ch\u01B0a x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c phim \u0111\u1EC3 l\u01B0u m\u1ED1c intro.");
+        return;
+      }
+      const nowTime = player.state().time;
+      const existing = skipPrefs.getIntroMark(fk);
+      const start = pendingIntroStart !== null ? pendingIntroStart : existing && nowTime > existing.start + 5 ? existing.start : 0;
+      const saved = skipPrefs.setIntroMark(fk, start, nowTime);
+      pendingIntroStart = null;
+      if (saved) notify("\u0110\xE3 l\u01B0u m\u1ED1c \u0111\u1EA7u video (" + format(saved.start) + " \u2192 " + format(saved.end) + ") cho phim n\xE0y.");
+      else report("M\u1ED1c \u0111\u1EA7u video ph\u1EA3i d\xE0i t\u1EEB 5 gi\xE2y v\xE0 k\u1EBFt th\xFAc tr\u01B0\u1EDBc 10 ph\xFAt.");
+      show();
+      update();
+    });
+    clearIntroBtn.addEventListener("click", () => {
+      if (locked) return;
+      pendingIntroStart = null;
+      const fk = filmKeyFromContext(context);
+      if (fk) skipPrefs.clearIntroMark(fk);
+      notify("\u0110\xE3 \u0111\u1EB7t l\u1EA1i m\u1ED1c \u0111\u1EA7u video v\u1EC1 m\u1EB7c \u0111\u1ECBnh (0:00 \u2192 1:30).");
       show();
       update();
     });
@@ -2790,8 +2891,8 @@ SOFTWARE.
           } else if (node.dataset.rpMode === "ad-mark" && activeAdTarget?.source === "mark") {
             if (command("seek", Math.min(activeAdTarget.end, player.state().duration - 0.5))) notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
           } else if (node.dataset.rpMode === "intro") {
-            if (options.onIntro) options.onIntro();
-            else command("seek", Math.min(introEnd(), player.state().duration));
+            const fk = filmKeyFromContext(context), im = fk ? skipPrefs.getIntroMark(fk) : null, target = Math.min(im ? im.end : introEnd(), player.state().duration - 0.5);
+            if (command("seek", target)) notify("\u0110\xE3 b\u1ECF qua gi\u1EDBi thi\u1EC7u");
           } else beginNext(node);
           break;
         case "next":
@@ -3044,9 +3145,16 @@ SOFTWARE.
         paintTime(state.time, state.duration);
       }
       for (const node of rates.children) attr(node, "aria-pressed", Number(node.dataset.rpRate) === state.rate);
-      const fk = filmKeyFromContext(context), sp = skipPrefs.get(fk), userMark = fk ? skipPrefs.getAdMark(fk) : null, outroRemaining = fk ? skipPrefs.getOutroRemaining(fk) : null;
+      const fk = filmKeyFromContext(context), sp = skipPrefs.get(fk), introMark = fk ? skipPrefs.getIntroMark(fk) : null, userMark = fk ? skipPrefs.getAdMark(fk) : null, outroRemaining = fk ? skipPrefs.getOutroRemaining(fk) : null;
+      const introStart = introMark ? introMark.start : 0, introTarget = introMark ? introMark.end : introEnd();
       attr(autoIntroBtn, "aria-pressed", sp.autoSkipIntro);
       prop(autoIntroBtn, "disabled", locked || !fk);
+      prop(markIntroStartBtn, "disabled", !state.ready || locked || !fk);
+      text(markIntroStartBtn, pendingIntroStart !== null ? "\u0110\u1EA7u: " + format(pendingIntroStart) : introMark ? "\u0110\u1EA7u: " + format(introMark.start) : "\u0110\u1EA7u intro");
+      prop(markIntroEndBtn, "disabled", !state.ready || locked || !fk);
+      text(markIntroEndBtn, introMark ? "Cu\u1ED1i: " + format(introMark.end) : "Cu\u1ED1i (1:30)");
+      prop(clearIntroBtn, "hidden", pendingIntroStart === null && !introMark);
+      prop(clearIntroBtn, "disabled", locked);
       attr(autoAdBtn, "aria-pressed", sp.autoSkipAd);
       prop(autoAdBtn, "disabled", locked || !fk);
       attr(autoOutroBtn, "aria-pressed", sp.autoSkipOutro);
@@ -3082,12 +3190,12 @@ SOFTWARE.
         notify("T\u1EF1 \u0111\u1ED9ng b\u1ECF qua cu\u1ED1i video");
         beginNext(contextAction);
       }
-      const intro = state.ready && !state.ad && state.time < introEnd() - 5 && state.duration >= 600, nearEnd = state.ready && remaining <= Math.max(180, outroRemaining ?? 0);
+      const intro = state.ready && !state.ad && state.duration >= 600 && state.time >= Math.max(0, introStart - 5) && state.time < introTarget - 1, nearEnd = state.ready && remaining <= Math.max(180, outroRemaining ?? 0);
       const videoReady = video?.nodeType === 1 ? video.readyState >= 3 : !(video?.readyState < 2);
-      if (intro && !state.paused && sp.autoSkipIntro && videoReady && state.time >= 0.5 && autoIntroKey !== epKey) {
-        const target = Math.min(introEnd(), state.duration);
-        const jumped = options.onIntro ? (options.onIntro(), true) : command("seek", target);
-        if (jumped) {
+      const introInRange = introStart > 0 ? state.time >= introStart : state.time >= 0.5;
+      if (intro && !state.paused && sp.autoSkipIntro && videoReady && introInRange && autoIntroKey !== epKey) {
+        const target = Math.min(introTarget, state.duration - 0.5);
+        if (command("seek", target)) {
           autoIntroKey = epKey;
           notify("\u0110\xE3 b\u1ECF qua gi\u1EDBi thi\u1EC7u");
         }
@@ -3170,6 +3278,7 @@ SOFTWARE.
         if (oldKey && oldKey !== key(value)) {
           nextPending = null;
           nextError = null;
+          pendingIntroStart = null;
           pendingAdStart = null;
           lastAutoAdKey = "";
           autoOutroKey = "";

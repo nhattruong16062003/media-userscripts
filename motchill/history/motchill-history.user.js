@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - lịch sử xem
 // @namespace    motchill-history
-// @version      6.0.31
+// @version      6.0.32
 // @author       zic
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
 // @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/history/motchill-history.user.js
@@ -1961,7 +1961,11 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
   function poll() {
     const adapter = selectHistoryAdapter();
     const media = bridge.poll();
-    if (pendingSelection && pendingSelection.pageUrl !== location.href) clearPendingResume();
+    if (pendingSelection && pendingSelection.pageUrl !== location.href) {
+      const sameRevivePath = sites.detect() === sites.families.NEXT_REVIVE
+        && sites.url(pendingSelection.pageUrl)?.pathname === location.pathname;
+      if (!sameRevivePath) clearPendingResume();
+    }
     // A server can change its selected CSS before the old stream is replaced.
     // Do not resume or record target-language progress on that old stream.
     if (pendingSelection) return;
@@ -2326,6 +2330,13 @@ function createMotchillVideoBridge(sites, channel, options = {}) {
       const target = sites.url(match.url);
       if (!target || target.origin !== location.origin) return;
       if (target.pathname !== location.pathname || target.search !== location.search) {
+        if (sites.detect() === sites.families.NEXT_REVIVE && target.pathname === location.pathname) {
+          const epLink = [...document.querySelectorAll('a[href*="/xem-phim/"]')].find((a) => !a.closest('.mh-continue') && sites.url(a.getAttribute('href'))?.href === target.href);
+          if (epLink) {
+            if (!pending.show.language || sites.read()?.language === pending.show.language) clearPendingResume();
+            epLink.click(); return;
+          }
+        }
         if (!pending.show.language) clearPendingResume();
         go(target.href); return;
       }
