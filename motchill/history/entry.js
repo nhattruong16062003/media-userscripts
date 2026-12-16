@@ -548,7 +548,32 @@
     if (immediate) return { status: 'found', url: immediate };
     const candidates = [...rankCandidates(show, sites.readCatalog(document, location.href))];
     if (!candidates.length) {
+      const family = sites.detect();
       for (const query of [show.title, show.originalTitle].filter(Boolean)) {
+        if (family === sites.families.NEXT_REVIVE) {
+          try {
+            const apiUrl = new URL('/api/hub/search', location.origin);
+            apiUrl.searchParams.set('q', query);
+            apiUrl.searchParams.set('page', '1');
+            apiUrl.searchParams.set('page_size', '24');
+            const res = await fetch(apiUrl.href, { signal, credentials: 'same-origin' });
+            if (res.ok) {
+              const payload = await res.json();
+              const items = Array.isArray(payload?.items) ? payload.items : [];
+              const mapped = items.filter((item) => item && typeof item.slug === 'string' && item.slug).map((item) => ({
+                url: new URL('/phim/' + encodeURIComponent(item.slug), location.origin).href,
+                slug: item.slug,
+                film: sites.filmSlug(item.slug),
+                title: String(item.title || ''),
+                originalTitle: String(item.origin_name || ''),
+                year: item.year ? String(item.year) : '',
+                isWatch: false,
+              }));
+              candidates.push(...rankCandidates(show, mapped));
+              if (candidates.length) break;
+            }
+          } catch (e) { if (e?.name === 'AbortError') throw e; }
+        }
         const queryUrl = sites.searchUrl(query, undefined, location.href, document);
         if (!queryUrl) continue;
         const searchDoc = await fetchDoc(queryUrl, signal);

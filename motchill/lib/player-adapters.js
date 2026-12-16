@@ -153,15 +153,22 @@ function createMotchillPlayerAdapters(sites) {
       jwReady = player && typeof player.getState === 'function' && player.getState()
         && typeof player.setMute === 'function' && typeof player.play === 'function';
     } catch (_) {}
-    if (!jwReady && !(video.currentSrc || video.src || video.querySelector('source[src]'))) return;
-    const identity = video.currentSrc || video.src || root?.id || '';
+    if (!jwReady && !(video.currentSrc || video.src || video.querySelector('source[src]'))) {
+      const overlayBtn = video.closest('#player-wrap')?.querySelector('#play-overlay:not(.hidden) #play-btn, #play-overlay:not(.hidden)');
+      if (!overlayBtn) return;
+    }
+    const identity = video.currentSrc || video.src || root?.id || video.id || '';
     const previous = warmups.get(video);
     if (previous?.identity === identity && (previous.attempts >= 3 || Date.now() - previous.at < 2000)) return;
     const attempts = previous?.identity === identity ? previous.attempts + 1 : 1;
     warmups.set(video, { identity, attempts, at: Date.now() });
     try {
       if (jwReady) { player.setMute(true); player.play(true)?.catch?.(() => {}); }
-      else video.play()?.catch(() => {});
+      else {
+        const overlayBtn = video.closest('#player-wrap')?.querySelector('#play-overlay:not(.hidden) #play-btn, #play-overlay:not(.hidden)');
+        if (overlayBtn && !(video.currentSrc || video.src)) overlayBtn.click();
+        video.play()?.catch?.(() => {});
+      }
     } catch (_) { /* bounded preparation timeout reports unavailable media */ }
   }
   return { serverChoices, chosenServer, serverContainer, selectServer, canLock, prepareMedia, sourceProven };

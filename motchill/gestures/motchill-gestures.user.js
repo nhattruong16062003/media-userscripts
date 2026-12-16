@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      6.0.30
+// @version      6.0.31
 // @author       zic
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
 // @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
@@ -524,7 +524,7 @@ var SharedPlayer = (() => {
   html[data-rp-frame-guard] .player-ratio iframe#embed-player:not([data-rp-display="custom"]),html[data-rp-frame-guard] iframe#player.player-iframe:not([data-rp-display="custom"]){opacity:0!important;pointer-events:none!important}
   [data-rp-frame-host]{position:relative}[data-rp-frame-host]:fullscreen{width:100vw!important;height:100vh!important;min-height:0!important;max-width:none!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;aspect-ratio:auto!important;box-sizing:border-box!important;background:#000!important;overflow:hidden!important}[data-rp-frame-host]:fullscreen::before,[data-rp-frame-host]:fullscreen::after{display:none!important;content:none!important;padding:0!important}[data-rp-frame-host]:fullscreen>iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important}
   .rp-watch-loading{position:absolute;inset:0;z-index:2147483645;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;color:#fff;font:14px/1.4 Arial,sans-serif;pointer-events:auto}.rp-watch-loading.rp-loading-fixed{position:fixed}.rp-watch-loading [hidden]{display:none!important}.rp-loading-retry{font:inherit;padding:8px 18px;border:1px solid #ffffff55;border-radius:6px;background:#ffffff18;color:#fff;cursor:pointer;min-height:42px}.rp-watch-spinner{width:28px;height:28px;border:2px solid #ffffff38;border-top-color:#fff;border-radius:50%;animation:rp-watch-spin .8s linear infinite}@keyframes rp-watch-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.rp-watch-spinner{animation:none}}
-  [data-rp-custom-controls="1"] .art-bottom,[data-rp-custom-controls="1"] .art-mask,[data-rp-custom-controls="1"] .art-vtitle-bar,[data-rp-custom-controls="1"] .art-settings,[data-rp-custom-controls="1"] .art-contextmenus,[data-rp-custom-controls="1"] .art-layer-lock,[data-rp-custom-controls="1"] .art-layer-fastForward,[data-rp-custom-controls="1"] .jw-controls,[data-rp-custom-controls="1"] .jw-settings-menu,[data-rp-custom-controls="1"] .jw-rightclick,[data-rp-custom-controls="1"] .guildline{display:none!important;pointer-events:none!important}
+  [data-rp-custom-controls="1"] .art-bottom,[data-rp-custom-controls="1"] .art-mask,[data-rp-custom-controls="1"] .art-vtitle-bar,[data-rp-custom-controls="1"] .art-settings,[data-rp-custom-controls="1"] .art-contextmenus,[data-rp-custom-controls="1"] .art-layer-lock,[data-rp-custom-controls="1"] .art-layer-fastForward,[data-rp-custom-controls="1"] .jw-controls,[data-rp-custom-controls="1"] .jw-settings-menu,[data-rp-custom-controls="1"] .jw-rightclick,[data-rp-custom-controls="1"] .guildline,[data-rp-custom-controls="1"] #controls,[data-rp-custom-controls="1"] #play-overlay,[data-rp-custom-controls="1"] #spinner,[data-rp-custom-controls="1"] #next-overlay,[data-rp-custom-controls="1"] #toast{display:none!important;pointer-events:none!important}
   [data-rp-custom-controls="1"] .loading-screen{pointer-events:none!important}
   [data-rp-native-enhancement="1"] #skip-intro,[data-rp-native-enhancement="1"] #skip-outro,[data-rp-native-enhancement="1"] .item-next,[data-rp-native-enhancement="1"] #toggle-eps,[data-rp-native-enhancement="1"] #video_eps,[data-rp-native-enhancement="1"] .jw-audio-button,[data-rp-native-enhancement="1"] .jw-audio-menu{display:none!important;pointer-events:none!important}
   [data-rp-native-enhancement="1"][data-rp-native-chrome="true"][data-rp-native-locked="false"] .jw-controls{visibility:visible!important;opacity:1!important}
@@ -3136,7 +3136,8 @@ var SharedPlayer = (() => {
         const ad = !!isAd();
         const connected = video.isConnected && playerFingerprint(candidate) === initialSource && mediaVisible(video, video.ownerDocument.defaultView), engineState = kind === "jw" ? api.getState?.() : null, failed = !!video.error || engineState === "error";
         const item = kind === "jw" ? api.getPlaylistItem?.() : null, file = item?.file || item?.sources?.[0]?.file;
-        const initializable = connected && !failed && !ad && video.readyState === 0 && kind === "jw" && ["idle", "paused"].includes(engineState) && typeof file === "string" && /^(?:https?:\/\/|data:application\/vnd\.apple\.mpegurl;base64,)/i.test(file);
+        const html5PlayOverlay = kind === "html5" && !!root?.querySelector?.("#play-overlay:not(.hidden)");
+        const initializable = connected && !failed && !ad && video.readyState === 0 && (kind === "jw" && ["idle", "paused"].includes(engineState) && typeof file === "string" && /^(?:https?:\/\/|data:application\/vnd\.apple\.mpegurl;base64,)/i.test(file) || html5PlayOverlay);
         const value = { kind, failed, initializable, ready: connected && !failed && video.readyState >= 1 && finite(duration) && duration > 0 && finite(time) && !ad, ad, time: finite(time) ? time : 0, duration: finite(duration) ? duration : 0, rate: video.playbackRate, paused: video.paused, ended: video.ended, played: video.played.length > 0 };
         return loadMonitor ? { ...value, load: loadMonitor.snapshot(value) } : value;
       } catch {
@@ -3147,10 +3148,21 @@ var SharedPlayer = (() => {
       const s = state();
       if (action === "initialize-play-audible") {
         if (!s.initializable) return false;
-        api.setMute(false);
-        const volume = api.getVolume?.();
-        if (!finite(volume) || volume <= 0) api.setVolume?.(100);
-        api.play(true)?.catch?.(noop);
+        if (kind === "jw") {
+          api.setMute(false);
+          const volume = api.getVolume?.();
+          if (!finite(volume) || volume <= 0) api.setVolume?.(100);
+          api.play(true)?.catch?.(noop);
+          return true;
+        }
+        video.muted = false;
+        if (!finite(video.volume) || video.volume <= 0) video.volume = 1;
+        const btn = root?.querySelector?.("#play-btn,#play-overlay");
+        if (btn) try {
+          btn.click();
+        } catch {
+        }
+        video.play?.()?.catch?.(noop);
         return true;
       }
       if (!s.ready || s.ad) return false;
@@ -3303,6 +3315,10 @@ function createMotchillSites() {
     const source = url(actual), target = url(expected);
     if (!source || !target || source.username || source.password || target.username || target.password) return false;
     if (source.href === target.href) return true;
+    // Signed first-party Motchill embeds (e.g. a.motchill.rip/embed/4/239784?ts=...&sig=...)
+    // rotate their HMAC timestamp query; identity is origin + /embed/<sv>/<id>.
+    if (source.origin === target.origin && source.pathname === target.pathname
+      && isMotchill(source.hostname) && /^\/embed\/\d+\/\d+\/?$/.test(source.pathname)) return true;
     // Captured fcloud -> phimapi wrapper declares the exact m3u8 in one `url`
     // parameter while JW exposes a blob currentSrc. No generic query decoding,
     // substring checks, repeated params or unrelated player hosts are evidence.
@@ -3638,11 +3654,17 @@ function createMotchillSites() {
     return node.getAttribute('aria-pressed') === 'true' || node.getAttribute('aria-selected') === 'true'
       || node.classList.contains('text-[#39FF89]') || node.classList.contains('shadow-[0_0_8px_0_rgba(108,254,0,1)]');
   }
+  function reviveSameEmbed(a, b, base) {
+    const ua = url(a, base), ub = url(b, base);
+    if (!ua || !ub) return false;
+    if (ua.href === ub.href) return true;
+    return ua.origin === ub.origin && ua.pathname === ub.pathname && /^\/embed\/\d+\/\d+\/?$/.test(ua.pathname);
+  }
   function reviveLanguage(doc, data, number, pageUrl) {
     const chosen = reviveServerNodes(doc).filter(reviveSelected);
     if (chosen.length === 1) return translationKey(text(chosen[0]));
     const frames = playerFrames(doc, pageUrl);
-    const exact = data.episodes.filter((ep) => reviveNumber(ep) === number && frames.some((frame) => url(frame.getAttribute('src'), pageUrl)?.href === url(ep.link, pageUrl)?.href));
+    const exact = data.episodes.filter((ep) => reviveNumber(ep) === number && frames.some((frame) => reviveSameEmbed(frame.getAttribute('src'), ep.link, pageUrl)));
     const matched = [...new Set(exact.map((ep) => translationKey(ep.server)).filter(Boolean))];
     if (matched.length === 1) return matched[0];
     // initialLane conflates Lồng Tiếng and Thuyết Minh in the observed source.
@@ -3679,9 +3701,12 @@ function createMotchillSites() {
     // A query may update before new RSC hydration. Do not assign old playback
     // metadata to a new query while the initial props still name another episode.
     const initial = Number(data.initialDigits);
-    const selectedEpisode = [...doc.querySelectorAll('a[aria-current="page"],button[aria-current="page"]')].find((el) => /^\d+$/.test(text(el)));
-    const visibleNumber = selectedEpisode ? Number(text(selectedEpisode)) : initial;
-    if (visibleNumber && visibleNumber !== number && !playerFrames(doc, pageUrl).some((frame) => data.episodes.some((ep) => reviveNumber(ep) === number && url(ep.link, pageUrl)?.href === url(frame.getAttribute('src'), pageUrl)?.href))) return null;
+    const selectedEpisode = [...doc.querySelectorAll('a[aria-current="page"],button[aria-current="page"],a[href*="/xem-phim/"]')].find((el) => {
+      const isSelected = el.getAttribute('aria-current') === 'page' || el.classList.contains('bg-[#C58560]');
+      return isSelected && reviveNumber({ label: text(el) }) > 0;
+    });
+    const visibleNumber = selectedEpisode ? reviveNumber({ label: text(selectedEpisode) }) : initial;
+    if (visibleNumber && visibleNumber !== number && !playerFrames(doc, pageUrl).some((frame) => data.episodes.some((ep) => reviveNumber(ep) === number && reviveSameEmbed(frame.getAttribute('src'), ep.link, pageUrl)))) return null;
     return { ...meta, ...parsed, episodeKey: full ? 'full' : 'ep:' + number, episode: current?.label || 'Tập ' + number, language,
       url: url(pageUrl).href, next: next ? { url: reviveEpisodeUrl(pageUrl, parsed.slug, number + 1),
         path: '/xem-phim/' + encodeURIComponent(parsed.slug) + '?tap=' + (number + 1), episode: next.label, episodeKey: 'ep:' + (number + 1), language } : null };
@@ -4261,7 +4286,7 @@ function createMotchillSites() {
         && !/\/wp-content\/ADS\//i.test(v.currentSrc || v.src || v.getAttribute('src') || '')) || null;
   }
   function playerFrames(doc = document, pageUrl = location.href) {
-    return [...doc.querySelectorAll('#player iframe,#videoFrame,#player-wrapper iframe,#dooplay_player_response iframe,#embed-player,.player-ratio iframe,main iframe,iframe[allowfullscreen]')]
+    return [...doc.querySelectorAll('#player iframe,#videoFrame,#player-wrapper iframe,#dooplay_player_response iframe,#embed-player,.player-ratio iframe,.watch-player-viewport iframe,iframe.watch-player-embed,main iframe,iframe[allowfullscreen]')]
       .filter((el) => {
         const target = url(el.getAttribute('src'), pageUrl);
         return visible(el) && !isPrepared(el) && target && (isMotchill(target.hostname) || embedHosts.has(target.hostname) && (target.hostname!=='api.clubc.live' || knownEmbedPage(target.href))) && !el.closest('.ads-banner,.apx-trailer-player');
@@ -5156,15 +5181,22 @@ function createMotchillPlayerAdapters(sites) {
       jwReady = player && typeof player.getState === 'function' && player.getState()
         && typeof player.setMute === 'function' && typeof player.play === 'function';
     } catch (_) {}
-    if (!jwReady && !(video.currentSrc || video.src || video.querySelector('source[src]'))) return;
-    const identity = video.currentSrc || video.src || root?.id || '';
+    if (!jwReady && !(video.currentSrc || video.src || video.querySelector('source[src]'))) {
+      const overlayBtn = video.closest('#player-wrap')?.querySelector('#play-overlay:not(.hidden) #play-btn, #play-overlay:not(.hidden)');
+      if (!overlayBtn) return;
+    }
+    const identity = video.currentSrc || video.src || root?.id || video.id || '';
     const previous = warmups.get(video);
     if (previous?.identity === identity && (previous.attempts >= 3 || Date.now() - previous.at < 2000)) return;
     const attempts = previous?.identity === identity ? previous.attempts + 1 : 1;
     warmups.set(video, { identity, attempts, at: Date.now() });
     try {
       if (jwReady) { player.setMute(true); player.play(true)?.catch?.(() => {}); }
-      else video.play()?.catch(() => {});
+      else {
+        const overlayBtn = video.closest('#player-wrap')?.querySelector('#play-overlay:not(.hidden) #play-btn, #play-overlay:not(.hidden)');
+        if (overlayBtn && !(video.currentSrc || video.src)) overlayBtn.click();
+        video.play()?.catch?.(() => {});
+      }
     } catch (_) { /* bounded preparation timeout reports unavailable media */ }
   }
   return { serverChoices, chosenServer, serverContainer, selectServer, canLock, prepareMedia, sourceProven };
@@ -6580,7 +6612,7 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
   function guardedFrames(){
     // These extra slots receive status UI only. They do not authorize a new
     // origin, open a bridge session or infer an engine from the server label.
-    const slots=[...document.querySelectorAll('#player iframe,#videoFrame,#player-wrapper iframe,#embed-player,.player-ratio iframe,.mc-player-stage>iframe')]
+    const slots=[...document.querySelectorAll('#player iframe,#videoFrame,#player-wrapper iframe,#embed-player,.player-ratio iframe,.watch-player-viewport iframe,iframe.watch-player-embed,.mc-player-stage>iframe')]
       .filter(frame=>frame.tagName==='IFRAME' && sites.visible(frame) && !sites.isPrepared(frame) && sites.url(frame.getAttribute('src')));
     const providerFrame=sites.nextProviderState?.()?.frame;
     return [...new Set([...sites.playerFrames(),...slots,...(providerFrame?[providerFrame]:[])])];
@@ -6613,7 +6645,7 @@ function createMotchillCustomPlayer(sites,bridge,hooks){
     // Only known engine contracts are hidden. Ad/challenge UI is independent.
     guardOff=SharedPlayer.playerStartupGuard(window);
     const style=document.createElement('style');style.dataset.mcCustomGuard='1';
-    style.textContent='iframe[data-mc-display="loading"],html[data-mc-custom-owner] #player iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #videoFrame:not([data-mc-display="custom"]),html[data-mc-custom-owner] #player-wrapper iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #embed-player:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-ratio iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .mc-player-stage>iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-frame-stable>iframe:not([data-mc-display="custom"]){opacity:0!important;pointer-events:none!important}html[data-rp-controls-boot] #player-wrap>#controls,html[data-rp-controls-boot] #rp-player .custom-control,html[data-rp-controls-boot] #rp-player #player_top,html[data-rp-controls-boot] #rp-player #video_eps,html[data-rp-controls-boot] #rp-player #video_pop,html[data-rp-controls-boot] #rp-player #video_mask{display:none!important;pointer-events:none!important}';
+    style.textContent='iframe[data-mc-display="loading"],html[data-mc-custom-owner] #player iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #videoFrame:not([data-mc-display="custom"]),html[data-mc-custom-owner] #player-wrapper iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #embed-player:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-ratio iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .watch-player-viewport iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .mc-player-stage>iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-frame-stable>iframe:not([data-mc-display="custom"]){opacity:0!important;pointer-events:none!important}html[data-rp-controls-boot] #player-wrap>#controls,html[data-rp-controls-boot] #player-wrap>#play-overlay,html[data-rp-controls-boot] #player-wrap>#spinner,html[data-rp-controls-boot] #player-wrap>#next-overlay,html[data-rp-controls-boot] #player-wrap>#toast,html[data-rp-controls-boot] #rp-player .custom-control,html[data-rp-controls-boot] #rp-player #player_top,html[data-rp-controls-boot] #rp-player #video_eps,html[data-rp-controls-boot] #rp-player #video_pop,html[data-rp-controls-boot] #rp-player #video_mask{display:none!important;pointer-events:none!important}';
     (document.head || document.documentElement).append(style);
     if(window.top===window){document.documentElement.dataset.mcCustomOwner='1';observer=new MutationObserver(prepareFrames);observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['src','data-mc-role']});prepareFrames();}
   }

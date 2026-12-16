@@ -101,7 +101,11 @@ export function attachPlayer(candidate,{canRestoreAudio=()=>true,monitorLoad=tru
       // Native chrome is hidden, so our Play must remain reachable before
       // metadata without authorizing gestures/seek on an unready resource.
       const item=kind==='jw'?api.getPlaylistItem?.():null,file=item?.file || item?.sources?.[0]?.file;
-      const initializable=connected && !failed && !ad && video.readyState===0 && kind==='jw' && ['idle','paused'].includes(engineState) && typeof file==='string' && /^(?:https?:\/\/|data:application\/vnd\.apple\.mpegurl;base64,)/i.test(file);
+      const html5PlayOverlay=kind==='html5' && !!root?.querySelector?.('#play-overlay:not(.hidden)');
+      const initializable=connected && !failed && !ad && video.readyState===0 && (
+        kind==='jw' && ['idle','paused'].includes(engineState) && typeof file==='string' && /^(?:https?:\/\/|data:application\/vnd\.apple\.mpegurl;base64,)/i.test(file)
+        || html5PlayOverlay
+      );
       const value={kind,failed,initializable,ready:connected && !failed && video.readyState >= 1 && finite(duration) && duration > 0 && finite(time) && !ad, ad, time:finite(time) ? time : 0, duration:finite(duration) ? duration : 0, rate:video.playbackRate, paused:video.paused, ended:video.ended,played:video.played.length>0};
       return loadMonitor?{...value,load:loadMonitor.snapshot(value)}:value;
     } catch { return {kind,ready:false,ad:true,time:0,duration:0,rate:1,paused:true,ended:false,played:false}; }
@@ -110,7 +114,14 @@ export function attachPlayer(candidate,{canRestoreAudio=()=>true,monitorLoad=tru
     const s = state();
     if(action==='initialize-play-audible'){
       if(!s.initializable)return false;
-      api.setMute(false);const volume=api.getVolume?.();if(!finite(volume) || volume<=0)api.setVolume?.(100);api.play(true)?.catch?.(noop);return true;
+      if(kind==='jw'){
+        api.setMute(false);const volume=api.getVolume?.();if(!finite(volume) || volume<=0)api.setVolume?.(100);api.play(true)?.catch?.(noop);return true;
+      }
+      video.muted=false;if(!finite(video.volume) || video.volume<=0)video.volume=1;
+      const btn=root?.querySelector?.('#play-btn,#play-overlay');
+      if(btn)try{btn.click();}catch{/* fallback to direct play */}
+      video.play?.()?.catch?.(noop);
+      return true;
     }
     if (!s.ready || s.ad) return false;
     switch (action) {

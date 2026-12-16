@@ -83,6 +83,10 @@ function createMotchillSites() {
     const source = url(actual), target = url(expected);
     if (!source || !target || source.username || source.password || target.username || target.password) return false;
     if (source.href === target.href) return true;
+    // Signed first-party Motchill embeds (e.g. a.motchill.rip/embed/4/239784?ts=...&sig=...)
+    // rotate their HMAC timestamp query; identity is origin + /embed/<sv>/<id>.
+    if (source.origin === target.origin && source.pathname === target.pathname
+      && isMotchill(source.hostname) && /^\/embed\/\d+\/\d+\/?$/.test(source.pathname)) return true;
     // Captured fcloud -> phimapi wrapper declares the exact m3u8 in one `url`
     // parameter while JW exposes a blob currentSrc. No generic query decoding,
     // substring checks, repeated params or unrelated player hosts are evidence.
@@ -679,7 +683,7 @@ function createMotchillSites() {
         && !/\/wp-content\/ADS\//i.test(v.currentSrc || v.src || v.getAttribute('src') || '')) || null;
   }
   function playerFrames(doc = document, pageUrl = location.href) {
-    return [...doc.querySelectorAll('#player iframe,#videoFrame,#player-wrapper iframe,#dooplay_player_response iframe,#embed-player,.player-ratio iframe,main iframe,iframe[allowfullscreen]')]
+    return [...doc.querySelectorAll('#player iframe,#videoFrame,#player-wrapper iframe,#dooplay_player_response iframe,#embed-player,.player-ratio iframe,.watch-player-viewport iframe,iframe.watch-player-embed,main iframe,iframe[allowfullscreen]')]
       .filter((el) => {
         const target = url(el.getAttribute('src'), pageUrl);
         return visible(el) && !isPrepared(el) && target && (isMotchill(target.hostname) || embedHosts.has(target.hostname) && (target.hostname!=='api.clubc.live' || knownEmbedPage(target.href))) && !el.closest('.ads-banner,.apx-trailer-player');

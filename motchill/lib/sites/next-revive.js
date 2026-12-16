@@ -37,11 +37,17 @@
     return node.getAttribute('aria-pressed') === 'true' || node.getAttribute('aria-selected') === 'true'
       || node.classList.contains('text-[#39FF89]') || node.classList.contains('shadow-[0_0_8px_0_rgba(108,254,0,1)]');
   }
+  function reviveSameEmbed(a, b, base) {
+    const ua = url(a, base), ub = url(b, base);
+    if (!ua || !ub) return false;
+    if (ua.href === ub.href) return true;
+    return ua.origin === ub.origin && ua.pathname === ub.pathname && /^\/embed\/\d+\/\d+\/?$/.test(ua.pathname);
+  }
   function reviveLanguage(doc, data, number, pageUrl) {
     const chosen = reviveServerNodes(doc).filter(reviveSelected);
     if (chosen.length === 1) return translationKey(text(chosen[0]));
     const frames = playerFrames(doc, pageUrl);
-    const exact = data.episodes.filter((ep) => reviveNumber(ep) === number && frames.some((frame) => url(frame.getAttribute('src'), pageUrl)?.href === url(ep.link, pageUrl)?.href));
+    const exact = data.episodes.filter((ep) => reviveNumber(ep) === number && frames.some((frame) => reviveSameEmbed(frame.getAttribute('src'), ep.link, pageUrl)));
     const matched = [...new Set(exact.map((ep) => translationKey(ep.server)).filter(Boolean))];
     if (matched.length === 1) return matched[0];
     // initialLane conflates Lồng Tiếng and Thuyết Minh in the observed source.
@@ -78,9 +84,12 @@
     // A query may update before new RSC hydration. Do not assign old playback
     // metadata to a new query while the initial props still name another episode.
     const initial = Number(data.initialDigits);
-    const selectedEpisode = [...doc.querySelectorAll('a[aria-current="page"],button[aria-current="page"]')].find((el) => /^\d+$/.test(text(el)));
-    const visibleNumber = selectedEpisode ? Number(text(selectedEpisode)) : initial;
-    if (visibleNumber && visibleNumber !== number && !playerFrames(doc, pageUrl).some((frame) => data.episodes.some((ep) => reviveNumber(ep) === number && url(ep.link, pageUrl)?.href === url(frame.getAttribute('src'), pageUrl)?.href))) return null;
+    const selectedEpisode = [...doc.querySelectorAll('a[aria-current="page"],button[aria-current="page"],a[href*="/xem-phim/"]')].find((el) => {
+      const isSelected = el.getAttribute('aria-current') === 'page' || el.classList.contains('bg-[#C58560]');
+      return isSelected && reviveNumber({ label: text(el) }) > 0;
+    });
+    const visibleNumber = selectedEpisode ? reviveNumber({ label: text(selectedEpisode) }) : initial;
+    if (visibleNumber && visibleNumber !== number && !playerFrames(doc, pageUrl).some((frame) => data.episodes.some((ep) => reviveNumber(ep) === number && reviveSameEmbed(frame.getAttribute('src'), ep.link, pageUrl)))) return null;
     return { ...meta, ...parsed, episodeKey: full ? 'full' : 'ep:' + number, episode: current?.label || 'Tập ' + number, language,
       url: url(pageUrl).href, next: next ? { url: reviveEpisodeUrl(pageUrl, parsed.slug, number + 1),
         path: '/xem-phim/' + encodeURIComponent(parsed.slug) + '?tap=' + (number + 1), episode: next.label, episodeKey: 'ep:' + (number + 1), language } : null };

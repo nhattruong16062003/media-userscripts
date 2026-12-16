@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RoPhim — Lịch sử xem
 // @namespace    rophim-userscripts.local
-// @version      0.4.30
+// @version      0.4.31
 // @author       zic
 // @description  Lịch sử xem cho trang xem RoPhim.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/rophim
@@ -1464,7 +1464,8 @@
         const ad = !!isAd();
         const connected = video.isConnected && playerFingerprint(candidate) === initialSource && mediaVisible(video, video.ownerDocument.defaultView), engineState = kind === "jw" ? api.getState?.() : null, failed = !!video.error || engineState === "error";
         const item = kind === "jw" ? api.getPlaylistItem?.() : null, file = item?.file || item?.sources?.[0]?.file;
-        const initializable = connected && !failed && !ad && video.readyState === 0 && kind === "jw" && ["idle", "paused"].includes(engineState) && typeof file === "string" && /^(?:https?:\/\/|data:application\/vnd\.apple\.mpegurl;base64,)/i.test(file);
+        const html5PlayOverlay = kind === "html5" && !!root?.querySelector?.("#play-overlay:not(.hidden)");
+        const initializable = connected && !failed && !ad && video.readyState === 0 && (kind === "jw" && ["idle", "paused"].includes(engineState) && typeof file === "string" && /^(?:https?:\/\/|data:application\/vnd\.apple\.mpegurl;base64,)/i.test(file) || html5PlayOverlay);
         const value = { kind, failed, initializable, ready: connected && !failed && video.readyState >= 1 && finite(duration) && duration > 0 && finite(time) && !ad, ad, time: finite(time) ? time : 0, duration: finite(duration) ? duration : 0, rate: video.playbackRate, paused: video.paused, ended: video.ended, played: video.played.length > 0 };
         return loadMonitor ? { ...value, load: loadMonitor.snapshot(value) } : value;
       } catch {
@@ -1475,10 +1476,21 @@
       const s = state();
       if (action === "initialize-play-audible") {
         if (!s.initializable) return false;
-        api.setMute(false);
-        const volume = api.getVolume?.();
-        if (!finite(volume) || volume <= 0) api.setVolume?.(100);
-        api.play(true)?.catch?.(noop);
+        if (kind === "jw") {
+          api.setMute(false);
+          const volume = api.getVolume?.();
+          if (!finite(volume) || volume <= 0) api.setVolume?.(100);
+          api.play(true)?.catch?.(noop);
+          return true;
+        }
+        video.muted = false;
+        if (!finite(video.volume) || video.volume <= 0) video.volume = 1;
+        const btn = root?.querySelector?.("#play-btn,#play-overlay");
+        if (btn) try {
+          btn.click();
+        } catch {
+        }
+        video.play?.()?.catch?.(noop);
         return true;
       }
       if (!s.ready || s.ad) return false;
