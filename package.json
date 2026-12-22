@@ -1,13 +1,13 @@
 {
   "name": "media-userscripts",
-  "version": "0.4.32",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test rophim/tests/*.test.mjs motchill/tests/*.test.cjs tests/*.test.mjs",
+    "test": "node --test rophim/tests/*.test.mjs motchill/tests/*.test.mjs",
     "test:rophim": "node --test rophim/tests/*.test.mjs",
-    "test:motchill": "node --test motchill/tests/*.test.cjs",
+    "test:motchill": "node --test motchill/tests/*.test.mjs",
     "check": "npm run build && npm test",
     "check:build": "node scripts/build.mjs --check"
   },

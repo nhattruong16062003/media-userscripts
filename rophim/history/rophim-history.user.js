@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RoPhim — Lịch sử xem
 // @namespace    rophim-userscripts.local
-// @version      0.4.32
+// @version      1.0.0
 // @author       zic
 // @description  Lịch sử xem cho trang xem RoPhim.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/rophim
@@ -11,8 +11,9 @@
 // @include      /^https:\/\/(?:[a-z0-9-]+\.)*[a-z0-9-]*rophim[a-z0-9-]*(?:\.[a-z0-9-]+)+(?::\d+)?\//
 // @match        https://player.phimapi.com/player/*
 // @match        https://api.clubc.org/embed/*
-// @match        https://api.rophim10.ink/embed/*
 // @match        https://dora.nobitayeuxuka.xyz/temp*
+// @match        https://api.rophim10.ink/embed/*
+// @match        https://drive.vrss.stream/drive/*
 // @run-at       document-start
 // @grant        unsafeWindow
 // @grant        GM_getValue
@@ -32,12 +33,24 @@
   }
 
   // rophim/lib/core.js
-  var FRAME_ORIGINS = /* @__PURE__ */ new Set(["https://player.phimapi.com", "https://api.clubc.org", "https://dora.nobitayeuxuka.xyz", "https://api.rophim10.ink"]);
+  var FRAME_PROVIDERS = [
+    { origin: "https://player.phimapi.com", match: "https://player.phimapi.com/player/*" },
+    { origin: "https://api.clubc.org", match: "https://api.clubc.org/embed/*" },
+    { origin: "https://dora.nobitayeuxuka.xyz", match: "https://dora.nobitayeuxuka.xyz/temp*" },
+    {
+      origin: "https://api.rophim10.ink",
+      match: "https://api.rophim10.ink/embed/*",
+      path: /^\/embed\/[1-9]\d*\/?$/
+    },
+    { origin: "https://drive.vrss.stream", match: "https://drive.vrss.stream/drive/*", path: /^\/drive\// }
+  ];
+  var FRAME_ORIGINS = new Set(FRAME_PROVIDERS.map(({ origin }) => origin));
   var ROPHIM_HOST = /(^|\.)[a-z\d-]*rophim[a-z\d-]*(?:\.[a-z\d-]+)+$/i;
   function isFrameURL(value) {
     const url = safeURL(value);
     if (!url) return false;
-    if (FRAME_ORIGINS.has(url.origin)) return url.origin !== "https://api.rophim10.ink" || /^\/embed\/[1-9]\d*\/?$/.test(url.pathname);
+    const provider = FRAME_PROVIDERS.find(({ origin }) => origin === url.origin);
+    if (provider) return !provider.path || provider.path.test(url.pathname);
     return ROPHIM_HOST.test(url.hostname) && /^\/embed\/\d+\/[1-9]\d*\/?$/.test(url.pathname);
   }
   function isFrameOrigin(value) {
@@ -67,15 +80,24 @@
   function watchDOM(win, callback) {
     let timer = 0;
     const schedule = () => {
-      if (!timer) timer = win.setTimeout(() => {
-        timer = 0;
-        callback();
-      }, 100);
+      if (!timer)
+        timer = win.setTimeout(() => {
+          timer = 0;
+          callback();
+        }, 100);
     };
     const observer = new win.MutationObserver((records) => {
-      if (records.some((r) => !r.target.closest?.("[data-rp-ui]") && !(r.type === "attributes" && r.attributeName?.startsWith("data-rp")))) schedule();
+      if (records.some(
+        (r) => !r.target.closest?.("[data-rp-ui]") && !(r.type === "attributes" && r.attributeName?.startsWith("data-rp"))
+      ))
+        schedule();
     });
-    observer.observe(win.document, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "class", "data-panel"] });
+    observer.observe(win.document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["src", "class", "data-panel"]
+    });
     return () => {
       observer.disconnect();
       win.clearTimeout(timer);
@@ -95,11 +117,30 @@
     };
   }
 
+  // shared/bridge/parent-origin.js
+  function referrerOrigin(win) {
+    let origin;
+    try {
+      origin = new URL(win.document.referrer).origin;
+    } catch {
+      return "";
+    }
+    if (origin !== win.location.origin || win.parent === win) return origin;
+    try {
+      return win.parent.location.origin === origin ? origin : "";
+    } catch {
+      return "";
+    }
+  }
+
   // shared/bridge/ownership.js
   function runFamily(win, { family, feature, isSiteURL, isFrameURL: isFrameURL2, isFrameOrigin: isFrameOrigin2 = () => false }, start) {
     const tag = "media-userscripts-owner-v1";
     let active = false, disposed = false, timer = 0, blankTimer = 0, blankTicks = 0;
-    const challenge = Array.from(win.crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join("");
+    const challenge = Array.from(
+      win.crypto.getRandomValues(new Uint32Array(4)),
+      (value) => value.toString(16).padStart(8, "0")
+    ).join("");
     const allowed = (value) => {
       try {
         return !!(isSiteURL(value) || isFrameURL2(value));
@@ -107,15 +148,10 @@
         return false;
       }
     };
-    const parentOrigin = () => {
-      try {
-        return win.document.referrer ? new URL(win.document.referrer).origin : null;
-      } catch {
-        return null;
-      }
-    };
+    const parentOrigin = () => referrerOrigin(win) || null;
     const ask = () => {
-      if (!active && !disposed) win.parent.postMessage({ tag, type: "ready", family, feature, challenge }, parentOrigin() || "*");
+      if (!active && !disposed)
+        win.parent.postMessage({ tag, type: "ready", family, feature, challenge }, parentOrigin() || "*");
     };
     const stopBlank = () => {
       if (blankTimer) {
@@ -130,7 +166,9 @@
       active = true;
       stopBlank();
       win.clearInterval(timer);
-      for (const frame of win.document.querySelectorAll("iframe[src]")) if (allowed(frame.src)) frame.contentWindow?.postMessage({ tag, type: "probe", family, feature }, new URL(frame.src).origin);
+      for (const frame of win.document.querySelectorAll("iframe[src]"))
+        if (allowed(frame.src))
+          frame.contentWindow?.postMessage({ tag, type: "probe", family, feature }, new URL(frame.src).origin);
       start();
     };
     const checkLocation = () => {
@@ -165,7 +203,9 @@
       }
       if (typeof data.challenge !== "string" || !/^[a-f0-9]{32}$/.test(data.challenge)) return;
       if (data.type === "ready" && active) {
-        const frame = [...win.document.querySelectorAll("iframe[src]")].find((node) => node.isConnected && node.contentWindow === event.source);
+        const frame = [...win.document.querySelectorAll("iframe[src]")].find(
+          (node) => node.isConnected && node.contentWindow === event.source
+        );
         if (!frame || !allowed(frame.src)) return;
         let origin;
         try {
@@ -205,9 +245,12 @@
       dispose();
     };
     win.addEventListener("pagehide", hide);
-    return { get active() {
-      return active;
-    }, dispose };
+    return {
+      get active() {
+        return active;
+      },
+      dispose
+    };
   }
 
   // rophim/lib/identity.js
@@ -238,16 +281,215 @@
   }
   function sameFilm(a, b) {
     if (!a || !b) return false;
-    if (a.year && b.year && a.year !== b.year || a.mediaType && b.mediaType && a.mediaType !== b.mediaType) return false;
+    if (a.year && b.year && a.year !== b.year || a.mediaType && b.mediaType && a.mediaType !== b.mediaType)
+      return false;
     const shared = ["externalImdb", "externalTmdb"].filter((key) => a[key] && b[key]);
     if (shared.length) return shared.every((key) => a[key] === b[key]);
     const originalA = identityText(a.originalTitle), originalB = identityText(b.originalTitle);
     if (originalA && originalB && originalA !== originalB) return false;
-    if (a.year && b.year && a.year === b.year && (originalA && originalA === originalB || identityText(a.title) && identityText(a.title) === identityText(b.title))) return true;
+    if (a.year && b.year && a.year === b.year && (originalA && originalA === originalB || identityText(a.title) && identityText(a.title) === identityText(b.title)))
+      return true;
     return a.source === b.source && a.movieID === b.movieID && a.movie === b.movie && !!safeURL(a.url) && safeURL(a.url).origin === safeURL(b.url)?.origin;
   }
   function sameEpisode(a, b) {
     return sameFilm(a, b) && String(a.season) === String(b.season) && laneKey(a.lane) === laneKey(b.lane) && !!episodeKey(a.episode) && episodeKey(a.episode) === episodeKey(b.episode);
+  }
+
+  // rophim/lib/sites/adapter.js
+  var WATCH_PREFIX = "/xem-phim/";
+  function siteAutoNext(win) {
+    try {
+      return win.localStorage.getItem("autoNextEpisode") === "true";
+    } catch {
+      return false;
+    }
+  }
+  var defineAdapter = (spec) => Object.freeze({
+    pageLoads: false,
+    autoNext: siteAutoNext,
+    isWatch: (url) => url.pathname.startsWith(WATCH_PREFIX),
+    filmSlug: (url) => url.pathname.slice(WATCH_PREFIX.length).replace(/\.\d+$/, "").replace(/-tap-\d+$/, ""),
+    ...spec
+  });
+
+  // rophim/lib/sites/inertia.js
+  var WATCH = /^\/phim\/([^/]+)\/(tap-[^/]+|full)\/?$/i;
+  var PLAYER = ".art-video-player";
+  function readProps(doc) {
+    try {
+      const { component, props } = JSON.parse(
+        doc.querySelector('script[data-page][type="application/json"]').textContent
+      );
+      return component === "Movies/Watch" && props.movie?.slug && Array.isArray(props.episodes) ? props : null;
+    } catch {
+      return null;
+    }
+  }
+  var slugOf = (url) => url.pathname.match(WATCH)?.[2];
+  var episodeURL = (url, slug, server) => {
+    const target = new URL(url.pathname.replace(/[^/]+\/?$/, slug), url);
+    if (server) target.searchParams.set("server", server);
+    return target.href;
+  };
+  var inertia = defineAdapter({
+    kind: "inertia",
+    pageLoads: true,
+    autoNext: () => true,
+    // The site has no such switch.
+    isWatch: (url) => WATCH.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH)[1],
+    detect({ data, url }) {
+      const props = readProps(data);
+      const episode = props?.episodes.find((entry) => entry.slug === slugOf(url));
+      if (!episode || props.movie.slug !== inertia.filmSlug(url)) return null;
+      return { url, movie: props.movie, episodes: props.episodes, episode, server: serverOf(url, props), player: PLAYER };
+    },
+    playerBox: ({ player }, doc) => doc.querySelector(player)?.closest("section"),
+    context: ({ kind, url, movie, episode, server }) => ({
+      source: kind,
+      movie: bounded(movie.slug),
+      movieID: String(movie.id),
+      title: bounded(movie.name),
+      episode: bounded(episode.name),
+      episodeID: String(episode.id),
+      season: movie.name.match(/phần\s*(\d+)/i)?.[1] || "1",
+      lane: bounded(server.name),
+      server: bounded(server.slug),
+      url: episodeURL(url, episode.slug, server.slug),
+      ...movieIdentity({
+        origin_name: movie.original_name,
+        year: movie.release_year,
+        poster: movie.poster_url
+      })
+    }),
+    async nextURL({ url, episodes, episode, server }) {
+      const number = (entry) => Number(episodeKey(entry.name));
+      const next = episodes.filter((entry) => number(entry) === number(episode) + 1);
+      return next.length === 1 ? episodeURL(url, next[0].slug, server.slug) : null;
+    },
+    async findEpisode(row, { site }) {
+      if (laneKey(row.lane) !== laneKey(site.server.name)) return null;
+      const matches = site.episodes.filter((entry) => episodeKey(entry.name) === episodeKey(row.episode));
+      return matches.length === 1 ? { url: episodeURL(site.url, matches[0].slug, site.server.slug), lane: site.server.name } : null;
+    }
+  });
+  function serverOf(url, { episode, movie, keyServers }) {
+    const slug = url.searchParams.get("server") || episode?.server_slug || "";
+    const listed = (Array.isArray(keyServers) ? keyServers : []).find((entry) => entry?.slug === slug);
+    return { slug, name: listed?.name || slug.replace(/-/g, " ") || movie.language || "" };
+  }
+
+  // rophim/lib/sites/legacy-panels.js
+  var episodeLinks = (doc, lane) => [...doc.querySelectorAll(`.btn-episode.chapter${lane}`)];
+  var linksTo = (target) => (link) => safeURL(link.getAttribute("href"), target.href)?.pathname === target.pathname;
+  var panelName = (lane) => lane === "tm" ? "thuyetminh" : "vietsub";
+  var panels = (doc) => [...doc.querySelectorAll(".server-picker[data-panel]")];
+  function setCookie(doc, name, value) {
+    for (const path of ["/", "/xem-phim"]) doc.cookie = `${name}=${value}; path=${path}; SameSite=Lax`;
+  }
+  var legacyPanels = defineAdapter({
+    kind: "legacy-panels",
+    detect({ doc, url, transition }) {
+      const frame = doc.querySelector("iframe#player.player-iframe");
+      const hasServers = panels(doc).some((panel) => panel.querySelector("[data-server][data-value]"));
+      if (!frame || !hasServers || !doc.querySelector(".btn-episode.chaptervs,.btn-episode.chaptertm")) return null;
+      const preferences = transition?.frameSrc === frame.src ? { preferences: transition.preferences } : {};
+      return { frame, url, ...preferences };
+    },
+    context: readContext,
+    async nextURL(site, context, win) {
+      const links = episodeLinks(win.document, context.lane === "tm" ? "tm" : "vs");
+      let index = links.findIndex(linksTo(site.url));
+      if (index < 0) index = links.findIndex((link) => link.classList.contains("on-air"));
+      const url = index >= 0 && safeURL(links[index + 1]?.getAttribute("href"), site.url);
+      return url && url.origin === site.url.origin ? url.href : null;
+    },
+    async findEpisode(row, { context, doc, url, win }) {
+      const lane = laneKey(row.lane);
+      if (String(context.season || "1") !== String(row.season || "1")) return null;
+      if (!["subtitle", "voiceover"].includes(lane)) return null;
+      const name = (link) => link.querySelector(".v-title,.info")?.textContent.trim() || link.textContent.trim();
+      const matches = episodeLinks(doc, lane === "voiceover" ? "tm" : "vs").filter(
+        (link) => episodeKey(name(link)) === episodeKey(row.episode)
+      );
+      const target = matches.length === 1 ? safeURL(matches[0].getAttribute("href"), url) : null;
+      return target?.origin === win.location.origin ? { url: target.href, lane } : null;
+    },
+    keepSelection({ parsed, nextSite, current, target }) {
+      if (![...parsed.querySelectorAll(".btn-episode.on-air")].some(linksTo(target))) return "unavailable";
+      if (!episodeLinks(parsed, current.lane === "tm" ? "tm" : "vs").some(linksTo(target))) return "missing";
+      nextSite.preferences = { selectedVidTypeRophim: current.lane, selectedServerRophim: current.server };
+      const panel = panels(parsed).find((node) => node.dataset.panel === panelName(current.lane));
+      const server = [...panel?.querySelectorAll("[data-server][data-value]") || []].find(
+        (node) => node.dataset.server === current.server
+      );
+      if (!server || !isFrameURL(server.dataset.value)) return "unavailable";
+      nextSite.frame.src = server.dataset.value;
+      return null;
+    },
+    syncControls({ doc, parsed, target }) {
+      for (const source of panels(parsed)) {
+        const live = panels(doc).find((panel) => panel.dataset.panel === source.dataset.panel);
+        const buttons = [...live?.querySelectorAll("[data-server]") || []];
+        for (const button of source.querySelectorAll("[data-server]")) {
+          const match = buttons.find((node) => node.dataset.server === button.dataset.server);
+          if (!match) continue;
+          if (button.dataset.value && isFrameURL(button.dataset.value)) match.dataset.value = button.dataset.value;
+          const href = safeURL(button.getAttribute("href"), target.href);
+          if (href?.origin === target.origin && legacyPanels.isWatch(href))
+            match.setAttribute("href", href.pathname + href.search);
+        }
+      }
+    },
+    isOtherLane: (link, { lane }) => link.classList.contains("chaptertm") && lane !== "tm" || link.classList.contains("chaptervs") && lane !== "vs",
+    rememberLane(doc, { lane, server }) {
+      if (server) setCookie(doc, "selectedServerRophim", encodeURIComponent(server));
+      setCookie(doc, "selectedVidTypeRophim", lane === "tm" || laneKey(lane) === "voiceover" ? "tm" : "vs");
+    }
+  });
+  function parseCookies(raw) {
+    const out = {};
+    for (const part of String(raw || "").split(";")) {
+      const eq = part.indexOf("=");
+      if (eq <= 0) continue;
+      const key = part.slice(0, eq).trim();
+      if (!key || Object.hasOwn(out, key)) continue;
+      out[key] = part.slice(eq + 1).trim();
+    }
+    return out;
+  }
+  function readContext(site, doc) {
+    const cookies = site.preferences || parseCookies(doc.cookie);
+    const lane = cookies.selectedVidTypeRophim === "tm" ? "tm" : "vs";
+    const links = [...doc.querySelectorAll(lane === "tm" ? ".chaptertm" : ".chaptervs")];
+    const active = links.find((n) => safeURL(n.getAttribute("href"), site.url)?.pathname === site.url.pathname) || links.find((n) => n.classList.contains("on-air"));
+    const panel = doc.querySelector(`.server-picker[data-panel="${lane === "tm" ? "thuyetminh" : "vietsub"}"]`);
+    if (!active || !panel) return null;
+    const server = site.preferences?.selectedServerRophim || panel.querySelector("[data-server].current")?.dataset.server || "";
+    const title = (doc.querySelector('meta[property="og:title"]')?.content || doc.title).split("|")[0].trim();
+    const movie = site.url.pathname.split("/").at(-1).replace(/-tap-\d+(?:\.[^/]*)?$/, "");
+    const rawTitle = doc.querySelector('meta[property="og:title"]')?.content || doc.title;
+    const original = rawTitle.split("|")[1]?.trim() || "";
+    const episode = bounded(active.querySelector(".v-title,.info")?.textContent?.trim() || active.textContent?.trim());
+    const mediaType = links.length === 1 && /^(?:full|hd|sd|cam|fhd)$/i.test(episode) && !/-tap-\d+(?:\.[^/]*)?$/i.test(site.url.pathname) ? "movie" : "tv";
+    return {
+      source: site.kind,
+      movie,
+      movieID: movie,
+      title: bounded(title.replace(/\s*-\s*Tập\s*\d+.*$/i, "")),
+      episode,
+      episodeID: site.url.pathname,
+      season: title.match(/phần\s*(\d+)/i)?.[1] || "1",
+      lane,
+      server,
+      url: site.url.origin + site.url.pathname,
+      originalTitle: bounded(original.replace(/\s+(?:season|phần)\s*\d+/gi, "").replace(/\s+(?:19|20)\d{2}\s*$/, "")),
+      year: original.match(/\b((?:19|20)\d{2})\s*$/)?.[1] || "",
+      mediaType,
+      externalImdb: "",
+      externalTmdb: "",
+      poster: bounded(doc.querySelector('meta[property="og:image"]')?.content || "", 2048)
+    };
   }
 
   // rophim/lib/sites/rsc.js
@@ -285,119 +527,105 @@
     return null;
   }
   var rscCache = /* @__PURE__ */ new WeakMap();
-  function rscObjects(doc, page = {}) {
-    const scriptTexts = [], pageTexts = [];
+  function rscTexts(doc, page = {}) {
+    const inline = [];
     for (const script of doc.querySelectorAll("script:not([src])")) {
       const raw = script.textContent || "";
       if (!raw.includes("__next_f.push")) continue;
       let cached = rscCache.get(script);
       if (!cached || cached.raw !== raw) {
-        cached = { raw, texts: [] };
-        const re = /self\.__next_f\.push\(\[1,\s*/g;
-        for (const match of raw.matchAll(re)) {
-          const value = jsonFragment(raw, match.index + match[0].length);
-          if (typeof value === "string") cached.texts.push(value);
-        }
+        const texts = [...raw.matchAll(/self\.__next_f\.push\(\[1,\s*/g)].map((match) => jsonFragment(raw, match.index + match[0].length)).filter((value) => typeof value === "string");
+        cached = { raw, texts };
         rscCache.set(script, cached);
       }
-      scriptTexts.push(...cached.texts);
+      inline.push(...cached.texts);
     }
+    const transitions = [];
     try {
-      for (const item of (page.__next_f || []).slice(-100)) if (Array.isArray(item) && item[0] === 1 && typeof item[1] === "string") pageTexts.push(item[1]);
+      for (const item of (page.__next_f || []).slice(-100))
+        if (Array.isArray(item) && item[0] === 1 && typeof item[1] === "string") transitions.push(item[1]);
     } catch {
     }
-    const result = { episodes: [], movies: [] };
-    for (const text of [scriptTexts.join(""), pageTexts.join("")]) {
-      if (!text) continue;
-      for (const m of text.matchAll(/"(episode|movie)":\s*(?=\{)/g)) {
-        const value = jsonFragment(text, m.index + m[0].length);
-        if (value && value.id && value.slug && value.name) result[m[1] === "episode" ? "episodes" : "movies"].push(value);
-      }
-    }
-    return result;
+    return [inline.join(""), transitions.join("")].filter(Boolean);
   }
-
-  // rophim/lib/sites/legacy-panels.js
-  function detectLegacySite(doc, url, transition) {
-    const legacyFrame = doc.querySelector("iframe#player.player-iframe");
-    const panels = [...doc.querySelectorAll(".server-picker[data-panel]")];
-    if (legacyFrame && panels.some((p) => p.querySelector("[data-server][data-value]")) && doc.querySelector(".btn-episode.chaptervs,.btn-episode.chaptertm")) {
-      return { kind: "legacy-panels", frame: legacyFrame, url, ...transition?.kind === "legacy-panels" && transition.frameSrc === legacyFrame.src ? { preferences: transition.preferences } : {} };
-    }
-    return null;
+  function rscValues(doc, page, key) {
+    return rscTexts(doc, page).flatMap(
+      (text) => [...text.matchAll(new RegExp(`"${key}":\\s*(?=\\{)`, "g"))].map((match) => jsonFragment(text, match.index + match[0].length)).filter(Boolean)
+    );
   }
-  function parseCookies(raw) {
-    const out = {};
-    for (const part of String(raw || "").split(";")) {
-      const eq = part.indexOf("=");
-      if (eq <= 0) continue;
-      const key = part.slice(0, eq).trim();
-      if (!key || Object.hasOwn(out, key)) continue;
-      out[key] = part.slice(eq + 1).trim();
-    }
-    return out;
-  }
-  function legacyContext(site, doc) {
-    const cookies = site.preferences || parseCookies(doc.cookie);
-    const lane = cookies.selectedVidTypeRophim === "tm" ? "tm" : "vs";
-    const links = [...doc.querySelectorAll(lane === "tm" ? ".chaptertm" : ".chaptervs")];
-    const active = links.find((n) => safeURL(n.getAttribute("href"), site.url)?.pathname === site.url.pathname) || links.find((n) => n.classList.contains("on-air"));
-    const panel = doc.querySelector(`.server-picker[data-panel="${lane === "tm" ? "thuyetminh" : "vietsub"}"]`);
-    if (!active || !panel) return null;
-    const server = site.preferences?.selectedServerRophim || panel.querySelector("[data-server].current")?.dataset.server || "";
-    const title = (doc.querySelector('meta[property="og:title"]')?.content || doc.title).split("|")[0].trim();
-    const movie = site.url.pathname.split("/").at(-1).replace(/-tap-\d+(?:\.[^/]*)?$/, "");
-    const rawTitle = doc.querySelector('meta[property="og:title"]')?.content || doc.title;
-    const original = rawTitle.split("|")[1]?.trim() || "";
-    const episode = bounded(active.querySelector(".v-title,.info")?.textContent?.trim() || active.textContent?.trim());
-    const mediaType = links.length === 1 && /^(?:full|hd|sd|cam|fhd)$/i.test(episode) && !/-tap-\d+(?:\.[^/]*)?$/i.test(site.url.pathname) ? "movie" : "tv";
+  function rscObjects(doc, page) {
+    const isNamed = (value) => value.id && value.slug && value.name;
     return {
-      source: site.kind,
-      movie,
-      movieID: movie,
-      title: bounded(title.replace(/\s*-\s*Tập\s*\d+.*$/i, "")),
-      episode,
-      episodeID: site.url.pathname,
-      season: title.match(/phần\s*(\d+)/i)?.[1] || "1",
-      lane,
-      server,
-      url: site.url.origin + site.url.pathname,
-      originalTitle: bounded(original.replace(/\s+(?:season|phần)\s*\d+/ig, "").replace(/\s+(?:19|20)\d{2}\s*$/, "")),
-      year: original.match(/\b((?:19|20)\d{2})\s*$/)?.[1] || "",
-      mediaType,
-      externalImdb: "",
-      externalTmdb: "",
-      poster: bounded(doc.querySelector('meta[property="og:image"]')?.content || "", 2048)
+      episodes: rscValues(doc, page, "episode").filter(isNamed),
+      movies: rscValues(doc, page, "movie").filter(isNamed)
     };
-  }
-  function legacyNextRoute(site, context, win) {
-    const nodes = [...win.document.querySelectorAll(context.lane === "tm" ? ".btn-episode.chaptertm" : ".btn-episode.chaptervs")];
-    let index = nodes.findIndex((n) => safeURL(n.getAttribute("href"), site.url)?.pathname === site.url.pathname);
-    if (index < 0) index = nodes.findIndex((n) => n.classList.contains("on-air"));
-    const url = safeURL(nodes[index + 1]?.getAttribute("href") || nodes[index + 1]?.href, site.url);
-    return index >= 0 && url?.origin === site.url.origin ? url.href : null;
-  }
-
-  // rophim/lib/sites/next-ordered.js
-  function detectNextOrdered(candidate) {
-    const { episode } = candidate;
-    if (typeof episode.server_type === "string" && (Number.isFinite(episode.episode_order) || episode.episode_order === null && /^(?:tập\s*)?full$/i.test(episode.name)) && Number.isFinite(episode.season_number)) return { kind: "next-ordered", ...candidate };
-    return null;
-  }
-
-  // rophim/lib/sites/next-basic.js
-  function detectNextBasic(doc, candidate) {
-    if (doc.querySelector(".player-frame-stable") && candidate.frame.classList.contains("player-frame-content")) return { kind: "next-basic", ...candidate };
-    if (Number.isFinite(candidate.episode?.order_index) && candidate.frame?.id === "embed-player") return { kind: "next-basic", ...candidate };
-    return null;
   }
 
   // rophim/lib/sites/next-common.js
-  function nextContext(site) {
+  var MAX_EPISODES = 1e4;
+  var defineNextAdapter = ({ kind, apiPrefix, accepts }) => defineAdapter({
+    kind,
+    detect(input) {
+      const candidate = readCandidate(input);
+      return candidate && accepts(candidate, input.doc) ? candidate : null;
+    },
+    context: readNextContext,
+    async nextURL(site, context, win) {
+      const next = episodeNext(await fetchEpisodes(win, apiPrefix, context), context);
+      return next && isNumeric(next.id) ? episodeURL2(context, next, site.url) : null;
+    },
+    async findEpisode(row, { context, win }) {
+      const matches = (await fetchEpisodes(win, apiPrefix, context)).filter(
+        (entry) => laneKey(laneOf(entry)) === laneKey(row.lane) && String(entry.season_number || 1) === row.season && episodeKey(entry.name) === episodeKey(row.episode)
+      );
+      if (matches.length !== 1 || !isNumeric(matches[0].id)) return null;
+      return { url: episodeURL2(context, matches[0], win.location.href), lane: laneOf(matches[0]) };
+    }
+  });
+  var isNumeric = (value) => /^\d+$/.test(String(value));
+  var laneOf = (entry) => entry.server_type || entry.server;
+  var episodeURL2 = (context, entry, base) => new URL(`/xem-phim/${encodeURIComponent(context.movie)}.${entry.id}`, base).href;
+  async function fetchEpisodes(win, apiPrefix, context) {
+    const response = await win.fetch(`${apiPrefix}/api/v1/episodes/by-idMovie/${encodeURIComponent(context.movieID)}`, {
+      credentials: "same-origin"
+    });
+    if (!response.ok) throw new Error("Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c danh s\xE1ch t\u1EADp");
+    const data = await response.json();
+    const entries = Array.isArray(data) ? data : data.result;
+    return Array.isArray(entries) && entries.length <= MAX_EPISODES ? entries : [];
+  }
+  function readCandidate({ doc, data: source, url, page, transition }) {
+    const frame = doc.querySelector(".player-ratio iframe#embed-player");
+    if (!frame) return null;
+    const data = transition?.frameSrc === frame.src && transition.episode && transition.movie ? { episodes: [transition.episode], movies: [transition.movie] } : rscObjects(source, page);
+    const routeID = url.pathname.match(/\.(\d+)$/)?.[1];
+    const embedID = safeURL(frame.src)?.pathname.match(/^\/embed\/(\d+)\/?$/)?.[1];
+    const wantedID = routeID || embedID;
+    const episode = data.episodes.filter((e) => wantedID ? String(e.id) === wantedID : e.link === frame.src).at(-1);
+    if (!episode || typeof episode.server !== "string") return null;
+    const isPlaying = episode.type === "embed" && episode.link === frame.src || episode.type === "m3u8" && String(episode.id) === embedID;
+    if (!isPlaying) return null;
+    const slug = url.pathname.slice("/xem-phim/".length).replace(/\.\d+$/, "");
+    const movie = data.movies.findLast((m) => m.slug === slug && typeof m.id === "number");
+    return movie ? { frame, url, episode, movie } : null;
+  }
+  function readNextContext(site) {
     const { episode: e, movie: m, url } = site;
     const latest = Array.isArray(m.latestEpisodes) ? m.latestEpisodes : [];
     const season = e.season_number || latest.find((item) => item.id === e.id)?.season_number || m.partNumber || 1;
-    return { source: site.kind, movie: bounded(m.slug), movieID: String(m.id), title: bounded(m.name), episode: bounded(e.name), episodeID: String(e.id), season: String(season), lane: bounded(e.server_type || e.server), server: bounded(e.server), url: url.origin + url.pathname, ...movieIdentity(m) };
+    return {
+      source: site.kind,
+      movie: bounded(m.slug),
+      movieID: String(m.id),
+      title: bounded(m.name),
+      episode: bounded(e.name),
+      episodeID: String(e.id),
+      season: String(season),
+      lane: bounded(e.server_type || e.server),
+      server: bounded(e.server),
+      url: url.origin + url.pathname,
+      ...movieIdentity(m)
+    };
   }
   function episodeNext(entries, current) {
     const season = entries.filter((e) => String(e.season_number || 1) === current.season);
@@ -411,94 +639,198 @@
     const next = lane.filter((e) => order(e) === nextPosition);
     return next.length === 1 ? next[0] : null;
   }
-  async function nextSiteRoute(site, context, win) {
-    const prefix = site.kind === "next-basic" ? "/api/baseapi" : "/baseapi";
-    const response = await win.fetch(`${prefix}/api/v1/episodes/by-idMovie/${encodeURIComponent(context.movieID)}`, { credentials: "same-origin" });
-    if (!response.ok) throw new Error("Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c danh s\xE1ch t\u1EADp");
-    const raw = await response.json();
-    const entries = Array.isArray(raw) ? raw : raw.result;
-    if (!Array.isArray(entries) || entries.length > 1e4) return null;
-    const next = episodeNext(entries, context);
-    return next && /^\d+$/.test(String(next.id)) ? new URL(`/xem-phim/${encodeURIComponent(context.movie)}.${next.id}`, site.url).href : null;
-  }
+
+  // rophim/lib/sites/next-basic.js
+  var nextBasic = defineNextAdapter({
+    kind: "next-basic",
+    apiPrefix: "/api/baseapi",
+    accepts: ({ frame, episode }, doc) => !!doc.querySelector(".player-frame-stable") && frame.classList.contains("player-frame-content") || Number.isFinite(episode.order_index)
+  });
+
+  // rophim/lib/sites/next-ordered.js
+  var isFull = (name) => /^(?:tập\s*)?full$/i.test(name);
+  var nextOrdered = defineNextAdapter({
+    kind: "next-ordered",
+    apiPrefix: "/baseapi",
+    accepts: ({ episode }) => typeof episode.server_type === "string" && Number.isFinite(episode.season_number) && (Number.isFinite(episode.episode_order) || episode.episode_order === null && isFull(episode.name))
+  });
+
+  // rophim/lib/sites/title-app.js
+  var WATCH2 = /^\/([a-z]{2}(?:-[A-Z]{2})?)\/watch\/([\da-f]{32})\/?$/;
+  var numberOf = (url) => url.searchParams.get("ep") || "1";
+  var episodeURL3 = (url, number) => {
+    const target = new URL(url.pathname, url);
+    target.searchParams.set("ep", number);
+    return target.href;
+  };
+  var readTitle = (doc, page) => rscValues(doc, page, "title").find((title) => Array.isArray(title.episodes) && title.episodes[0]?.episodeNumber);
+  var titleApp = defineAdapter({
+    kind: "title-app",
+    pageLoads: true,
+    autoNext: () => true,
+    // The site has no such switch.
+    isWatch: (url) => WATCH2.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH2)[2],
+    detect({ doc, data, url, page }) {
+      const frame = [...doc.querySelectorAll("iframe[src]")].find((node) => isFrameURL(node.src));
+      const title = frame && readTitle(data, page);
+      const episode = title?.episodes.find((entry) => String(entry.episodeNumber) === numberOf(url));
+      return episode ? { url, frame, movie: title, episode, episodes: title.episodes } : null;
+    },
+    playerBox: ({ frame }) => frame.parentElement,
+    context: ({ kind, url, movie, episode }, doc) => ({
+      source: kind,
+      movie: titleApp.filmSlug(url),
+      movieID: String(movie.id),
+      title: bounded(movie.title),
+      episode: "T\u1EADp " + episode.episodeNumber,
+      episodeID: String(episode.id),
+      season: String(movie.seasonNumber || 1),
+      lane: "Vietsub",
+      // Subtitles are chosen inside the player; the page offers one translation.
+      server: "",
+      url: episodeURL3(url, episode.episodeNumber),
+      ...movieIdentity({
+        type: movie.type === "movie" ? "movie" : "series",
+        origin_name: movie.originalTitle,
+        year: String(movie.releaseDate || "").slice(0, 4),
+        poster: doc.querySelector('meta[property="og:image"]')?.content,
+        tmdb_id: movie.tmdbId
+      })
+    }),
+    async nextURL({ url, episodes, episode }) {
+      const wanted = String(Number(episode.episodeNumber) + 1);
+      const next = episodes.find((entry) => String(entry.episodeNumber) === wanted && entry.hasVideo !== false);
+      return next ? episodeURL3(url, wanted) : null;
+    },
+    async findEpisode(row, { site }) {
+      const match = site.episodes.find((entry) => episodeKey(entry.episodeNumber) === episodeKey(row.episode));
+      return match ? { url: episodeURL3(site.url, match.episodeNumber), lane: row.lane } : null;
+    }
+  });
 
   // rophim/lib/sites.js
-  function detectSite(doc, href, page = {}) {
-    const url = safeURL(href);
-    if (!url || !url.pathname.startsWith("/xem-phim/")) return null;
-    let transition = null;
-    try {
-      const raw = doc.getElementById("rp-watch-descriptor")?.textContent;
-      if (raw && raw.length < 1e5) {
-        const value = JSON.parse(raw);
-        if (value.href === url.origin + url.pathname) transition = value;
-      }
-    } catch {
-    }
-    const legacy = detectLegacySite(doc, url, transition);
-    if (legacy) return legacy;
-    const frame = doc.querySelector(".player-ratio iframe#embed-player");
-    if (!frame) return null;
-    const data = transition?.frameSrc === frame.src && ["next-ordered", "next-basic"].includes(transition.kind) && transition.episode && transition.movie ? { episodes: [transition.episode], movies: [transition.movie] } : rscObjects(doc, page);
-    const suffix = url.pathname.match(/\.(\d+)$/)?.[1];
-    const embedID = safeURL(frame.src)?.pathname.match(/^\/embed\/(\d+)\/?$/)?.[1];
-    const candidates = data.episodes.filter((e) => suffix ? String(e.id) === suffix : embedID ? String(e.id) === embedID : e.link === frame.src);
-    const episode = candidates.at(-1);
-    if (!episode || typeof episode.server !== "string" || !["embed", "m3u8"].includes(episode.type)) return null;
-    if (episode.type === "embed" && episode.link !== frame.src || episode.type === "m3u8" && String(episode.id) !== embedID) return null;
-    const movieSlug = url.pathname.slice("/xem-phim/".length).replace(/\.\d+$/, "");
-    const movie = data.movies.findLast((m) => m.slug === movieSlug && typeof m.id === "number");
-    if (!movie) return null;
-    const candidate = { frame, url, episode, movie };
-    return detectNextOrdered(candidate) || detectNextBasic(doc, candidate);
+  var ADAPTERS = [legacyPanels, nextOrdered, nextBasic, inertia, titleApp];
+  var DESCRIPTOR_ID = "rp-watch-descriptor";
+  var adapterOf = (kind) => ADAPTERS.find((adapter) => adapter.kind === kind) || null;
+  var isKnownSource = (kind) => !!adapterOf(kind);
+  function isWatchURL(value) {
+    const url = safeURL(String(value));
+    return !!url && ADAPTERS.some((adapter) => adapter.isWatch(url));
   }
+  function readTransition(doc, url) {
+    const raw = doc.getElementById(DESCRIPTOR_ID)?.textContent;
+    if (!raw || raw.length >= 1e5) return null;
+    try {
+      const value = JSON.parse(raw);
+      return value.href === url.origin + url.pathname ? value : null;
+    } catch {
+      return null;
+    }
+  }
+  function detectSite(doc, href, page = {}, data = doc) {
+    const url = safeURL(href);
+    if (!url) return null;
+    const transition = readTransition(doc, url);
+    for (const adapter of ADAPTERS) {
+      if (!adapter.isWatch(url)) continue;
+      const site = adapter.detect({
+        doc,
+        data,
+        url,
+        page,
+        transition: transition?.kind === adapter.kind ? transition : null
+      });
+      if (site) return { kind: adapter.kind, ...site };
+    }
+    return null;
+  }
+  var readContext2 = (site, doc) => site ? adapterOf(site.kind).context(site, doc) : null;
   function commitWatchSite(doc, site) {
-    let node = doc.getElementById("rp-watch-descriptor");
+    let node = doc.getElementById(DESCRIPTOR_ID);
     if (!node) {
       node = doc.createElement("script");
-      node.id = "rp-watch-descriptor";
+      node.id = DESCRIPTOR_ID;
       node.type = "application/json";
       node.dataset.rpUi = "watch-data";
       (doc.head || doc.documentElement).append(node);
     }
     const pick = (value, keys) => value ? Object.fromEntries(keys.filter((key) => Object.hasOwn(value, key)).map((key) => [key, value[key]])) : void 0;
-    const episode = pick(site.episode, ["id", "slug", "name", "server", "server_type", "episode_order", "season_number", "type", "link"]);
-    const movie = pick(site.movie, ["id", "slug", "name", "origin_name", "originalTitle", "publish_year", "year", "type", "imdb_id", "tmdb_id", "thumbnail", "poster", "partNumber"]);
-    if (movie && Array.isArray(site.movie.latestEpisodes)) movie.latestEpisodes = site.movie.latestEpisodes.filter((e) => e.id === site.episode.id).map((e) => ({ id: e.id, season_number: e.season_number }));
-    node.textContent = JSON.stringify({ href: site.url.origin + site.url.pathname, kind: site.kind, frameSrc: site.frame.src, episode, movie, preferences: site.preferences });
+    const episode = pick(site.episode, EPISODE_FIELDS);
+    const movie = pick(site.movie, MOVIE_FIELDS);
+    if (movie && Array.isArray(site.movie.latestEpisodes))
+      movie.latestEpisodes = site.movie.latestEpisodes.filter((entry) => entry.id === site.episode.id).map(({ id, season_number }) => ({ id, season_number }));
+    node.textContent = JSON.stringify({
+      href: site.url.origin + site.url.pathname,
+      kind: site.kind,
+      frameSrc: site.frame.src,
+      episode,
+      movie,
+      preferences: site.preferences
+    });
   }
-  function readContext(site, doc) {
-    if (!site) return null;
-    switch (site.kind) {
-      case "next-ordered":
-      case "next-basic": {
-        return nextContext(site);
+  var EPISODE_FIELDS = "id slug name server server_type episode_order order_index season_number type link".split(" ");
+  var MOVIE_FIELDS = "id slug name origin_name originalTitle publish_year year type imdb_id tmdb_id thumbnail poster partNumber".split(
+    " "
+  );
+  var joinKey = (values) => values.map(encodeURIComponent).join("|");
+  var contextKey = (c) => c ? joinKey([c.source, c.movieID, c.movie, c.season, c.episodeID, c.lane]) : "";
+
+  // rophim/lib/site-reader.js
+  var FRAME = ".player-ratio iframe#embed-player";
+  var MAX_ATTEMPTS = 3;
+  var RETRY_DELAY = 5e3;
+  var SETTLE_TIME = 1500;
+  var MAX_SIZE = 3e6;
+  function createSiteReader(win, page, onLoaded) {
+    const doc = win.document;
+    let request = null, disposed = false;
+    const newRequest = (key, href) => ({
+      key,
+      href,
+      attempts: 0,
+      nextAt: Date.now() + SETTLE_TIME,
+      data: null,
+      site: null
+    });
+    async function load(current, frame) {
+      current.attempts++;
+      current.nextAt = Infinity;
+      try {
+        const response = await win.fetch(current.href, { credentials: "same-origin" });
+        const html = response.ok ? await response.text() : "";
+        if (disposed || request !== current || !html || html.length > MAX_SIZE) return;
+        const parsed = new win.DOMParser().parseFromString(html, "text/html");
+        const found = detectSite(parsed, current.href);
+        if (frame?.isConnected && found?.frame?.src === frame.src) {
+          current.site = found;
+          commitWatchSite(doc, found);
+        } else current.data = parsed;
+        onLoaded();
+      } catch {
+      } finally {
+        current.nextAt = Date.now() + RETRY_DELAY * current.attempts;
       }
-      case "legacy-panels": {
-        return legacyContext(site, doc);
-      }
-      default:
-        return null;
     }
-  }
-  function contextKey(c) {
-    return c ? [c.source, c.movieID, c.movie, c.season, c.episodeID, c.lane].map(encodeURIComponent).join("|") : "";
-  }
-  function introKey(c) {
-    return [c.source, c.movieID, c.movie, c.season, c.lane].map(encodeURIComponent).join("|");
-  }
-  async function nextRoute(site, context, win) {
-    switch (site?.kind) {
-      case "legacy-panels": {
-        return legacyNextRoute(site, context, win);
-      }
-      case "next-ordered":
-      case "next-basic": {
-        return nextSiteRoute(site, context, win);
-      }
-      default:
+    return {
+      read() {
+        const { href } = win.location;
+        const site = detectSite(doc, href, page);
+        if (site || !isWatchURL(href)) return site;
+        const frame = doc.querySelector(FRAME);
+        const key = href + "|" + (frame?.src || "");
+        if (request?.key !== key) request = newRequest(key, href);
+        if (request.site) return { ...request.site, frame };
+        const reread = request.data && detectSite(doc, href, page, request.data);
+        if (reread) return reread;
+        if (typeof win.fetch === "function" && request.attempts < MAX_ATTEMPTS && Date.now() >= request.nextAt)
+          load(request, frame);
         return null;
-    }
+      },
+      dispose() {
+        disposed = true;
+      }
+    };
   }
 
   // shared/player/media-network.js
@@ -543,9 +875,12 @@
     const manifests = /* @__PURE__ */ new Map(), samples = [], pending = /* @__PURE__ */ new Set();
     let disposed = false, observer = null, refs = 0, revision = 0, lastRevision = -1, lastSource = "", lastFiles = /* @__PURE__ */ new Set(), knownSegments = /* @__PURE__ */ new Set();
     const clock = () => win.performance?.now?.() ?? 0;
-    const later = (fn) => typeof win.requestIdleCallback === "function" ? win.requestIdleCallback(() => {
-      if (!disposed) fn();
-    }, { timeout: 2e3 }) : win.setTimeout(() => {
+    const later = (fn) => typeof win.requestIdleCallback === "function" ? win.requestIdleCallback(
+      () => {
+        if (!disposed) fn();
+      },
+      { timeout: 2e3 }
+    ) : win.setTimeout(() => {
       if (!disposed) fn();
     }, 0);
     const wanted = (url) => /\.m3u8(?:$|[?#])/i.test(url) || pending.has(url);
@@ -567,40 +902,47 @@
     }
     const originalFetch = win.fetch;
     const fetch = typeof originalFetch === "function" ? function(...args) {
-      const result = Reflect.apply(originalFetch, this, args), url = http(typeof args[0] === "string" ? args[0] : args[0]?.url || String(args[0] || ""), win.location.href);
-      if (wanted(url)) result.then((response) => {
-        if (disposed || !response.ok || Number(response.headers?.get("content-length")) > 5e5) return;
-        const copy = response.clone(), reader = copy.body?.getReader?.();
-        if (!reader) return;
-        later(() => (async () => {
-          let bytes = 0, text = "", decoder = new (win.TextDecoder || globalThis.TextDecoder)();
-          try {
-            for (; ; ) {
-              const part = await reader.read();
-              if (part.done) break;
-              bytes += part.value.byteLength;
-              if (disposed || bytes > 5e5) {
-                await reader.cancel();
-                return;
+      const result = Reflect.apply(originalFetch, this, args), url = http(
+        typeof args[0] === "string" ? args[0] : args[0]?.url || String(args[0] || ""),
+        win.location.href
+      );
+      if (wanted(url))
+        result.then((response) => {
+          if (disposed || !response.ok || Number(response.headers?.get("content-length")) > 5e5) return;
+          const copy = response.clone(), reader = copy.body?.getReader?.();
+          if (!reader) return;
+          later(
+            () => (async () => {
+              let bytes = 0, text = "", decoder = new (win.TextDecoder || globalThis.TextDecoder)();
+              try {
+                for (; ; ) {
+                  const part = await reader.read();
+                  if (part.done) break;
+                  bytes += part.value.byteLength;
+                  if (disposed || bytes > 5e5) {
+                    await reader.cancel();
+                    return;
+                  }
+                  text += decoder.decode(part.value, { stream: true });
+                }
+                text += decoder.decode();
+                later(() => accept(http(response.url, win.location.href) || url, text, url));
+              } catch {
+              } finally {
+                reader.releaseLock();
               }
-              text += decoder.decode(part.value, { stream: true });
-            }
-            text += decoder.decode();
-            later(() => accept(http(response.url, win.location.href) || url, text, url));
-          } catch {
-          } finally {
-            reader.releaseLock();
-          }
-        })().catch(() => {
-        }));
-      }).catch(() => {
-      });
+            })().catch(() => {
+            })
+          );
+        }).catch(() => {
+        });
       return result;
     } : null;
-    if (fetch) try {
-      win.fetch = fetch;
-    } catch {
-    }
+    if (fetch)
+      try {
+        win.fetch = fetch;
+      } catch {
+      }
     const proto = win.XMLHttpRequest?.prototype, originalOpen = proto?.open, requests = /* @__PURE__ */ new WeakMap();
     const open = originalOpen ? function(method, url, ...rest) {
       const absolute = http(url, win.location.href);
@@ -619,7 +961,15 @@
         });
         listen("load", (event) => {
           const end = clock();
-          if (this.status >= 200 && this.status < 300 && event.loaded > 0 && end > start) collect({ entryType: "resource", name: absolute, responseStart: start, responseEnd: end, transferSize: event.loaded, actual: true });
+          if (this.status >= 200 && this.status < 300 && event.loaded > 0 && end > start)
+            collect({
+              entryType: "resource",
+              name: absolute,
+              responseStart: start,
+              responseEnd: end,
+              transferSize: event.loaded,
+              actual: true
+            });
         });
       }
       if (wanted(absolute)) {
@@ -636,13 +986,21 @@
       }
       return Reflect.apply(originalOpen, this, [method, url, ...rest]);
     } : null;
-    if (open) try {
-      proto.open = open;
-    } catch {
-    }
+    if (open)
+      try {
+        proto.open = open;
+      } catch {
+      }
     const collect = (entry) => {
-      if (disposed || entry.entryType !== "resource" || !Number.isFinite(entry.responseEnd) || entry.responseEnd <= 0) return;
-      samples.push({ url: entry.name, start: entry.responseStart, end: entry.responseEnd, bytes: entry.transferSize, actual: entry.actual === true });
+      if (disposed || entry.entryType !== "resource" || !Number.isFinite(entry.responseEnd) || entry.responseEnd <= 0)
+        return;
+      samples.push({
+        url: entry.name,
+        start: entry.responseStart,
+        end: entry.responseEnd,
+        bytes: entry.transferSize,
+        actual: entry.actual === true
+      });
       const cutoff = clock() - 6e3;
       while (samples.length && (samples[0].end < cutoff || samples.length > 160)) samples.shift();
     };
@@ -676,7 +1034,9 @@
     const probe = {
       speed(source, since = 0) {
         const files = urls(source), now = clock(), active = samples.filter((s) => s.end >= Math.max(since, now - 5e3) && files.has(s.url));
-        const actual = active.filter((s) => s.actual), measured = (actual.length ? actual : active).filter((s) => s.bytes > 0 && Number.isFinite(s.start) && s.end > s.start);
+        const actual = active.filter((s) => s.actual), measured = (actual.length ? actual : active).filter(
+          (s) => s.bytes > 0 && Number.isFinite(s.start) && s.end > s.start
+        );
         if (!measured.length) return null;
         const intervals = measured.map((s) => [s.start, s.end]).sort((a, b) => a[0] - b[0]);
         let ms = 0, end = -Infinity;
@@ -692,20 +1052,24 @@
       acquire() {
         refs++;
         let released = false;
-        return { speed: probe.speed, source: probe.source, dispose() {
-          if (released) return;
-          released = true;
-          if (--refs > 0) return;
-          disposed = true;
-          observer?.disconnect();
-          if (win.fetch === fetch) win.fetch = originalFetch;
-          if (proto?.open === open) proto.open = originalOpen;
-          manifests.clear();
-          samples.length = 0;
-          pending.clear();
-          knownSegments.clear();
-          probes.delete(win);
-        } };
+        return {
+          speed: probe.speed,
+          source: probe.source,
+          dispose() {
+            if (released) return;
+            released = true;
+            if (--refs > 0) return;
+            disposed = true;
+            observer?.disconnect();
+            if (win.fetch === fetch) win.fetch = originalFetch;
+            if (proto?.open === open) proto.open = originalOpen;
+            manifests.clear();
+            samples.length = 0;
+            pending.clear();
+            knownSegments.clear();
+            probes.delete(win);
+          }
+        };
       }
     };
     probes.set(win, probe);
@@ -715,124 +1079,6 @@
   // shared/engines/hls-access.js
   var registries = /* @__PURE__ */ new WeakMap();
   var registryKey = Symbol.for("media-userscripts.hls-owners.v1");
-  function observeHlsOwners(win) {
-    if (registries.has(win)) return registries.get(win);
-    const existing = win[registryKey];
-    if (existing?.version === 1 && typeof existing.get === "function" && typeof existing.stop === "function") {
-      registries.set(win, existing);
-      return existing;
-    }
-    const owners = /* @__PURE__ */ new WeakMap(), jwOwners = /* @__PURE__ */ new Set(), ObjectAPI = win.Object, original = ObjectAPI.defineProperty, originalAssign = ObjectAPI.assign;
-    const exposeTo = (fn, target = win) => {
-      try {
-        return typeof exportFunction === "function" ? exportFunction(fn, target) : fn;
-      } catch {
-        return fn;
-      }
-    };
-    const hostWin = typeof window !== "undefined" && (window === win || window.wrappedJSObject === win) ? window : win;
-    const liveDoc = () => win.document;
-    const unwrap = (v) => v?.wrappedJSObject || v;
-    const sameDoc = (node) => {
-      const d = liveDoc();
-      return !!node && (node.ownerDocument === d || unwrap(node.ownerDocument) === unwrap(d));
-    };
-    let observing = true, timer, exposedObserve = null, exposedAssign = null;
-    function releaseGlobal() {
-      try {
-        const cur = ObjectAPI.defineProperty;
-        if (cur === exposedObserve || cur === observe || exposedObserve && unwrap(cur) === unwrap(exposedObserve)) ObjectAPI.defineProperty = original;
-      } catch {
-      }
-      try {
-        const cur = ObjectAPI.assign;
-        if (cur === exposedAssign || cur === observeAssign || exposedAssign && unwrap(cur) === unwrap(exposedAssign)) ObjectAPI.assign = originalAssign;
-      } catch {
-      }
-    }
-    function stop(event) {
-      if (event?.persisted) return;
-      if (event?.type === "pagehide" && win.location?.href === "about:blank") return;
-      releaseGlobal();
-      hostWin.clearTimeout(timer);
-      observing = false;
-      hostWin.removeEventListener("pagehide", stop);
-      registries.delete(win);
-      try {
-        const cur = win[registryKey];
-        if (cur === registry || unwrap(cur) === unwrap(registry)) delete win[registryKey];
-      } catch {
-      }
-    }
-    function observe(target, key, descriptor) {
-      const result = Reflect.apply(original, this, arguments);
-      if (observing && key === "url") {
-        try {
-          const rawTarget = unwrap(target), rawDesc = unwrap(descriptor);
-          if (typeof ObjectAPI.getOwnPropertyDescriptor(rawDesc, "get")?.value !== "function" || typeof ObjectAPI.getOwnPropertyDescriptor(rawDesc, "set")?.value !== "function") return result;
-          const template = unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "template")?.value);
-          if (!template || unwrap(ObjectAPI.getOwnPropertyDescriptor(template, "art")?.value) !== rawTarget) return result;
-          const video = ObjectAPI.getOwnPropertyDescriptor(template, "$video")?.value, root = ObjectAPI.getOwnPropertyDescriptor(template, "$player")?.value;
-          if (sameDoc(video) && video.matches("video.art-video") && root?.classList.contains("art-video-player") && root.contains(video) && typeof rawTarget.on === "function") {
-            owners.set(unwrap(video), rawTarget);
-            releaseGlobal();
-            hostWin.clearTimeout(timer);
-          }
-        } catch {
-        }
-      }
-      return result;
-    }
-    function observeAssign(target, ...sources) {
-      const result = Reflect.apply(originalAssign, this, [target, ...sources]);
-      if (observing && target && jwOwners.size < 8) try {
-        const rawTarget = unwrap(target);
-        for (const source of sources) {
-          const value = unwrap(source);
-          if (!value || ObjectAPI.getOwnPropertyDescriptor(value, "isSetup")?.value !== false) continue;
-          const model = unwrap(ObjectAPI.getOwnPropertyDescriptor(value, "model")?.value), api = unwrap(ObjectAPI.getOwnPropertyDescriptor(value, "api")?.value);
-          if (!model || !api || unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "model")?.value) !== model || unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "api")?.value) !== api) continue;
-          if (typeof model.getVideo !== "function" || typeof model.get !== "function" || typeof api.getContainer !== "function" || !sameDoc(api.getContainer()) || model.get("id") !== api.id) continue;
-          jwOwners.add({ model, api });
-          releaseGlobal();
-          hostWin.clearTimeout(timer);
-          break;
-        }
-      } catch {
-      }
-      return result;
-    }
-    const registry = new ObjectAPI();
-    registry.version = 1;
-    registry.get = exposeTo(function(video) {
-      const rawVideo = unwrap(video);
-      const owner = owners.get(rawVideo) || owners.get(video);
-      if (owner && unwrap(owner.template?.$video) === rawVideo && !owner.isDestroy) return owner.hls;
-      for (const { model, api } of jwOwners) {
-        const provider = model.getVideo(), root = api.getContainer();
-        if (unwrap(provider?.video) === rawVideo && sameDoc(rawVideo) && unwrap(rawVideo.closest(".jwplayer")) === unwrap(root) && root?.contains(rawVideo)) return provider.hlsjs || provider.hls || null;
-      }
-      return null;
-    }, win);
-    registry.stop = exposeTo(stop, win);
-    registries.set(win, registry);
-    try {
-      exposedObserve = exposeTo(observe, win);
-      exposedAssign = exposeTo(observeAssign, win);
-      const desc = new ObjectAPI();
-      desc.value = registry;
-      desc.configurable = true;
-      Reflect.apply(original, ObjectAPI, [win, registryKey, desc]);
-      ObjectAPI.defineProperty = exposedObserve;
-      ObjectAPI.assign = exposedAssign;
-      timer = hostWin.setTimeout(releaseGlobal, 9e4);
-      hostWin.addEventListener("pagehide", stop);
-    } catch {
-      releaseGlobal();
-      observing = false;
-    }
-    return registry;
-  }
   function accessibleHls(candidate) {
     const { video, kind, api } = candidate, win = video.ownerDocument.defaultView;
     const pageWin = win?.wrappedJSObject || null, rawVideo = video.wrappedJSObject || video;
@@ -847,14 +1093,19 @@
       }
     }
     for (const h of [...captured, provider?.hlsjs, provider?.hls, ...views.flatMap((view) => [view.hls, view.art?.hls])])
-      if (h && (h.media === video || h.media === rawVideo) && h.config && typeof h.on === "function" && typeof h.off === "function") return h;
+      if (h && (h.media === video || h.media === rawVideo) && h.config && typeof h.on === "function" && typeof h.off === "function")
+        return h;
     return null;
   }
 
   // shared/player/buffer-policy.js
   function hlsBufferTarget(config, bitrate) {
-    if (!Number.isFinite(bitrate) || bitrate < 0 || !Number.isFinite(config.maxBufferSize) || config.maxBufferSize <= 0 || !Number.isFinite(config.maxBufferLength) || config.maxBufferLength <= 0 || !Number.isFinite(config.maxMaxBufferLength) || config.maxMaxBufferLength <= 0) return null;
-    return Math.min(bitrate ? Math.max(config.maxBufferLength, 8 * config.maxBufferSize / bitrate) : config.maxBufferLength, config.maxMaxBufferLength);
+    if (!Number.isFinite(bitrate) || bitrate < 0 || !Number.isFinite(config.maxBufferSize) || config.maxBufferSize <= 0 || !Number.isFinite(config.maxBufferLength) || config.maxBufferLength <= 0 || !Number.isFinite(config.maxMaxBufferLength) || config.maxMaxBufferLength <= 0)
+      return null;
+    return Math.min(
+      bitrate ? Math.max(config.maxBufferLength, 8 * config.maxBufferSize / bitrate) : config.maxBufferLength,
+      config.maxMaxBufferLength
+    );
   }
   function bufferExpansionPlan(config, bitrate, otherBufferedSeconds = 0, loadingBitrate = bitrate) {
     if (!Number.isFinite(bitrate) || bitrate <= 0) return null;
@@ -862,19 +1113,40 @@
     if (native === null) return null;
     if (!Number.isFinite(otherBufferedSeconds) || otherBufferedSeconds < 0) return null;
     const bytesPerSecond = bitrate * 1.15 / 8;
-    const target = Math.floor(Math.min(240, native * 4, native + 16 * 1024 * 1024 / bytesPerSecond, 96 * 1024 * 1024 / bytesPerSecond - otherBufferedSeconds));
+    const target = Math.floor(
+      Math.min(
+        240,
+        native * 4,
+        native + 16 * 1024 * 1024 / bytesPerSecond,
+        96 * 1024 * 1024 / bytesPerSecond - otherBufferedSeconds
+      )
+    );
     if (target < native + 10) return null;
-    return { before: { maxBufferLength: config.maxBufferLength, maxMaxBufferLength: config.maxMaxBufferLength }, after: { maxBufferLength: Math.max(config.maxBufferLength, target), maxMaxBufferLength: Math.max(config.maxMaxBufferLength, target) } };
+    return {
+      before: { maxBufferLength: config.maxBufferLength, maxMaxBufferLength: config.maxMaxBufferLength },
+      after: {
+        maxBufferLength: Math.max(config.maxBufferLength, target),
+        maxMaxBufferLength: Math.max(config.maxMaxBufferLength, target)
+      }
+    };
   }
   function bufferExpansionStep(original, current, bitrate, otherBufferedSeconds = 0, loadingBitrate = bitrate) {
     const plan = bufferExpansionPlan(original, bitrate, otherBufferedSeconds, loadingBitrate), now = hlsBufferTarget(current, loadingBitrate);
     if (!plan || now === null) return null;
     const maximum = hlsBufferTarget({ ...original, ...plan.after }, loadingBitrate), target = Math.min(maximum, Math.floor(now + 10));
     if (target <= now) return null;
-    return { ...plan, after: { maxBufferLength: Math.max(original.maxBufferLength, target), maxMaxBufferLength: Math.max(original.maxMaxBufferLength, target) } };
+    return {
+      ...plan,
+      after: {
+        maxBufferLength: Math.max(original.maxBufferLength, target),
+        maxMaxBufferLength: Math.max(original.maxMaxBufferLength, target)
+      }
+    };
   }
   function observedMediaBitrate(fragments) {
-    const samples = fragments.filter((s) => Number.isFinite(s.duration) && s.duration >= 0.1 && s.duration <= 60 && Number.isFinite(s.bytes) && s.bytes > 0);
+    const samples = fragments.filter(
+      (s) => Number.isFinite(s.duration) && s.duration >= 0.1 && s.duration <= 60 && Number.isFinite(s.bytes) && s.bytes > 0
+    );
     if (samples.length < 5 || samples.reduce((n, s) => n + s.duration, 0) < 10) return null;
     return Math.max(...samples.map((s) => s.bytes * 8 / s.duration));
   }
@@ -951,10 +1223,11 @@
       }
       if (!line.startsWith("#")) {
         let url = line;
-        if (baseUrl) try {
-          url = new URL(line, baseUrl).href;
-        } catch {
-        }
+        if (baseUrl)
+          try {
+            url = new URL(line, baseUrl).href;
+          } catch {
+          }
         if (dur > 0) {
           fragments.push({ cc, start: t, duration: dur, url, decryptdata });
           t += dur;
@@ -1031,7 +1304,9 @@
   function bufferedAhead(video, time = video.currentTime) {
     if (!Number.isFinite(time) || time < 0) return 0;
     try {
-      for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= time && time <= video.buffered.end(i)) return Math.max(0, video.buffered.end(i) - time);
+      for (let i = 0; i < video.buffered.length; i++)
+        if (video.buffered.start(i) <= time && time <= video.buffered.end(i))
+          return Math.max(0, video.buffered.end(i) - time);
     } catch {
     }
     return 0;
@@ -1040,19 +1315,26 @@
   function validLoadMetrics(value) {
     return !!value && nonnegative(value.ahead) && ["loading", "buffering", "playing", "paused", "ready", "ended", "error"].includes(value.status) && (value.bytesPerSecond === null || nonnegative(value.bytesPerSecond)) && typeof value.online === "boolean" && ["native", "observed", "expanded", "limited"].includes(value.bufferPolicy);
   }
-  function loadMetricsText(value) {
-    if (!validLoadMetrics(value)) return "\u2193 \u2014 \xB7 T\u1EA3i tr\u01B0\u1EDBc \u2014";
-    const speed = value.bytesPerSecond;
-    const rate = speed === null ? "\u2014" : speed >= 1e6 ? (speed / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " MB/s" : Math.round(speed / 1e3).toLocaleString("vi-VN") + " kB/s";
-    return "\u2193 " + rate + " \xB7 T\u1EA3i tr\u01B0\u1EDBc " + Math.floor(value.ahead) + " gi\xE2y";
-  }
   function mediaLoadMonitor(candidate, { active = () => true, allowExpansion = false } = {}) {
     const { video, kind, api } = candidate, doc = video.ownerDocument, win = doc.defaultView, clock = () => win.performance.now();
     const network = mediaNetworkProbe(win);
     let source = "", since = clock(), waiting = false, disposed = false;
     let stableSince = null, lastTime = null, lastAdvance = clock(), engine = null, engineOff = null, fragments = [], policy = "native", tuning = null, limited = false;
     let levelIndex = null, qualityBaseline = null, lastPolicyCheck = -Infinity, stableTime = null, cooldownUntil = 0, healthyFrames = false;
-    const events = ["waiting", "stalled", "playing", "canplay", "pause", "ended", "error", "emptied", "loadstart", "seeking", "seeked", "ratechange"];
+    const events = [
+      "waiting",
+      "stalled",
+      "playing",
+      "canplay",
+      "pause",
+      "ended",
+      "error",
+      "emptied",
+      "loadstart",
+      "seeking",
+      "seeked",
+      "ratechange"
+    ];
     const onEvent = (event) => {
       if (["emptied", "loadstart"].includes(event.type)) {
         reset();
@@ -1091,7 +1373,8 @@
     doc.addEventListener("visibilitychange", onHidden);
     function restore() {
       if (tuning) {
-        for (const [key, value] of Object.entries(tuning.before)) if (tuning.engine.config[key] === tuning.after[key]) tuning.engine.config[key] = value;
+        for (const [key, value] of Object.entries(tuning.before))
+          if (tuning.engine.config[key] === tuning.after[key]) tuning.engine.config[key] = value;
         tuning = null;
       }
       policy = limited || clock() < cooldownUntil ? "limited" : engine ? "observed" : "native";
@@ -1142,8 +1425,14 @@
         };
         const fragment = exposeTo((_event, raw) => {
           const data = raw?.wrappedJSObject || raw, stats = data?.stats || data?.frag?.stats, s = stats?.loading;
-          if (!active() || data?.frag?.type && data.frag.type !== "main" || !s || !nonnegative(stats.loaded) || !(s.end > s.start) || s.start < since) return;
-          fragments.push({ bytes: stats.loaded, start: s.start, end: s.end, duration: data.part ? null : data.frag?.duration });
+          if (!active() || data?.frag?.type && data.frag.type !== "main" || !s || !nonnegative(stats.loaded) || !(s.end > s.start) || s.start < since)
+            return;
+          fragments.push({
+            bytes: stats.loaded,
+            start: s.start,
+            end: s.end,
+            duration: data.part ? null : data.frag?.duration
+          });
           if (fragments.length > 32) fragments.shift();
         });
         const error = exposeTo((_event, raw) => {
@@ -1211,7 +1500,8 @@
         } catch {
         }
         if (stableSince !== null && quality && Number.isFinite(quality.totalVideoFrames) && Number.isFinite(quality.droppedVideoFrames)) {
-          if (!qualityBaseline) qualityBaseline = { total: quality.totalVideoFrames, dropped: quality.droppedVideoFrames, at: now };
+          if (!qualityBaseline)
+            qualityBaseline = { total: quality.totalVideoFrames, dropped: quality.droppedVideoFrames, at: now };
           const total = quality.totalVideoFrames - qualityBaseline.total, dropped = quality.droppedVideoFrames - qualityBaseline.dropped;
           if (total < 0 || dropped < 0 || total >= 100 && dropped / total > 0.01 || total < 100 && dropped >= 3 && (total < 30 || dropped / total > 0.02) || tuning && delayed) {
             if (tuning) limited = true;
@@ -1237,7 +1527,8 @@
         const { loading: loadingBitrate, budget: bitrate } = bitrates();
         let cachedSeconds = 0;
         try {
-          for (let i = 0; i < video.buffered.length; i++) cachedSeconds += video.buffered.end(i) - video.buffered.start(i);
+          for (let i = 0; i < video.buffered.length; i++)
+            cachedSeconds += video.buffered.end(i) - video.buffered.start(i);
         } catch {
           cachedSeconds = Infinity;
         }
@@ -1253,9 +1544,19 @@
           const desired = Math.ceil(upcomingAd.end + 10 - time);
           const target = Math.min(maximum, desired);
           if (target > native && engine.config.maxBufferLength < upcomingAd.end + 10 - time) {
-            const after = { maxBufferLength: Math.max(original.maxBufferLength, target), maxMaxBufferLength: Math.max(original.maxMaxBufferLength, target) };
+            const after = {
+              maxBufferLength: Math.max(original.maxBufferLength, target),
+              maxMaxBufferLength: Math.max(original.maxMaxBufferLength, target)
+            };
             Object.assign(engine.config, after);
-            tuning = { engine, before: plan.before, after, since: tuning?.since ?? now, lastStep: tuning?.lastStep ?? now, ssai: !tuning || !!tuning.ssai };
+            tuning = {
+              engine,
+              before: plan.before,
+              after,
+              since: tuning?.since ?? now,
+              lastStep: tuning?.lastStep ?? now,
+              ssai: !tuning || !!tuning.ssai
+            };
             policy = "expanded";
           }
         }
@@ -1263,12 +1564,19 @@
         const { loading: loadingBitrate, budget: bitrate } = bitrates();
         let cachedSeconds = 0;
         try {
-          for (let i = 0; i < video.buffered.length; i++) cachedSeconds += video.buffered.end(i) - video.buffered.start(i);
+          for (let i = 0; i < video.buffered.length; i++)
+            cachedSeconds += video.buffered.end(i) - video.buffered.start(i);
         } catch {
           cachedSeconds = Infinity;
         }
         const original = tuning ? { ...engine.config, ...tuning.before } : engine.config;
-        const plan = bufferExpansionStep(original, engine.config, bitrate, Math.max(0, cachedSeconds - ahead), loadingBitrate);
+        const plan = bufferExpansionStep(
+          original,
+          engine.config,
+          bitrate,
+          Math.max(0, cachedSeconds - ahead),
+          loadingBitrate
+        );
         const measured = fragments.filter((s) => s.end >= now - 3e4), seconds = measured.reduce((n, s) => n + (s.end - s.start) / 1e3, 0), bytes = measured.reduce((n, s) => n + s.bytes, 0);
         const native = hlsBufferTarget(engine.config, loadingBitrate), actual = engine.streamController?.getMaxBufferLength?.(loadingBitrate);
         const owned = !tuning || Object.entries(tuning.after).every(([key, value]) => engine.config[key] === value);
@@ -1309,24 +1617,39 @@
         }
         if (duration > 0) speed = bytes * 1e3 / duration;
       }
-      return { ahead: enabled ? ahead : 0, status, bytesPerSecond: nonnegative(speed) ? speed : null, online: win.navigator.onLine !== false, bufferPolicy: policy };
+      return {
+        ahead: enabled ? ahead : 0,
+        status,
+        bytesPerSecond: nonnegative(speed) ? speed : null,
+        online: win.navigator.onLine !== false,
+        bufferPolicy: policy
+      };
     }
-    return { snapshot(state) {
-      if (disposed) return null;
-      try {
-        return snapshot(state);
-      } catch {
+    return {
+      snapshot(state) {
+        if (disposed) return null;
+        try {
+          return snapshot(state);
+        } catch {
+          restore();
+          return {
+            ahead: 0,
+            status: "ready",
+            bytesPerSecond: null,
+            online: win.navigator.onLine !== false,
+            bufferPolicy: "native"
+          };
+        }
+      },
+      dispose() {
+        disposed = true;
         restore();
-        return { ahead: 0, status: "ready", bytesPerSecond: null, online: win.navigator.onLine !== false, bufferPolicy: "native" };
+        engineOff?.();
+        network.dispose();
+        doc.removeEventListener("visibilitychange", onHidden);
+        for (const type of events) video.removeEventListener(type, onEvent);
       }
-    }, dispose() {
-      disposed = true;
-      restore();
-      engineOff?.();
-      network.dispose();
-      doc.removeEventListener("visibilitychange", onHidden);
-      for (const type of events) video.removeEventListener(type, onEvent);
-    } };
+    };
   }
 
   // shared/engines/players.js
@@ -1347,7 +1670,8 @@
       try {
         const api = typeof page.jwplayer === "function" && page.jwplayer(jwRoot.id);
         const container = api?.getContainer?.();
-        if ((container?.wrappedJSObject || container) === (jwRoot.wrappedJSObject || jwRoot) && typeof api.seek === "function" && typeof api.getPosition === "function") return { kind: "jw", video, root: jwRoot, api };
+        if ((container?.wrappedJSObject || container) === (jwRoot.wrappedJSObject || jwRoot) && typeof api.seek === "function" && typeof api.getPosition === "function")
+          return { kind: "jw", video, root: jwRoot, api };
       } catch {
       }
       return null;
@@ -1362,27 +1686,39 @@
       }
       return { kind: "art-native", video, root: artRoot, declaredSource };
     }
-    if (video.id === "vid" && video.classList.contains("vid") && doc.querySelector(".guildline") && doc.querySelector(".loading-screen")) return { kind: "native-cdn", video, root: video.parentElement };
+    if (video.id === "vid" && video.classList.contains("vid") && doc.querySelector(".guildline") && doc.querySelector(".loading-screen"))
+      return { kind: "native-cdn", video, root: video.parentElement };
     const nativeRoot = nativeContract(video);
     if (nativeRoot?.nodeType === 1 && nativeRoot.contains(video)) return { kind: "html5", video, root: nativeRoot };
     return null;
   }
   function playerTracks(candidate) {
     if (candidate?.kind !== "jw") return {};
-    const api = candidate.api, groups = { quality: ["getQualityLevels", "getCurrentQuality", "setCurrentQuality"], audio: ["getAudioTracks", "getCurrentAudioTrack", "setCurrentAudioTrack"], captions: ["getCaptionsList", "getCurrentCaptions", "setCurrentCaptions"] }, result = {};
-    for (const [kind, [list, current, set]] of Object.entries(groups)) try {
-      if (typeof api[list] !== "function" || typeof api[current] !== "function" || typeof api[set] !== "function") continue;
-      const items = api[list]();
-      if (!Array.isArray(items) || items.length > 100) continue;
-      const selected = api[current]();
-      result[kind] = items.map((item, id) => ({ id, label: String(item.label || item.name || (kind === "captions" && id === 0 ? "T\u1EAFt" : id + 1)).slice(0, 100), active: id === selected }));
-    } catch {
-    }
+    const api = candidate.api, groups = {
+      quality: ["getQualityLevels", "getCurrentQuality", "setCurrentQuality"],
+      audio: ["getAudioTracks", "getCurrentAudioTrack", "setCurrentAudioTrack"],
+      captions: ["getCaptionsList", "getCurrentCaptions", "setCurrentCaptions"]
+    }, result = {};
+    for (const [kind, [list, current, set]] of Object.entries(groups))
+      try {
+        if (typeof api[list] !== "function" || typeof api[current] !== "function" || typeof api[set] !== "function")
+          continue;
+        const items = api[list]();
+        if (!Array.isArray(items) || items.length > 100) continue;
+        const selected = api[current]();
+        result[kind] = items.map((item, id) => ({
+          id,
+          label: String(item.label || item.name || (kind === "captions" && id === 0 ? "T\u1EAFt" : id + 1)).slice(0, 100),
+          active: id === selected
+        }));
+      } catch {
+      }
     return result;
   }
   function selectPlayerTrack(candidate, kind, id) {
     const names = { quality: "setCurrentQuality", audio: "setCurrentAudioTrack", captions: "setCurrentCaptions" };
-    if (candidate?.kind !== "jw" || !Object.hasOwn(names, kind) || !Number.isInteger(id) || !playerTracks(candidate)[kind]?.some((item) => item.id === id)) return false;
+    if (candidate?.kind !== "jw" || !Object.hasOwn(names, kind) || !Number.isInteger(id) || !playerTracks(candidate)[kind]?.some((item) => item.id === id))
+      return false;
     try {
       candidate.api[names[kind]](id);
       return true;
@@ -1427,7 +1763,8 @@
       }
       const previous = audio(), generation = ++audioGeneration;
       const rollback = exposeTo(() => {
-        if (generation !== audioGeneration || playerFingerprint(candidate) !== initialSource || !video.isConnected || !canRestoreAudio() || !state().ready) return;
+        if (generation !== audioGeneration || playerFingerprint(candidate) !== initialSource || !video.isConnected || !canRestoreAudio() || !state().ready)
+          return;
         try {
           setVolume(previous.volume)?.catch?.(noop);
         } catch {
@@ -1448,14 +1785,21 @@
     }
     let adActive = false;
     const handlers = [], subscribers = /* @__PURE__ */ new Set();
-    if (kind === "jw") for (const [event, value] of [["adRequest", true], ["adPlay", true], ["adComplete", false], ["adSkipped", false], ["adError", false]]) {
-      const handler = exposeTo(() => {
-        adActive = value;
-        for (const notify of subscribers) notify();
-      });
-      api.on?.(event, handler);
-      handlers.push([event, handler]);
-    }
+    if (kind === "jw")
+      for (const [event, value] of [
+        ["adRequest", true],
+        ["adPlay", true],
+        ["adComplete", false],
+        ["adSkipped", false],
+        ["adError", false]
+      ]) {
+        const handler = exposeTo(() => {
+          adActive = value;
+          for (const notify of subscribers) notify();
+        });
+        api.on?.(event, handler);
+        handlers.push([event, handler]);
+      }
     const isAd = () => adActive || !!video.closest(".jw-flag-ads,.jw-ad-media") || ["loading", "playing", "paused"].includes(api?.getAdState?.());
     const state = () => {
       try {
@@ -1466,7 +1810,19 @@
         const item = kind === "jw" ? api.getPlaylistItem?.() : null, file = item?.file || item?.sources?.[0]?.file;
         const html5PlayOverlay = kind === "html5" && !!root?.querySelector?.("#play-overlay:not(.hidden)");
         const initializable = connected && !failed && !ad && video.readyState === 0 && (kind === "jw" && ["idle", "paused"].includes(engineState) && typeof file === "string" && /^(?:https?:\/\/|data:application\/vnd\.apple\.mpegurl;base64,)/i.test(file) || html5PlayOverlay);
-        const value = { kind, failed, initializable, ready: connected && !failed && video.readyState >= 1 && finite(duration) && duration > 0 && finite(time) && !ad, ad, time: finite(time) ? time : 0, duration: finite(duration) ? duration : 0, rate: video.playbackRate, paused: video.paused, ended: video.ended, played: video.played.length > 0 };
+        const value = {
+          kind,
+          failed,
+          initializable,
+          ready: connected && !failed && video.readyState >= 1 && finite(duration) && duration > 0 && finite(time) && !ad,
+          ad,
+          time: finite(time) ? time : 0,
+          duration: finite(duration) ? duration : 0,
+          rate: video.playbackRate,
+          paused: video.paused,
+          ended: video.ended,
+          played: video.played.length > 0
+        };
         return loadMonitor ? { ...value, load: loadMonitor.snapshot(value) } : value;
       } catch {
         return { kind, ready: false, ad: true, time: 0, duration: 0, rate: 1, paused: true, ended: false, played: false };
@@ -1486,10 +1842,11 @@
         video.muted = false;
         if (!finite(video.volume) || video.volume <= 0) video.volume = 1;
         const btn = root?.querySelector?.("#play-btn,#play-overlay");
-        if (btn) try {
-          btn.click();
-        } catch {
-        }
+        if (btn)
+          try {
+            btn.click();
+          } catch {
+          }
         video.play?.()?.catch?.(noop);
         return true;
       }
@@ -1537,20 +1894,36 @@
       }
       return true;
     };
-    return { kind, video, root, api, state, command, audio, tracks: () => playerTracks(candidate), selectTrack: (group, id) => state().ready && selectPlayerTrack(candidate, group, id), fingerprint: () => playerFingerprint(candidate), subscribe(notify) {
-      subscribers.add(notify);
-      return () => subscribers.delete(notify);
-    }, dispose() {
-      audioGeneration++;
-      loadMonitor?.dispose();
-      subscribers.clear();
-      for (const [event, handler] of handlers) api.off?.(event, handler);
-    } };
+    return {
+      kind,
+      video,
+      root,
+      api,
+      state,
+      command,
+      audio,
+      tracks: () => playerTracks(candidate),
+      selectTrack: (group, id) => state().ready && selectPlayerTrack(candidate, group, id),
+      fingerprint: () => playerFingerprint(candidate),
+      subscribe(notify) {
+        subscribers.add(notify);
+        return () => subscribers.delete(notify);
+      },
+      dispose() {
+        audioGeneration++;
+        loadMonitor?.dispose();
+        subscribers.clear();
+        for (const [event, handler] of handlers) api.off?.(event, handler);
+      }
+    };
   }
   function playerFingerprint(candidate) {
     try {
       const item = candidate?.kind === "jw" ? candidate.api.getPlaylistItem?.() : null;
-      return [candidate?.video.currentSrc || candidate?.video.src || "", item?.file || item?.sources?.[0]?.file || ""].join("\0");
+      return [
+        candidate?.video.currentSrc || candidate?.video.src || "",
+        item?.file || item?.sources?.[0]?.file || ""
+      ].join("\0");
     } catch {
       return "";
     }
@@ -1566,22 +1939,24 @@
   }
   function bridgeContext(value) {
     const keys = ["source", "movie", "movieID", "title", "episode", "episodeID", "season", "lane", "server", "url"];
-    if (!value || !["next-ordered", "next-basic", "legacy-panels"].includes(value.source) || keys.some((k) => typeof value[k] !== "string" || value[k].length > 2048)) return null;
+    if (!value || !isKnownSource(value.source) || keys.some((k) => typeof value[k] !== "string" || value[k].length > 2048))
+      return null;
     const url = safeURL(value.url);
-    if (!url || !isSiteOrigin(url.origin) || !url.pathname.startsWith("/xem-phim/")) return null;
+    if (!url || !isSiteOrigin(url.origin) || !isWatchURL(url)) return null;
     const result = Object.fromEntries(keys.map((k) => [k, value[k]]));
-    for (const key of ["originalTitle", "year", "mediaType", "externalImdb", "externalTmdb", "poster"]) if (typeof value[key] === "string" && value[key].length <= 2048) result[key] = value[key];
+    for (const key of ["originalTitle", "year", "mediaType", "externalImdb", "externalTmdb", "poster"])
+      if (typeof value[key] === "string" && value[key].length <= 2048) result[key] = value[key];
     return result;
   }
   function createBridge(win, page, feature, callbacks = {}) {
     const channel = "rophim." + feature + ".v1";
     const top = win.parent === win;
     const doc = win.document;
-    if (top ? !isSiteOrigin(win.location.origin) : !isFrameURL(win.location.href)) return { dispose() {
-    }, state: () => null, command: () => false };
+    if (top ? !isSiteOrigin(win.location.origin) : !isFrameURL(win.location.href))
+      return { dispose() {
+      }, state: () => null, command: () => false };
     let session = null, site = null, context = null, local = null, media = "", lastSource = "", remote = null, generation = 0, sequence = 0, disposed = false;
     let boundFrame = null, frameFullscreen = false, frameLocked = false, controlsReady = false;
-    let snapshot = null, pending = "", retryAfter = 0, fetchKey = "", fetchAttempts = 0;
     const requests = /* @__PURE__ */ new Map();
     const resultStatuses = (action) => action === "fullscreen" ? ["fullscreen", "windowed", "error", "unavailable"] : ["missing", "error", "navigating", "unavailable"];
     const clearRequests = () => {
@@ -1591,8 +1966,18 @@
       }
       requests.clear();
     };
-    const referrer = safeURL(win.document.referrer)?.origin;
-    const emit = () => callbacks.update?.({ site, context, player: local, state: top ? remote : local?.state(), media, fullscreen: frameFullscreen, locked: frameLocked, controlsReady: top ? controlsReady : false });
+    const referrer = referrerOrigin(win);
+    const playerState = () => local ? local.state() : top ? remote : void 0;
+    const emit = () => callbacks.update?.({
+      site,
+      context,
+      player: local,
+      state: playerState(),
+      media,
+      fullscreen: frameFullscreen,
+      locked: frameLocked,
+      controlsReady: top ? controlsReady : false
+    });
     const resetRemote = () => {
       remote = null;
       controlsReady = false;
@@ -1606,27 +1991,40 @@
       tick();
     };
     const send = (data) => {
-      if (session) session.source.postMessage({ ...data, channel, token: session.token, generation: session.generation, seq: ++sequence }, session.origin);
+      if (session)
+        session.source.postMessage(
+          { ...data, channel, token: session.token, generation: session.generation, seq: ++sequence },
+          session.origin
+        );
     };
     const report = () => {
-      if (local && session) send({ type: "state", state: local.state(), media, controlsReady: callbacks.controlsReady?.() === true });
+      if (local && session)
+        send({ type: "state", state: local.state(), media, controlsReady: callbacks.controlsReady?.() === true });
     };
     const onMessage = (event) => {
       const d = event.data;
       if (!d || d.channel !== channel) return;
       if (!top && d.type === "hello") {
-        if (event.source !== win.parent || !isSiteOrigin(event.origin) || referrer && event.origin !== referrer || !/^[a-f\d]{32}$/.test(d.token) || !Number.isSafeInteger(d.generation)) return;
+        if (event.source !== win.parent || !isSiteOrigin(event.origin) || referrer && event.origin !== referrer || !/^[a-f\d]{32}$/.test(d.token) || !Number.isSafeInteger(d.generation))
+          return;
         if (!Number.isSafeInteger(d.seq) || d.seq < 0) return;
         if (session?.token !== d.token || session?.generation !== d.generation) {
           clearRequests();
-          session = { source: event.source, origin: event.origin, token: d.token, generation: d.generation, seq: -1, lockSynced: false };
+          session = {
+            source: event.source,
+            origin: event.origin,
+            token: d.token,
+            generation: d.generation,
+            seq: -1,
+            lockSynced: false
+          };
           sequence = 0;
         }
         if (d.seq <= session.seq) return;
         session.seq = d.seq;
-        const nextContext2 = bridgeContext(d.context);
-        if (contextKey(nextContext2) !== contextKey(context)) clearRequests();
-        context = nextContext2;
+        const nextContext = bridgeContext(d.context);
+        if (contextKey(nextContext) !== contextKey(context)) clearRequests();
+        context = nextContext;
         frameFullscreen = d.fullscreen === true;
         if (!frameFullscreen) frameLocked = false;
         else if (!session.lockSynced) {
@@ -1639,12 +2037,18 @@
       }
       if (!acceptsPacket(event, session, channel)) return;
       if (top) {
-        if (!boundFrame?.isConnected || boundFrame.contentWindow !== event.source || boundFrame.src !== session.src || contextKey(context) !== session.key) return;
+        if (!boundFrame?.isConnected || boundFrame.contentWindow !== event.source || boundFrame.src !== session.src || contextKey(context) !== session.key)
+          return;
         if (d.type === "state" && validState(d.state) && /^[a-f\d]{32}$/.test(d.media)) {
           session.seq = d.seq;
           session.seen = Date.now();
           media = d.media;
-          remote = { ...d.state, load: validLoadMetrics(d.state.load) ? Object.fromEntries(["ahead", "status", "bytesPerSecond", "online", "bufferPolicy"].map((key) => [key, d.state.load[key]])) : null };
+          remote = {
+            ...d.state,
+            load: validLoadMetrics(d.state.load) ? Object.fromEntries(
+              ["ahead", "status", "bytesPerSecond", "online", "bufferPolicy"].map((key) => [key, d.state.load[key]])
+            ) : null
+          };
           controlsReady = d.controlsReady === true;
           emit();
         } else if (d.type === "lock" && typeof d.locked === "boolean" && (!media || d.media === media)) {
@@ -1659,7 +2063,12 @@
           const isCurrent = () => !disposed && session === active && active.requesting === requestMarker && Date.now() <= requestMarker.until && media === activeMedia && boundFrame?.isConnected && boundFrame.contentWindow === active.source && boundFrame.src === active.src && contextKey(context) === active.key && remote?.ready && !remote.ad;
           Promise.resolve().then(() => isCurrent() ? callbacks.request?.(d.action, { isCurrent }) : "unavailable").then((status) => {
             if (!isCurrent()) return;
-            send({ type: "result", id: d.id, media: activeMedia, status: resultStatuses(d.action).includes(status) ? status : "error" });
+            send({
+              type: "result",
+              id: d.id,
+              media: activeMedia,
+              status: resultStatuses(d.action).includes(status) ? status : "error"
+            });
           }).catch(() => {
             if (isCurrent()) send({ type: "result", id: d.id, media: activeMedia, status: "error" });
           }).finally(() => {
@@ -1680,56 +2089,75 @@
         request.resolve(d.status);
       }
     };
+    function detachLocalPlayer() {
+      callbacks.unbind?.(local);
+      local?.dispose();
+      local = null;
+      lastSource = "";
+      media = "";
+    }
+    function attachLocalPlayer() {
+      const nativeContract = (video) => video.id === "video" && video.closest("#player-wrap")?.querySelector("#controls") ? video.closest("#player-wrap") : null;
+      const candidate = playerCandidate(win, page, { nativeContract });
+      let source = "";
+      try {
+        source = candidate ? playerFingerprint(candidate) : "";
+      } catch {
+      }
+      if (candidate?.video !== local?.video || candidate?.api !== local?.api || candidate?.kind !== local?.kind || source !== lastSource) {
+        clearRequests();
+        detachLocalPlayer();
+        local = candidate ? attachPlayer(candidate, { monitorLoad: feature === "gestures" }) : null;
+        lastSource = source;
+        media = local ? token(win) : "";
+        emit();
+      }
+      if (local) {
+        emit();
+        report();
+      }
+      diagnostic(
+        win.document,
+        feature,
+        local ? local.kind + "/" + (local.state().ready ? "ready" : "ch\u1EDD metadata/n\u1ED9i dung") : "player ch\u01B0a nh\u1EADn di\u1EC7n"
+      );
+    }
+    const siteReader = createSiteReader(win, page, () => tick());
     const tick = () => {
       if (disposed) return;
       if (top) {
-        let nextSite = detectSite(win.document, win.location.href, page);
-        const liveFrame = win.document.querySelector(".player-ratio iframe#embed-player");
-        const currentHref = win.location.href;
-        if (!nextSite && snapshot?.href === currentHref && snapshot.src === liveFrame?.src) {
-          nextSite = { ...snapshot.site, frame: liveFrame };
-        }
-        const nextFetchKey = liveFrame ? currentHref + "|" + liveFrame.src : "";
-        if (nextFetchKey !== fetchKey) {
-          fetchKey = nextFetchKey;
-          fetchAttempts = 0;
-          retryAfter = 0;
-        }
-        if (!nextSite && liveFrame && typeof win.fetch === "function" && currentHref !== pending && fetchAttempts < 3 && Date.now() > retryAfter && win.location.pathname.startsWith("/xem-phim/")) {
-          pending = currentHref;
-          fetchAttempts++;
-          retryAfter = Date.now() + 5e3 * fetchAttempts;
-          win.fetch(currentHref, { credentials: "same-origin" }).then((r) => r.ok ? r.text() : "").then((html) => {
-            if (!html || html.length > 2e6 || disposed || win.location.href !== currentHref || !liveFrame.isConnected) return;
-            const parsed = new win.DOMParser().parseFromString(html, "text/html");
-            const found = detectSite(parsed, currentHref);
-            if (found && found.frame.src === liveFrame.src) {
-              snapshot = { href: currentHref, src: liveFrame.src, site: found };
-              commitWatchSite(win.document, found);
-              tick();
-            }
-          }).catch(() => {
-          }).finally(() => {
-            pending = "";
-          });
-        }
-        const nextContext2 = readContext(nextSite, win.document);
+        const nextSite = siteReader.read();
+        const nextContext = readContext2(nextSite, win.document);
         const frame = nextSite?.frame, url = safeURL(frame?.src);
-        const changed = frame !== boundFrame || contextKey(nextContext2) !== contextKey(context) || frame?.src !== session?.src;
+        const changed = frame !== boundFrame || contextKey(nextContext) !== contextKey(context) || frame?.src !== session?.src;
         site = nextSite;
-        context = nextContext2;
+        context = nextContext;
+        if (site?.player) {
+          attachLocalPlayer();
+          return;
+        }
+        if (local) detachLocalPlayer();
         if (changed) {
           boundFrame?.removeEventListener("load", loaded);
           boundFrame = frame || null;
           resetRemote();
           boundFrame?.addEventListener("load", loaded);
         }
-        if (!nextContext2 || !frame || !url || !isFrameURL(url.href) || !frame.contentWindow || frame.hasAttribute("sandbox") && !frame.sandbox.contains("allow-same-origin")) {
-          diagnostic(win.document, feature, nextContext2 ? "iframe ch\u01B0a c\u1EA5p quy\u1EC1n/kh\xF4ng nh\u1EADn di\u1EC7n" : "ch\u1EDD ngu\u1ED3n website");
+        if (!nextContext || !frame || !url || !isFrameURL(url.href) || !frame.contentWindow || frame.hasAttribute("sandbox") && !frame.sandbox.contains("allow-same-origin")) {
+          diagnostic(win.document, feature, nextContext ? "iframe ch\u01B0a c\u1EA5p quy\u1EC1n/kh\xF4ng nh\u1EADn di\u1EC7n" : "ch\u1EDD ngu\u1ED3n website");
           return;
         }
         if (!session) {
-          session = { source: frame.contentWindow, origin: url.origin, src: frame.src, key: contextKey(context), token: token(win), generation, seq: -1, seen: 0 };
+          session = {
+            source: frame.contentWindow,
+            origin: url.origin,
+            src: frame.src,
+            key: contextKey(context),
+            token: token(win),
+            generation,
+            seq: -1,
+            seen: 0
+          };
           sequence = 0;
         }
         frameFullscreen = !!win.document.fullscreenElement?.contains(frame);
@@ -1742,29 +2170,7 @@
           emit();
         }
         diagnostic(win.document, feature, site.kind + "/" + (remote?.ready ? remote.kind : "ch\u1EDD player n\u1ED9i dung"));
-      } else {
-        const nativeContract = (video) => video.id === "video" && video.closest("#player-wrap")?.querySelector("#controls") ? video.closest("#player-wrap") : null;
-        const candidate = playerCandidate(win, page, { nativeContract });
-        let source = "";
-        try {
-          source = candidate ? playerFingerprint(candidate) : "";
-        } catch {
-        }
-        if (candidate?.video !== local?.video || candidate?.api !== local?.api || candidate?.kind !== local?.kind || source !== lastSource) {
-          clearRequests();
-          callbacks.unbind?.(local);
-          local?.dispose();
-          local = candidate ? attachPlayer(candidate, { monitorLoad: feature === "gestures" }) : null;
-          lastSource = source;
-          media = local ? token(win) : "";
-          emit();
-        }
-        if (local) {
-          emit();
-          report();
-        }
-        diagnostic(win.document, feature, local ? local.kind + "/" + (local.state().ready ? "ready" : "ch\u1EDD metadata/n\u1ED9i dung") : "player ch\u01B0a nh\u1EADn di\u1EC7n");
-      }
+      } else attachLocalPlayer();
     };
     const onFullscreenChange = () => {
       if (!top || disposed) return;
@@ -1777,10 +2183,11 @@
     const offDOM = watchDOM(win, tick), timer = win.setInterval(tick, 1e3);
     tick();
     const bridge = {
-      state: () => top ? remote : local?.state(),
+      state: playerState,
       context: () => context,
       command(action, value) {
-        if (!top) return local?.command(action, value) || false;
+        if (local) return local.command(action, value);
+        if (!top) return false;
         if (!remote?.ready || remote.ad || !media || !session || Date.now() - session.seen > 4e3) return false;
         send({ type: "command", action, value, media });
         return true;
@@ -1793,7 +2200,8 @@
         return true;
       },
       request(action) {
-        if (top || !["next", "fullscreen"].includes(action) || !local?.state().ready || !session || !context) return false;
+        if (top || !["next", "fullscreen"].includes(action) || !local?.state().ready || !session || !context)
+          return false;
         if (requests.size) return false;
         const id = token(win);
         return new Promise((resolve) => {
@@ -1809,14 +2217,14 @@
       refresh: tick,
       dispose() {
         disposed = true;
+        siteReader.dispose();
         clearRequests();
         win.clearInterval(timer);
         offDOM();
         win.removeEventListener("message", onMessage);
         if (top) doc.removeEventListener("fullscreenchange", onFullscreenChange);
         boundFrame?.removeEventListener("load", loaded);
-        callbacks.unbind?.(local);
-        local?.dispose();
+        detachLocalPlayer();
       }
     };
     return bridge;
@@ -1826,11 +2234,21 @@
   var HISTORY_PREFIX = "rp.history.v1.";
   function validHistory(row) {
     const url = safeURL(row?.url);
-    return row?.version === 1 && !!contextKey(row) && ["next-ordered", "next-basic", "legacy-panels"].includes(row.source) && ["movieID", "movie", "title", "episode", "episodeID", "season", "lane", "server", "url"].every((k) => typeof row[k] === "string" && row[k].length <= 2048) && url && isSiteOrigin(url.origin) && url.pathname.startsWith("/xem-phim/") && finite(row.time) && row.time >= 0 && finite(row.duration) && row.duration > 0 && row.time <= row.duration + 5 && finite(row.updated);
+    return row?.version === 1 && !!contextKey(row) && isKnownSource(row.source) && ["movieID", "movie", "title", "episode", "episodeID", "season", "lane", "server", "url"].every(
+      (k) => typeof row[k] === "string" && row[k].length <= 2048
+    ) && url && isSiteOrigin(url.origin) && isWatchURL(url) && finite(row.time) && row.time >= 0 && finite(row.duration) && row.duration > 0 && row.time <= row.duration + 5 && finite(row.updated);
   }
   function historyRow(context, state, now = Date.now()) {
-    if (!context || !state?.ready || state.ad || !state.played || !finite(state.time) || !finite(state.duration) || state.duration <= 0) return null;
-    const row = { ...context, version: 1, time: Math.max(0, Math.min(state.time, state.duration)), duration: state.duration, completed: state.ended || state.duration - state.time < 15, updated: now };
+    if (!context || !state?.ready || state.ad || !state.played || !finite(state.time) || !finite(state.duration) || state.duration <= 0)
+      return null;
+    const row = {
+      ...context,
+      version: 1,
+      time: Math.max(0, Math.min(state.time, state.duration)),
+      duration: state.duration,
+      completed: state.ended || state.duration - state.time < 15,
+      updated: now
+    };
     return validHistory(row) ? row : null;
   }
   function createHistoryStore(store) {
@@ -1854,7 +2272,11 @@
       },
       continuing() {
         const rows = [];
-        for (const row of all()) if (!rows.some((other) => sameFilm(row, other) && row.season === other.season && laneKey(row.lane) === laneKey(other.lane))) rows.push(row);
+        for (const row of all())
+          if (!rows.some(
+            (other) => sameFilm(row, other) && row.season === other.season && laneKey(row.lane) === laneKey(other.lane)
+          ))
+            rows.push(row);
         return rows.filter((row) => !row.completed);
       },
       remove(c) {
@@ -1867,12 +2289,13 @@
   async function historyDestination(row, win) {
     if (!isSiteOrigin(win.location.origin)) return null;
     const original = safeURL(row.url);
-    if (original?.origin === win.location.origin && original.pathname.startsWith("/xem-phim/")) return { url: original.href, source: row.source, lane: row.lane };
+    if (original?.origin === win.location.origin && isWatchURL(original))
+      return { url: original.href, source: row.source, lane: row.lane };
     const watchCandidates = [], detailCandidates = [];
     for (const a of win.document.querySelectorAll("a[href]")) {
       const url = safeURL(a.href, win.location.href);
       if (url?.origin === win.location.origin && /^\/(?:phim|xem-phim)\//.test(url.pathname) && (url.pathname.includes("/" + row.movie) || identityText(a.textContent) === identityText(row.title))) {
-        (url.pathname.startsWith("/xem-phim/") ? watchCandidates : detailCandidates).push(url.href);
+        (isWatchURL(url) ? watchCandidates : detailCandidates).push(url.href);
       }
     }
     const candidates = [...watchCandidates, ...detailCandidates];
@@ -1890,7 +2313,7 @@
       let site = detectSite(doc, url);
       if (!site && safeURL(url)?.pathname.startsWith("/phim/")) {
         const slug = safeURL(url).pathname.slice("/phim/".length).replace(/\/.*$/, "");
-        const watchLinks = [...doc.querySelectorAll("a[href]")].map((a) => safeURL(a.getAttribute("href"), url)).filter((u) => u?.origin === win.location.origin && u.pathname.startsWith("/xem-phim/"));
+        const watchLinks = [...doc.querySelectorAll("a[href]")].map((a) => safeURL(a.getAttribute("href"), url)).filter((u) => u?.origin === win.location.origin && isWatchURL(u));
         const watchLink = watchLinks.find((u) => slug && u.pathname.includes("/" + slug) || u.pathname.includes("/" + row.movie)) || watchLinks[0];
         if (watchLink) {
           loaded = await load(watchLink.href);
@@ -1899,32 +2322,10 @@
           site = detectSite(doc, url);
         }
       }
-      const context = readContext(site, doc);
+      const context = readContext2(site, doc);
       if (!context || !sameFilm(row, context)) continue;
-      switch (site.kind) {
-        case "next-ordered":
-        case "next-basic": {
-          const prefix = site.kind === "next-basic" ? "/api/baseapi" : "/baseapi";
-          const response = await win.fetch(prefix + "/api/v1/episodes/by-idMovie/" + encodeURIComponent(context.movieID), { credentials: "same-origin" });
-          if (!response.ok) return null;
-          const data = await response.json(), entries = Array.isArray(data) ? data : data.result;
-          if (!Array.isArray(entries) || entries.length > 1e4) return null;
-          const found = entries.filter((e) => laneKey(e.server_type || e.server) === laneKey(row.lane) && String(e.season_number || 1) === row.season && episodeKey(e.name) === episodeKey(row.episode));
-          if (found.length !== 1 || !/^\d+$/.test(String(found[0].id))) return null;
-          return { url: new URL("/xem-phim/" + encodeURIComponent(context.movie) + "." + found[0].id, win.location.href).href, source: site.kind, lane: found[0].server_type || found[0].server };
-        }
-        case "legacy-panels": {
-          if (String(context.season || "1") !== String(row.season || "1")) continue;
-          const lane = laneKey(row.lane);
-          if (!["subtitle", "voiceover"].includes(lane)) return null;
-          const nodes = [...doc.querySelectorAll(lane === "voiceover" ? ".btn-episode.chaptertm" : ".btn-episode.chaptervs")];
-          const found = nodes.filter((n) => episodeKey(n.querySelector(".v-title,.info")?.textContent.trim() || n.textContent.trim()) === episodeKey(row.episode));
-          const target = found.length === 1 ? safeURL(found[0].getAttribute("href"), url) : null;
-          return target?.origin === win.location.origin ? { url: target.href, source: site.kind, lane } : null;
-        }
-        default:
-          return null;
-      }
+      const found = await adapterOf(site.kind).findEpisode(row, { site, context, doc, url, win });
+      if (found) return { ...found, source: site.kind };
     }
     return null;
   }
@@ -1954,19 +2355,26 @@
   }
 
   // rophim/lib/history-layout.js
-  function historyPlacement(doc, watch = false) {
+  function historyPlacement(doc, watch = false, playerBox = null) {
     if (watch) {
       const player = doc.querySelector("#wrapper .watch-player,.watch-player");
       if (player) return { kind: "watch", parent: player.parentElement, after: player };
       const frame = doc.querySelector(".player-ratio iframe#embed-player,iframe#player.player-iframe");
       const ratio = frame?.closest(".player-ratio");
-      return ratio ? { kind: "watch", parent: ratio.parentElement, after: ratio } : null;
+      const box = ratio || playerBox;
+      return box?.parentElement ? { kind: "watch", parent: box.parentElement, after: box } : null;
     }
     const hero = doc.querySelector("#top_slider .top-slide-wrap");
     const content = doc.querySelector("#wrapper.wrapper-w-slide > .fluid-gap");
     if (hero && content) return { kind: "cinema", parent: content, before: content.firstElementChild };
     const board = doc.querySelector("#section-first.home-section .container .home-board");
     if (board) return { kind: "landing", parent: board.parentElement, after: board };
+    const featured = doc.querySelector(".rophimnew-feat-thumbs")?.parentElement;
+    if (featured) {
+      const dots = featured.nextElementSibling;
+      const end = dots?.querySelector("button") && !dots.querySelector("a") ? dots : featured;
+      return { kind: "content", parent: end.parentElement, after: end };
+    }
     const main = doc.querySelector("main");
     if (main && main.querySelector('a[href^="/phim/"],a[href^="/xem-phim/"]')) {
       const banner = main.querySelector(".hero,.slideshow,[data-hero]");
@@ -1978,7 +2386,8 @@
     if (!placement) return false;
     node.dataset.rpLayout = placement.kind;
     if (placement.after) {
-      if (node.parentElement !== placement.parent || placement.after.nextElementSibling !== node) placement.after.after(node);
+      if (node.parentElement !== placement.parent || placement.after.nextElementSibling !== node)
+        placement.after.after(node);
     } else if (node.parentElement !== placement.parent || placement.before && placement.before !== node && node.nextElementSibling !== placement.before) {
       placement.parent.insertBefore(node, placement.before === node ? node.nextSibling : placement.before || null);
     }
@@ -1987,7 +2396,14 @@
 
   // rophim/lib/history-ui.js
   function historyIcon(name) {
-    const paths = { play: '<path d="M8 5l11 7-11 7z"/>', arrow: '<path d="M5 12h14m-5-5l5 5-5 5"/>', external: '<path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', history: '<path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7m2-4v5l3 2"/>', trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>' };
+    const paths = {
+      play: '<path d="M8 5l11 7-11 7z"/>',
+      arrow: '<path d="M5 12h14m-5-5l5 5-5 5"/>',
+      external: '<path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/>',
+      close: '<path d="M6 6l12 12M18 6L6 18"/>',
+      history: '<path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7m2-4v5l3 2"/>',
+      trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'
+    };
     return `<svg viewBox="0 0 24 24" fill="${name === "play" ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
   }
   function historyEpisode(row) {
@@ -2032,9 +2448,10 @@
       if (!response.ok || response.url && safeURL(response.url)?.origin !== win.location.origin) return "";
       const html = await response.text();
       if (html.length > 2e6) return "";
-      const doc = new win.DOMParser().parseFromString(html, "text/html"), context = readContext(detectSite(doc, target.href), doc);
+      const doc = new win.DOMParser().parseFromString(html, "text/html"), context = readContext2(detectSite(doc, target.href), doc);
       const title = (doc.querySelector('meta[property="og:title"]')?.content || doc.title).split("|")[0].replace(/\s*-\s*Tập\s*\d+.*$/i, "").trim();
-      if (context ? !sameFilm(row, context) : !identityText(row.title) || identityText(title) !== identityText(row.title)) return "";
+      if (context ? !sameFilm(row, context) : !identityText(row.title) || identityText(title) !== identityText(row.title))
+        return "";
       const raw = context?.poster || doc.querySelector('meta[property="og:image"]')?.content;
       return raw ? safeURL(raw, target.href)?.href || "" : "";
     } catch {
@@ -2136,7 +2553,7 @@
   [data-rp-ui="continue"],[data-rp-ui="history"],[data-rp-ui="history-list"]{--rp-accent:#ffd875;--rp-muted:#a4a8b3;--rp-panel:#20232d;color:#f5f5f6;font:inherit;font-size:14px;line-height:1.5;box-sizing:border-box}
   .rp-history-section *,.rp-history-dialog *,.rp-history-toolbar *{box-sizing:border-box}.rp-history-section[hidden],.rp-history-toolbar[hidden],.rp-history-dialog[hidden],.rp-history-toolbar [hidden]{display:none!important}
   .rp-history-section{width:100%;min-width:0;margin:0 0 36px;padding:0;background:none;border:0;position:relative}
-  .rp-history-section[data-rp-layout="landing"]{margin-top:36px}.rp-history-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}.rp-history-section .rp-history-heading h2,.rp-history-dialog h2{font-size:clamp(20px,2vw,28px);font-weight:650;line-height:1.25;margin:0;color:inherit;letter-spacing:-.5px}
+  .rp-history-section[data-rp-layout="landing"]{margin-top:36px}.rp-history-section[data-rp-layout="content"]{max-width:1440px;margin:28px auto 36px;padding:0 clamp(12px,3vw,32px)}.rp-history-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}.rp-history-section .rp-history-heading h2,.rp-history-dialog h2{font-size:clamp(20px,2vw,28px);font-weight:650;line-height:1.25;margin:0;color:inherit;letter-spacing:-.5px}
   .rp-history-section button,.rp-history-section a,.rp-history-dialog button,.rp-history-dialog a,.rp-history-toolbar button{font:inherit;text-decoration:none;cursor:pointer;letter-spacing:normal}
   .rp-history-section .rp-history-all,.rp-history-toolbar .rp-history-all,.rp-history-dialog .rp-dialog-close{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;border:0;border-radius:8px;padding:6px 0;background:transparent;color:var(--rp-muted);white-space:nowrap;font-size:13px}
   .rp-history-all svg,.rp-dialog-close svg,.rp-history-remove svg,.rp-resume-link svg,.rp-original-link svg{width:17px;height:17px;flex:none}.rp-history-all:hover,.rp-history-toolbar .rp-history-all:hover{color:var(--rp-accent)}
@@ -2166,10 +2583,12 @@
   // rophim/history/entry.js
   function startHistory(win, page) {
     const doc = win.document, top = win.parent === win, db = createHistoryStore(storageAPI(win));
+    let site = null;
     let active = null, progress = null, media = "", savedAt = 0, lastKey = "", bar = null, resume = null, panel = null, bridge = null, snapshot = null, awaitingSeek = null, continuing = null, cardSignature = "", savedSignature = "";
     const artworkRequests = /* @__PURE__ */ new Set();
     let stopped = false;
     const format = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+    const playerBox = () => site && adapterOf(site.kind).playerBox?.(site, doc) || null;
     function showList() {
       if (panel) {
         const opened = panel;
@@ -2190,11 +2609,16 @@
       title.textContent = "L\u1ECBch s\u1EED xem";
       heading.append(title);
       dialog.append(heading);
-      const close = makeButton(doc, "", () => {
-        dialog.close?.();
-        dialog.remove();
-        if (panel === dialog) panel = null;
-      }, heading);
+      const close = makeButton(
+        doc,
+        "",
+        () => {
+          dialog.close?.();
+          dialog.remove();
+          if (panel === dialog) panel = null;
+        },
+        heading
+      );
       close.className = "rp-dialog-close";
       close.innerHTML = historyIcon("close");
       close.setAttribute("aria-label", "\u0110\xF3ng l\u1ECBch s\u1EED");
@@ -2203,17 +2627,23 @@
       dialog.append(cards);
       const rows = db.list().slice(0, 300);
       if (!rows.length) emptyHistory(dialog, "L\u1ECBch s\u1EED xem c\u1EE7a b\u1EA1n s\u1EBD xu\u1EA5t hi\u1EC7n \u1EDF \u0111\xE2y.");
-      for (const row of rows) cards.append(historyCard(doc, row, { onContinue: navigate, onRemove: (value, card) => {
-        db.remove(value);
-        if (active && sameEpisode(active, value)) {
-          snapshot = null;
-          if (resume) resume.hidden = true;
-        }
-        card.remove();
-        cardSignature = "";
-        home();
-        if (!cards.children.length) emptyHistory(dialog, "B\u1EA1n ch\u01B0a c\xF3 phim trong l\u1ECBch s\u1EED.");
-      } }));
+      for (const row of rows)
+        cards.append(
+          historyCard(doc, row, {
+            onContinue: navigate,
+            onRemove: (value, card) => {
+              db.remove(value);
+              if (active && sameEpisode(active, value)) {
+                snapshot = null;
+                if (resume) resume.hidden = true;
+              }
+              card.remove();
+              cardSignature = "";
+              home();
+              if (!cards.children.length) emptyHistory(dialog, "B\u1EA1n ch\u01B0a c\xF3 phim trong l\u1ECBch s\u1EED.");
+            }
+          })
+        );
       dialog.addEventListener("close", () => {
         dialog.remove();
         if (panel === dialog) panel = null;
@@ -2221,7 +2651,8 @@
       dialog.addEventListener("click", (event) => {
         if (event.target === dialog) {
           const box = dialog.getBoundingClientRect();
-          if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close.click();
+          if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)
+            close.click();
         }
       });
       doc.body.append(dialog);
@@ -2243,16 +2674,21 @@
       bar = doc.createElement("div");
       bar.dataset.rpUi = "history";
       bar.className = "rp-history-toolbar";
-      resume = makeButton(doc, "Ti\u1EBFp t\u1EE5c", () => {
-        if (snapshot && bridge?.state()?.ready && snapshot.time < bridge.state().duration - 5) {
-          const target = snapshot.time;
-          if (bridge.command("seek", target)) {
-            awaitingSeek = { target, until: Date.now() + 8e3 };
-            snapshot = null;
-            resume.hidden = true;
+      resume = makeButton(
+        doc,
+        "Ti\u1EBFp t\u1EE5c",
+        () => {
+          if (snapshot && bridge?.state()?.ready && snapshot.time < bridge.state().duration - 5) {
+            const target = snapshot.time;
+            if (bridge.command("seek", target)) {
+              awaitingSeek = { target, until: Date.now() + 8e3 };
+              snapshot = null;
+              resume.hidden = true;
+            }
           }
-        }
-      }, bar);
+        },
+        bar
+      );
       resume.className = "rp-resume-prompt";
       resume.hidden = true;
       const all = makeButton(doc, "", showList, bar);
@@ -2262,7 +2698,8 @@
     function persist() {
       if (!top || !active || !progress || !media) return;
       if (awaitingSeek && Date.now() < awaitingSeek.until) return;
-      if (snapshot && !snapshot.completed && snapshot.time >= 5 && progress.ready && progress.time < 10 && Math.abs(snapshot.duration - progress.duration) <= Math.max(5, snapshot.duration * 0.02)) return;
+      if (snapshot && !snapshot.completed && snapshot.time >= 5 && progress.ready && progress.time < 10 && Math.abs(snapshot.duration - progress.duration) <= Math.max(5, snapshot.duration * 0.02))
+        return;
       const row = historyRow(active, progress);
       const signature = row ? [contextKey(row), Math.floor(row.time), row.completed].join("|") : "";
       if (row && signature !== savedSignature) {
@@ -2307,10 +2744,7 @@
           status("Ch\u01B0a t\xECm th\u1EA5y b\u1EA3n phim n\xE0y tr\xEAn trang hi\u1EC7n t\u1EA1i. D\xF9ng bi\u1EC3u t\u01B0\u1EE3ng m\u1EDF trang \u0111\xE3 xem tr\xEAn \u1EA3nh b\xECa.");
           return;
         }
-        if (destination.source === "legacy-panels") {
-          const val = laneKey(destination.lane) === "voiceover" ? "tm" : "vs";
-          for (const p of ["/", "/xem-phim"]) doc.cookie = `selectedVidTypeRophim=${val}; path=${p}; SameSite=Lax`;
-        }
+        adapterOf(destination.source).rememberLane?.(doc, { lane: destination.lane });
         win.location.assign(destination.url);
       } catch {
         status("Ch\u01B0a m\u1EDF \u0111\u01B0\u1EE3c phim. B\u1EA1n c\xF3 th\u1EC3 th\u1EED l\u1EA1i.");
@@ -2326,7 +2760,7 @@
     function home() {
       if (!top || !isSiteOrigin(win.location.origin) || !doc.body) return;
       ensureUI();
-      const watch = win.location.pathname.startsWith("/xem-phim/"), placement = historyPlacement(doc, watch);
+      const watch = isWatchURL(win.location.href), placement = historyPlacement(doc, watch, playerBox());
       if (watch) {
         if (continuing) continuing.remove();
         if (placement) placeHistory(bar, placement);
@@ -2390,6 +2824,7 @@
     bridge = createBridge(win, page, "history", {
       update(info) {
         if (!top) return;
+        site = info.site;
         const nextKey = contextKey(info.context);
         if (nextKey !== lastKey) {
           persist();
@@ -2405,18 +2840,20 @@
         } else active = info.context;
         progress = info.state;
         media = info.media;
-        if (awaitingSeek && progress?.ready && (Math.abs(progress.time - awaitingSeek.target) <= 12 || Date.now() >= awaitingSeek.until)) awaitingSeek = null;
+        if (awaitingSeek && progress?.ready && (Math.abs(progress.time - awaitingSeek.target) <= 12 || Date.now() >= awaitingSeek.until))
+          awaitingSeek = null;
         if (active) {
           ensureUI();
           bar.hidden = false;
-          placeHistory(bar, historyPlacement(doc, true));
-        } else if (bar) bar.hidden = win.location.pathname.startsWith("/xem-phim/");
+          placeHistory(bar, historyPlacement(doc, true, playerBox()));
+        } else if (bar) bar.hidden = isWatchURL(win.location.href);
         const compatible = snapshot && info.state?.ready && Math.abs(snapshot.duration - info.state.duration) <= Math.max(5, snapshot.duration * 0.02);
         if (resume) {
           resume.hidden = !(compatible && snapshot.time >= 5 && !snapshot.completed && snapshot.time < info.state.duration - 5);
           resume.textContent = snapshot ? `Ti\u1EBFp t\u1EE5c ${format(snapshot.time)}` : "Ti\u1EBFp t\u1EE5c";
         }
-        if (snapshot && info.state?.ready && !compatible && bar) toast(bar, "C\xF3 l\u1ECBch s\u1EED \u0111\xE3 l\u01B0u, nh\u01B0ng b\u1EA3n phim n\xE0y kh\xE1c th\u1EDDi l\u01B0\u1EE3ng n\xEAn ch\u01B0a th\u1EC3 tua \u0111\xFAng m\u1ED1c.");
+        if (snapshot && info.state?.ready && !compatible && bar)
+          toast(bar, "C\xF3 l\u1ECBch s\u1EED \u0111\xE3 l\u01B0u, nh\u01B0ng b\u1EA3n phim n\xE0y kh\xE1c th\u1EDDi l\u01B0\u1EE3ng n\xEAn ch\u01B0a th\u1EC3 tua \u0111\xFAng m\u1ED1c.");
         if (Date.now() - savedAt >= 5e3) persist();
       }
     });
@@ -2441,5 +2878,9 @@
       }
     });
   }
-  runFamily(window, { family: "rophim", feature: "history", isSiteURL: isSiteOrigin, isFrameURL, isFrameOrigin }, () => startHistory(window, typeof unsafeWindow === "undefined" ? window : unsafeWindow));
+  runFamily(
+    window,
+    { family: "rophim", feature: "history", isSiteURL: isSiteOrigin, isFrameURL, isFrameOrigin },
+    () => startHistory(window, typeof unsafeWindow === "undefined" ? window : unsafeWindow)
+  );
 })();

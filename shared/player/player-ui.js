@@ -1,31 +1,37 @@
-import {mediaNetworkProbe} from './media-network.js';
+import { mediaNetworkProbe } from './media-network.js';
 // Approved player design. Local SVG assets; no icon CDN or runtime dependency.
 export function playerIcon(name) {
   // Play/pause and chevrons: Lucide 1.72.0 (LICENSE.lucide).
   // Filled toolbar geometry and simple locks follow the user's reference.
-  const paths={
-    play:"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />",
-    pause:"<rect x=\"14\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\" /><rect x=\"5\" y=\"3\" width=\"5\" height=\"18\" rx=\"1\" />",
-    forward:"<path d=\"m6 17 5-5-5-5\" /><path d=\"m13 17 5-5-5-5\" />",
-    back:"<path d=\"m11 17-5-5 5-5\" /><path d=\"m18 17-5-5 5-5\" />",
-    close:"<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />",
+  const paths = {
+    play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />',
+    pause: '<rect x="14" y="3" width="5" height="18" rx="1" /><rect x="5" y="3" width="5" height="18" rx="1" />',
+    forward: '<path d="m6 17 5-5-5-5" /><path d="m13 17 5-5-5-5" />',
+    back: '<path d="m11 17-5-5 5-5" /><path d="m18 17-5-5 5-5" />',
+    close: '<path d="M18 6 6 18" /><path d="m6 6 12 12" />',
   };
-  const filled={
-    next:'<path d="M18 4h3v16h-3zM3 4l13 8-13 8z"/>',
-    volume:'<path d="M3 9h4l6-5v16l-6-5H3zM15 8v2a2.5 2.5 0 0 1 0 4v2a4.5 4.5 0 0 0 0-8zm0-4v2a6.5 6.5 0 0 1 0 12v2a8.5 8.5 0 0 0 0-16z"/>',
-    muted:'<path d="M3 9h4l6-5v16l-6-5H3zm12-1 3 3 3-3 1 1-3 3 3 3-1 1-3-3-3 3-1-1 3-3-3-3z"/>',
-    settings:'<path fill-rule="evenodd" d="m10 2-.7 3-1.5.9-3-.9-2 3.5L5 10.7v2.6l-2.2 2.2 2 3.5 3-.9 1.5.9.7 3h4l.7-3 1.5-.9 3 .9 2-3.5-2.2-2.2v-2.6l2.2-2.2-2-3.5-3 .9-1.5-.9L14 2zm2 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>',
-    fullscreen:'<path d="M14 3h7v7l-2.5-2.5-4 4-2-2 4-4zM3 14l2.5 2.5 4-4 2 2-4 4L10 21H3z"/>',
-    shrink:'<path d="m21 3-5.5 5.5L13 6v7h7l-2.5-2.5L23 5zM3 21l5.5-5.5L11 18v-7H4l2.5 2.5L1 19z"/>',
+  const filled = {
+    next: '<path d="M18 4h3v16h-3zM3 4l13 8-13 8z"/>',
+    volume:
+      '<path d="M3 9h4l6-5v16l-6-5H3zM15 8v2a2.5 2.5 0 0 1 0 4v2a4.5 4.5 0 0 0 0-8zm0-4v2a6.5 6.5 0 0 1 0 12v2a8.5 8.5 0 0 0 0-16z"/>',
+    muted: '<path d="M3 9h4l6-5v16l-6-5H3zm12-1 3 3 3-3 1 1-3 3 3 3-1 1-3-3-3 3-1-1 3-3-3-3z"/>',
+    settings:
+      '<path fill-rule="evenodd" d="m10 2-.7 3-1.5.9-3-.9-2 3.5L5 10.7v2.6l-2.2 2.2 2 3.5 3-.9 1.5.9.7 3h4l.7-3 1.5-.9 3 .9 2-3.5-2.2-2.2v-2.6l2.2-2.2-2-3.5-3 .9-1.5-.9L14 2zm2 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>',
+    fullscreen: '<path d="M14 3h7v7l-2.5-2.5-4 4-2-2 4-4zM3 14l2.5 2.5 4-4 2 2-4 4L10 21H3z"/>',
+    shrink: '<path d="m21 3-5.5 5.5L13 6v7h7l-2.5-2.5L23 5zM3 21l5.5-5.5L11 18v-7H4l2.5 2.5L1 19z"/>',
   };
-  const simple={lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',unlock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'};
-  const solid=Object.hasOwn(filled,name);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="${solid?'currentColor':'none'}" stroke="${solid?'none':'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${filled[name] || (simple[name]?`<g transform="translate(0 -1.3)">${simple[name]}</g>`:paths[name]) || ''}</svg>`;
+  const simple = {
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
+  };
+  const solid = Object.hasOwn(filled, name);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="${solid ? 'currentColor' : 'none'}" stroke="${solid ? 'none' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${filled[name] || (simple[name] ? `<g transform="translate(0 -1.3)">${simple[name]}</g>` : paths[name]) || ''}</svg>`;
 }
 export function playerUIStyle(doc) {
-  if(doc.getElementById('rp-player-style'))return;
-  const style=doc.createElement('style');style.id='rp-player-style';
-  style.textContent=`
+  if (doc.getElementById('rp-player-style')) return;
+  const style = doc.createElement('style');
+  style.id = 'rp-player-style';
+  style.textContent = `
   html[data-rp-controls-boot] .art-notice,html[data-rp-controls-boot] .art-info,html[data-rp-controls-boot] .art-loading,html[data-rp-controls-boot] .art-layer-auto-playback,html[data-rp-controls-boot] .jw-title,html[data-rp-controls-boot] .jw-logo,html[data-rp-controls-boot] .jw-error-msg,html[data-rp-controls-boot] .jw-nextup-container,html[data-rp-controls-boot] .art-bottom,html[data-rp-controls-boot] .art-mask,html[data-rp-controls-boot] .art-vtitle-bar,html[data-rp-controls-boot] .art-settings,html[data-rp-controls-boot] .art-contextmenus,html[data-rp-controls-boot] .art-layer-lock,html[data-rp-controls-boot] .art-layer-fastForward,html[data-rp-controls-boot] .art-layer-autoOrientation,html[data-rp-controls-boot] .jw-controls,html[data-rp-controls-boot] .jw-settings-menu,html[data-rp-controls-boot] .jw-rightclick,html[data-rp-controls-boot] .jw-display,html[data-rp-controls-boot] .guildline,html[data-rp-controls-boot] .loading-screen{display:none!important;pointer-events:none!important}
   html[data-rp-controls-boot] video::-webkit-media-controls{display:none!important}
   html[data-rp-frame-guard] .player-ratio iframe#embed-player:not([data-rp-display="custom"]),html[data-rp-frame-guard] iframe#player.player-iframe:not([data-rp-display="custom"]){opacity:0!important;pointer-events:none!important}
@@ -69,10 +75,20 @@ export function playerUIStyle(doc) {
   `;
   (doc.head || doc.documentElement).append(style);
 }
-export function playerStartupGuard(win){
-  const doc=win.document;playerUIStyle(doc);doc.documentElement.dataset.rpControlsBoot='1';const network=mediaNetworkProbe(win);
-  const suppress=()=>{for(const video of doc.querySelectorAll('video[controls]'))video.removeAttribute('controls');};
-  const observer=new win.MutationObserver(suppress);
-  observer.observe(doc,{childList:true,subtree:true,attributes:true,attributeFilter:['controls']});suppress();
-  return ()=>{observer.disconnect();network.dispose();delete doc.documentElement.dataset.rpControlsBoot;};
+export function playerStartupGuard(win) {
+  const doc = win.document;
+  playerUIStyle(doc);
+  doc.documentElement.dataset.rpControlsBoot = '1';
+  const network = mediaNetworkProbe(win);
+  const suppress = () => {
+    for (const video of doc.querySelectorAll('video[controls]')) video.removeAttribute('controls');
+  };
+  const observer = new win.MutationObserver(suppress);
+  observer.observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ['controls'] });
+  suppress();
+  return () => {
+    observer.disconnect();
+    network.dispose();
+    delete doc.documentElement.dataset.rpControlsBoot;
+  };
 }

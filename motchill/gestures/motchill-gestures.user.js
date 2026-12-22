@@ -1,15 +1,16 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      6.0.32
+// @version      7.0.0
 // @author       zic
-// @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
-// @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
-// @downloadURL  https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
 // @description  Trình phát Motchill (mọi tên miền): chạm 2 lần tua 10 giây, giữ để xem x2, khóa màn hình khi xem toàn màn hình, nút bỏ qua giới thiệu và tập tiếp theo.
+// @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
+// @supportURL   https://github.com/nhattruong16062003/media-userscripts/issues
+// @downloadURL  https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
+// @updateURL    https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/refs/heads/main/motchill/gestures/motchill-gestures.user.js
+// @include      /^https?:\/\/[^\/?#]*motchill[^\/?#]*\//
 // @match        https://motchillsa.com/*
 // @match        https://motchilltu.com/*
-// @include      /^https?:\/\/[^\/?#]*motchill[^\/?#]*\//
 // @match        https://fcloud.live/cinema/*
 // @match        https://player.phimapi.com/player/*
 // @match        https://maztoycdn.xyz/watch/*
@@ -17,27 +18,11 @@
 // @match        https://player.cloudbeta.win/embed/*
 // @match        https://cdn.loadvid.com/videos/play/*
 // @match        https://embed13.streamc.xyz/*
-// @match        https://embed.streamc.xyz/embed.php*
-// @match        https://embed1.streamc.xyz/embed.php*
-// @match        https://embed12.streamc.xyz/embed.php*
-// @match        https://embed2.streamc.xyz/embed.php*
-// @match        https://embed11.streamc.xyz/embed.php*
-// @match        https://embed10.streamc.xyz/embed.php*
-// @match        https://embed14.streamc.xyz/embed.php*
-// @match        https://embed15.streamc.xyz/embed.php*
-// @match        https://embed18.streamc.xyz/embed.php*
-// @match        https://v2.streamvsmov.com/video/*
-// @match        https://v3.streamvsmov.com/video/*
-// @match        https://v4.streamvsmov.com/video/*
-// @match        https://v6.streamvsmov.com/video/*
-// @match        https://v8.streamvsmov.com/video/*
-// @match        https://v9.streamvsmov.com/video/*
-// @match        https://v10.streamvsmov.com/video/*
-// @match        https://v11.streamvsmov.com/video/*
-// @match        https://v12.streamvsmov.com/video/*
-// @match        https://v13.streamvsmov.com/video/*
-// @match        https://v14.streamvsmov.com/video/*
-// @match        https://v15.streamvsmov.com/video/*
+// @match        https://*.streamc.xyz/embed.php*
+// @match        https://*.streamvsmov.com/video/*
+// @match        https://api.phimhay.lat/player*
+// @match        https://playembed.vip/player/*
+// @match        https://vn2data.com/play/*
 // @match        https://api.clubc.live/embed/*
 // @run-at       document-start
 // @grant        unsafeWindow
@@ -45,149 +30,6 @@
 // @grant        GM_setValue
 // ==/UserScript==
 
-(() => {
-  'use strict';
-
-  var MediaSiteOwner = (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
-  var __export = (target, all) => {
-    for (var name in all)
-      __defProp(target, name, { get: all[name], enumerable: true });
-  };
-  var __copyProps = (to, from, except, desc) => {
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (let key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(to, key) && key !== except)
-          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-    }
-    return to;
-  };
-  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
-
-  // shared/bridge/ownership.js
-  var ownership_exports = {};
-  __export(ownership_exports, {
-    runFamily: () => runFamily
-  });
-  function runFamily(win, { family, feature, isSiteURL, isFrameURL, isFrameOrigin = () => false }, start) {
-    const tag = "media-userscripts-owner-v1";
-    let active = false, disposed = false, timer = 0, blankTimer = 0, blankTicks = 0;
-    const challenge = Array.from(win.crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join("");
-    const allowed = (value) => {
-      try {
-        return !!(isSiteURL(value) || isFrameURL(value));
-      } catch {
-        return false;
-      }
-    };
-    const parentOrigin = () => {
-      try {
-        return win.document.referrer ? new URL(win.document.referrer).origin : null;
-      } catch {
-        return null;
-      }
-    };
-    const ask = () => {
-      if (!active && !disposed) win.parent.postMessage({ tag, type: "ready", family, feature, challenge }, parentOrigin() || "*");
-    };
-    const stopBlank = () => {
-      if (blankTimer) {
-        win.clearInterval(blankTimer);
-        blankTimer = 0;
-      }
-      win.removeEventListener("DOMContentLoaded", checkLocation);
-      win.removeEventListener("load", checkLocation);
-    };
-    const activate = () => {
-      if (active || disposed) return;
-      active = true;
-      stopBlank();
-      win.clearInterval(timer);
-      for (const frame of win.document.querySelectorAll("iframe[src]")) if (allowed(frame.src)) frame.contentWindow?.postMessage({ tag, type: "probe", family, feature }, new URL(frame.src).origin);
-      start();
-    };
-    const checkLocation = () => {
-      if (active || disposed) return stopBlank();
-      let detached = false;
-      try {
-        detached = !!(win.closed || win.frameElement && !win.frameElement.isConnected);
-      } catch {
-      }
-      if (detached) return dispose();
-      const href = win.location.href;
-      if (href === "about:blank") {
-        if (++blankTicks >= 200) dispose();
-        return;
-      }
-      stopBlank();
-      if (isSiteURL(href)) activate();
-      else if (win.parent !== win && isFrameURL(href) && !timer) {
-        timer = win.setInterval(ask, 1e3);
-        ask();
-      }
-    };
-    const receive = (event) => {
-      const data = event.data;
-      if (disposed || data?.tag !== tag || data.family !== family || data.feature !== feature) return;
-      const expectedParent = parentOrigin();
-      const fromParent = win.parent !== win && event.source === win.parent && (isSiteURL(event.origin) || isFrameOrigin(event.origin)) && (!expectedParent || expectedParent === event.origin);
-      const frameReady = isFrameURL(win.location.href);
-      if (data.type === "probe" && !active && fromParent && frameReady) {
-        ask();
-        return;
-      }
-      if (typeof data.challenge !== "string" || !/^[a-f0-9]{32}$/.test(data.challenge)) return;
-      if (data.type === "ready" && active) {
-        const frame = [...win.document.querySelectorAll("iframe[src]")].find((node) => node.isConnected && node.contentWindow === event.source);
-        if (!frame || !allowed(frame.src)) return;
-        let origin;
-        try {
-          origin = new URL(frame.src).origin;
-        } catch {
-          return;
-        }
-        if (event.origin !== origin) return;
-        frame.contentWindow.postMessage({ tag, type: "owner", family, feature, challenge: data.challenge }, origin);
-        return;
-      }
-      if (data.type === "owner" && !active && data.challenge === challenge && fromParent && frameReady) activate();
-    };
-    win.addEventListener("message", receive);
-    if (isSiteURL(win.location.href)) activate();
-    else if (win.parent !== win && isFrameURL(win.location.href)) {
-      timer = win.setInterval(ask, 1e3);
-      ask();
-    } else if (win.parent !== win && win.location.href === "about:blank") {
-      win.addEventListener("DOMContentLoaded", checkLocation);
-      win.addEventListener("load", checkLocation);
-      blankTimer = win.setInterval(checkLocation, 50);
-    }
-    const dispose = () => {
-      disposed = true;
-      stopBlank();
-      win.clearInterval(timer);
-      win.removeEventListener("message", receive);
-      win.removeEventListener("pagehide", hide);
-    };
-    const hide = (event) => {
-      if (event.persisted) return;
-      if (!active && blankTimer && win.location.href === "about:blank") {
-        queueMicrotask(checkLocation);
-        return;
-      }
-      dispose();
-    };
-    win.addEventListener("pagehide", hide);
-    return { get active() {
-      return active;
-    }, dispose };
-  }
-  return __toCommonJS(ownership_exports);
-})();
-// BEGIN MOTCHILL SITES (generated)
 /*
 ISC License
 
@@ -234,52 +76,298 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 */
-var SharedPlayer = (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __hasOwnProp = Object.prototype.hasOwnProperty;
-  var __export = (target, all) => {
-    for (var name in all)
-      __defProp(target, name, { get: all[name], enumerable: true });
-  };
-  var __copyProps = (to, from, except, desc) => {
-    if (from && typeof from === "object" || typeof from === "function") {
-      for (let key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(to, key) && key !== except)
-          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+(() => {
+  // shared/bridge/parent-origin.js
+  function referrerOrigin(win) {
+    let origin;
+    try {
+      origin = new URL(win.document.referrer).origin;
+    } catch {
+      return "";
     }
-    return to;
-  };
-  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+    if (origin !== win.location.origin || win.parent === win) return origin;
+    try {
+      return win.parent.location.origin === origin ? origin : "";
+    } catch {
+      return "";
+    }
+  }
 
-  // shared/player/index.js
-  var index_exports = {};
-  __export(index_exports, {
-    attachPlayer: () => attachPlayer,
-    audioPreferenceStore: () => audioPreferenceStore,
-    bufferedAhead: () => bufferedAhead,
-    childLoading: () => childLoading,
-    createSkipPreferences: () => createSkipPreferences,
-    customPlayerControls: () => customPlayerControls,
-    detectHlsAdBreaks: () => detectHlsAdBreaks,
-    filmKeyFromContext: () => filmKeyFromContext,
-    fullscreenController: () => fullscreenController,
-    installGestures: () => installGestures,
-    loadMetricsText: () => loadMetricsText,
-    loadingPanel: () => loadingPanel,
-    mediaPlaylist: () => mediaPlaylist,
-    mediaPresentationRoot: () => mediaPresentationRoot,
-    observeHlsOwners: () => observeHlsOwners,
-    persistentMediaSession: () => persistentMediaSession,
-    playerCandidate: () => playerCandidate,
-    playerFingerprint: () => playerFingerprint,
-    playerStartupGuard: () => playerStartupGuard,
-    playerTracks: () => playerTracks,
-    playerUIStyle: () => playerUIStyle,
-    readPlayerAdBreaks: () => readPlayerAdBreaks,
-    selectPlayerTrack: () => selectPlayerTrack,
-    validLoadMetrics: () => validLoadMetrics
+  // shared/bridge/ownership.js
+  function runFamily(win, { family, feature, isSiteURL, isFrameURL, isFrameOrigin = () => false }, start) {
+    const tag = "media-userscripts-owner-v1";
+    let active = false, disposed = false, timer = 0, blankTimer = 0, blankTicks = 0;
+    const challenge = Array.from(
+      win.crypto.getRandomValues(new Uint32Array(4)),
+      (value) => value.toString(16).padStart(8, "0")
+    ).join("");
+    const allowed = (value) => {
+      try {
+        return !!(isSiteURL(value) || isFrameURL(value));
+      } catch {
+        return false;
+      }
+    };
+    const parentOrigin = () => referrerOrigin(win) || null;
+    const ask = () => {
+      if (!active && !disposed)
+        win.parent.postMessage({ tag, type: "ready", family, feature, challenge }, parentOrigin() || "*");
+    };
+    const stopBlank = () => {
+      if (blankTimer) {
+        win.clearInterval(blankTimer);
+        blankTimer = 0;
+      }
+      win.removeEventListener("DOMContentLoaded", checkLocation);
+      win.removeEventListener("load", checkLocation);
+    };
+    const activate = () => {
+      if (active || disposed) return;
+      active = true;
+      stopBlank();
+      win.clearInterval(timer);
+      for (const frame of win.document.querySelectorAll("iframe[src]"))
+        if (allowed(frame.src))
+          frame.contentWindow?.postMessage({ tag, type: "probe", family, feature }, new URL(frame.src).origin);
+      start();
+    };
+    const checkLocation = () => {
+      if (active || disposed) return stopBlank();
+      let detached = false;
+      try {
+        detached = !!(win.closed || win.frameElement && !win.frameElement.isConnected);
+      } catch {
+      }
+      if (detached) return dispose();
+      const href = win.location.href;
+      if (href === "about:blank") {
+        if (++blankTicks >= 200) dispose();
+        return;
+      }
+      stopBlank();
+      if (isSiteURL(href)) activate();
+      else if (win.parent !== win && isFrameURL(href) && !timer) {
+        timer = win.setInterval(ask, 1e3);
+        ask();
+      }
+    };
+    const receive = (event) => {
+      const data = event.data;
+      if (disposed || data?.tag !== tag || data.family !== family || data.feature !== feature) return;
+      const expectedParent = parentOrigin();
+      const fromParent = win.parent !== win && event.source === win.parent && (isSiteURL(event.origin) || isFrameOrigin(event.origin)) && (!expectedParent || expectedParent === event.origin);
+      const frameReady = isFrameURL(win.location.href);
+      if (data.type === "probe" && !active && fromParent && frameReady) {
+        ask();
+        return;
+      }
+      if (typeof data.challenge !== "string" || !/^[a-f0-9]{32}$/.test(data.challenge)) return;
+      if (data.type === "ready" && active) {
+        const frame = [...win.document.querySelectorAll("iframe[src]")].find(
+          (node) => node.isConnected && node.contentWindow === event.source
+        );
+        if (!frame || !allowed(frame.src)) return;
+        let origin;
+        try {
+          origin = new URL(frame.src).origin;
+        } catch {
+          return;
+        }
+        if (event.origin !== origin) return;
+        frame.contentWindow.postMessage({ tag, type: "owner", family, feature, challenge: data.challenge }, origin);
+        return;
+      }
+      if (data.type === "owner" && !active && data.challenge === challenge && fromParent && frameReady) activate();
+    };
+    win.addEventListener("message", receive);
+    if (isSiteURL(win.location.href)) activate();
+    else if (win.parent !== win && isFrameURL(win.location.href)) {
+      timer = win.setInterval(ask, 1e3);
+      ask();
+    } else if (win.parent !== win && win.location.href === "about:blank") {
+      win.addEventListener("DOMContentLoaded", checkLocation);
+      win.addEventListener("load", checkLocation);
+      blankTimer = win.setInterval(checkLocation, 50);
+    }
+    const dispose = () => {
+      disposed = true;
+      stopBlank();
+      win.clearInterval(timer);
+      win.removeEventListener("message", receive);
+      win.removeEventListener("pagehide", hide);
+    };
+    const hide = (event) => {
+      if (event.persisted) return;
+      if (!active && blankTimer && win.location.href === "about:blank") {
+        queueMicrotask(checkLocation);
+        return;
+      }
+      dispose();
+    };
+    win.addEventListener("pagehide", hide);
+    return {
+      get active() {
+        return active;
+      },
+      dispose
+    };
+  }
+
+  // shared/engines/hls-access.js
+  var registries = /* @__PURE__ */ new WeakMap();
+  var registryKey = Symbol.for("media-userscripts.hls-owners.v1");
+  function observeHlsOwners(win) {
+    if (registries.has(win)) return registries.get(win);
+    const existing = win[registryKey];
+    if (existing?.version === 1 && typeof existing.get === "function" && typeof existing.stop === "function") {
+      registries.set(win, existing);
+      return existing;
+    }
+    const owners = /* @__PURE__ */ new WeakMap(), jwOwners = /* @__PURE__ */ new Set(), ObjectAPI = win.Object, original = ObjectAPI.defineProperty, originalAssign = ObjectAPI.assign;
+    const exposeTo = (fn, target = win) => {
+      try {
+        return typeof exportFunction === "function" ? exportFunction(fn, target) : fn;
+      } catch {
+        return fn;
+      }
+    };
+    const hostWin = typeof window !== "undefined" && (window === win || window.wrappedJSObject === win) ? window : win;
+    const liveDoc = () => win.document;
+    const unwrap = (v) => v?.wrappedJSObject || v;
+    const sameDoc = (node) => {
+      const d = liveDoc();
+      return !!node && (node.ownerDocument === d || unwrap(node.ownerDocument) === unwrap(d));
+    };
+    let observing = true, timer, exposedObserve = null, exposedAssign = null;
+    function releaseGlobal() {
+      try {
+        const cur = ObjectAPI.defineProperty;
+        if (cur === exposedObserve || cur === observe || exposedObserve && unwrap(cur) === unwrap(exposedObserve))
+          ObjectAPI.defineProperty = original;
+      } catch {
+      }
+      try {
+        const cur = ObjectAPI.assign;
+        if (cur === exposedAssign || cur === observeAssign || exposedAssign && unwrap(cur) === unwrap(exposedAssign))
+          ObjectAPI.assign = originalAssign;
+      } catch {
+      }
+    }
+    function stop(event) {
+      if (event?.persisted) return;
+      if (event?.type === "pagehide" && win.location?.href === "about:blank") return;
+      releaseGlobal();
+      hostWin.clearTimeout(timer);
+      observing = false;
+      hostWin.removeEventListener("pagehide", stop);
+      registries.delete(win);
+      try {
+        const cur = win[registryKey];
+        if (cur === registry || unwrap(cur) === unwrap(registry)) delete win[registryKey];
+      } catch {
+      }
+    }
+    function observe(target, key, descriptor) {
+      const result = Reflect.apply(original, this, arguments);
+      if (observing && key === "url") {
+        try {
+          const rawTarget = unwrap(target), rawDesc = unwrap(descriptor);
+          if (typeof ObjectAPI.getOwnPropertyDescriptor(rawDesc, "get")?.value !== "function" || typeof ObjectAPI.getOwnPropertyDescriptor(rawDesc, "set")?.value !== "function")
+            return result;
+          const template = unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "template")?.value);
+          if (!template || unwrap(ObjectAPI.getOwnPropertyDescriptor(template, "art")?.value) !== rawTarget)
+            return result;
+          const video = ObjectAPI.getOwnPropertyDescriptor(template, "$video")?.value, root = ObjectAPI.getOwnPropertyDescriptor(template, "$player")?.value;
+          if (sameDoc(video) && video.matches("video.art-video") && root?.classList.contains("art-video-player") && root.contains(video) && typeof rawTarget.on === "function") {
+            owners.set(unwrap(video), rawTarget);
+            releaseGlobal();
+            hostWin.clearTimeout(timer);
+          }
+        } catch {
+        }
+      }
+      return result;
+    }
+    function observeAssign(target, ...sources) {
+      const result = Reflect.apply(originalAssign, this, [target, ...sources]);
+      if (observing && target && jwOwners.size < 8)
+        try {
+          const rawTarget = unwrap(target);
+          for (const source of sources) {
+            const value = unwrap(source);
+            if (!value || ObjectAPI.getOwnPropertyDescriptor(value, "isSetup")?.value !== false) continue;
+            const model = unwrap(ObjectAPI.getOwnPropertyDescriptor(value, "model")?.value), api = unwrap(ObjectAPI.getOwnPropertyDescriptor(value, "api")?.value);
+            if (!model || !api || unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "model")?.value) !== model || unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "api")?.value) !== api)
+              continue;
+            if (typeof model.getVideo !== "function" || typeof model.get !== "function" || typeof api.getContainer !== "function" || !sameDoc(api.getContainer()) || model.get("id") !== api.id)
+              continue;
+            jwOwners.add({ model, api });
+            releaseGlobal();
+            hostWin.clearTimeout(timer);
+            break;
+          }
+        } catch {
+        }
+      return result;
+    }
+    const registry = new ObjectAPI();
+    registry.version = 1;
+    registry.get = exposeTo(function(video) {
+      const rawVideo = unwrap(video);
+      const owner = owners.get(rawVideo) || owners.get(video);
+      if (owner && unwrap(owner.template?.$video) === rawVideo && !owner.isDestroy) return owner.hls;
+      for (const { model, api } of jwOwners) {
+        const provider = model.getVideo(), root = api.getContainer();
+        if (unwrap(provider?.video) === rawVideo && sameDoc(rawVideo) && unwrap(rawVideo.closest(".jwplayer")) === unwrap(root) && root?.contains(rawVideo))
+          return provider.hlsjs || provider.hls || null;
+      }
+      return null;
+    }, win);
+    registry.stop = exposeTo(stop, win);
+    registries.set(win, registry);
+    try {
+      exposedObserve = exposeTo(observe, win);
+      exposedAssign = exposeTo(observeAssign, win);
+      const desc = new ObjectAPI();
+      desc.value = registry;
+      desc.configurable = true;
+      Reflect.apply(original, ObjectAPI, [win, registryKey, desc]);
+      ObjectAPI.defineProperty = exposedObserve;
+      ObjectAPI.assign = exposedAssign;
+      timer = hostWin.setTimeout(releaseGlobal, 9e4);
+      hostWin.addEventListener("pagehide", stop);
+    } catch {
+      releaseGlobal();
+      observing = false;
+    }
+    return registry;
+  }
+  function accessibleHls(candidate) {
+    const { video, kind, api } = candidate, win = video.ownerDocument.defaultView;
+    const pageWin = win?.wrappedJSObject || null, rawVideo = video.wrappedJSObject || video;
+    const provider = kind === "jw" ? api?.getProvider?.() : null;
+    const views = [win, pageWin].filter((v, i, a) => v && a.indexOf(v) === i);
+    const captured = [];
+    for (const view of views) {
+      const registry = registries.get(view) || view[registryKey];
+      if (registry?.version === 1) {
+        const item = registry.get(rawVideo) || registry.get(video);
+        if (item) captured.push(item);
+      }
+    }
+    for (const h of [...captured, provider?.hlsjs, provider?.hls, ...views.flatMap((view) => [view.hls, view.art?.hls])])
+      if (h && (h.media === video || h.media === rawVideo) && h.config && typeof h.on === "function" && typeof h.off === "function")
+        return h;
+    return null;
+  }
+
+  // motchill/lib/ownership.js
+  var ownership = (sites2, feature) => ({
+    family: "motchill",
+    feature,
+    isSiteURL: (value) => sites2.isMotchill(sites2.url(value)?.hostname || ""),
+    isFrameURL: (value) => sites2.knownEmbedPage(value),
+    isFrameOrigin: (value) => sites2.embedHosts.has(sites2.url(value)?.hostname)
   });
 
   // shared/player/media-network.js
@@ -293,11 +381,11 @@ var SharedPlayer = (() => {
       return "";
     }
   };
-  function manifestLinks(text, base) {
-    if (typeof text !== "string" || text.length > 5e5 || !text.trimStart().startsWith("#EXTM3U")) return null;
+  function manifestLinks(text2, base) {
+    if (typeof text2 !== "string" || text2.length > 5e5 || !text2.trimStart().startsWith("#EXTM3U")) return null;
     const manifests = [], segments = [];
     let variant = false;
-    for (const line of text.split(/\r?\n/)) {
+    for (const line of text2.split(/\r?\n/)) {
       const s = line.trim();
       if (!s) continue;
       if (s.startsWith("#EXT-X-STREAM-INF:")) {
@@ -324,18 +412,21 @@ var SharedPlayer = (() => {
     const manifests = /* @__PURE__ */ new Map(), samples = [], pending = /* @__PURE__ */ new Set();
     let disposed = false, observer = null, refs = 0, revision = 0, lastRevision = -1, lastSource = "", lastFiles = /* @__PURE__ */ new Set(), knownSegments = /* @__PURE__ */ new Set();
     const clock = () => win.performance?.now?.() ?? 0;
-    const later = (fn) => typeof win.requestIdleCallback === "function" ? win.requestIdleCallback(() => {
-      if (!disposed) fn();
-    }, { timeout: 2e3 }) : win.setTimeout(() => {
+    const later = (fn) => typeof win.requestIdleCallback === "function" ? win.requestIdleCallback(
+      () => {
+        if (!disposed) fn();
+      },
+      { timeout: 2e3 }
+    ) : win.setTimeout(() => {
       if (!disposed) fn();
     }, 0);
-    const wanted = (url) => /\.m3u8(?:$|[?#])/i.test(url) || pending.has(url);
-    function accept(url, text, alias = "") {
+    const wanted = (url2) => /\.m3u8(?:$|[?#])/i.test(url2) || pending.has(url2);
+    function accept(url2, text2, alias = "") {
       if (disposed) return;
-      const links = manifestLinks(text, url);
+      const links = manifestLinks(text2, url2);
       if (!links) return;
-      manifests.set(url, links);
-      if (alias && alias !== url) manifests.set(alias, links);
+      manifests.set(url2, links);
+      if (alias && alias !== url2) manifests.set(alias, links);
       revision++;
       for (const child of links.manifests) pending.add(child);
       while (manifests.size > 24) manifests.delete(manifests.keys().next().value);
@@ -348,43 +439,50 @@ var SharedPlayer = (() => {
     }
     const originalFetch = win.fetch;
     const fetch = typeof originalFetch === "function" ? function(...args) {
-      const result = Reflect.apply(originalFetch, this, args), url = http(typeof args[0] === "string" ? args[0] : args[0]?.url || String(args[0] || ""), win.location.href);
-      if (wanted(url)) result.then((response) => {
-        if (disposed || !response.ok || Number(response.headers?.get("content-length")) > 5e5) return;
-        const copy = response.clone(), reader = copy.body?.getReader?.();
-        if (!reader) return;
-        later(() => (async () => {
-          let bytes = 0, text = "", decoder = new (win.TextDecoder || globalThis.TextDecoder)();
-          try {
-            for (; ; ) {
-              const part = await reader.read();
-              if (part.done) break;
-              bytes += part.value.byteLength;
-              if (disposed || bytes > 5e5) {
-                await reader.cancel();
-                return;
+      const result = Reflect.apply(originalFetch, this, args), url2 = http(
+        typeof args[0] === "string" ? args[0] : args[0]?.url || String(args[0] || ""),
+        win.location.href
+      );
+      if (wanted(url2))
+        result.then((response) => {
+          if (disposed || !response.ok || Number(response.headers?.get("content-length")) > 5e5) return;
+          const copy = response.clone(), reader = copy.body?.getReader?.();
+          if (!reader) return;
+          later(
+            () => (async () => {
+              let bytes = 0, text2 = "", decoder = new (win.TextDecoder || globalThis.TextDecoder)();
+              try {
+                for (; ; ) {
+                  const part = await reader.read();
+                  if (part.done) break;
+                  bytes += part.value.byteLength;
+                  if (disposed || bytes > 5e5) {
+                    await reader.cancel();
+                    return;
+                  }
+                  text2 += decoder.decode(part.value, { stream: true });
+                }
+                text2 += decoder.decode();
+                later(() => accept(http(response.url, win.location.href) || url2, text2, url2));
+              } catch {
+              } finally {
+                reader.releaseLock();
               }
-              text += decoder.decode(part.value, { stream: true });
-            }
-            text += decoder.decode();
-            later(() => accept(http(response.url, win.location.href) || url, text, url));
-          } catch {
-          } finally {
-            reader.releaseLock();
-          }
-        })().catch(() => {
-        }));
-      }).catch(() => {
-      });
+            })().catch(() => {
+            })
+          );
+        }).catch(() => {
+        });
       return result;
     } : null;
-    if (fetch) try {
-      win.fetch = fetch;
-    } catch {
-    }
+    if (fetch)
+      try {
+        win.fetch = fetch;
+      } catch {
+      }
     const proto = win.XMLHttpRequest?.prototype, originalOpen = proto?.open, requests = /* @__PURE__ */ new WeakMap();
-    const open = originalOpen ? function(method, url, ...rest) {
-      const absolute = http(url, win.location.href);
+    const open = originalOpen ? function(method, url2, ...rest) {
+      const absolute = http(url2, win.location.href);
       const previous = requests.get(this);
       if (previous) for (const [type, fn] of previous) this.removeEventListener(type, fn);
       const listeners = [];
@@ -400,30 +498,46 @@ var SharedPlayer = (() => {
         });
         listen("load", (event) => {
           const end = clock();
-          if (this.status >= 200 && this.status < 300 && event.loaded > 0 && end > start) collect({ entryType: "resource", name: absolute, responseStart: start, responseEnd: end, transferSize: event.loaded, actual: true });
+          if (this.status >= 200 && this.status < 300 && event.loaded > 0 && end > start)
+            collect({
+              entryType: "resource",
+              name: absolute,
+              responseStart: start,
+              responseEnd: end,
+              transferSize: event.loaded,
+              actual: true
+            });
         });
       }
       if (wanted(absolute)) {
         const loaded = () => {
           try {
             if (this.status >= 200 && this.status < 300 && (!this.responseType || this.responseType === "text")) {
-              const url2 = this.responseURL || absolute, text = this.responseText;
-              if (text.length <= 5e5) later(() => accept(url2, text, absolute));
+              const url3 = this.responseURL || absolute, text2 = this.responseText;
+              if (text2.length <= 5e5) later(() => accept(url3, text2, absolute));
             }
           } catch {
           }
         };
         listen("load", loaded);
       }
-      return Reflect.apply(originalOpen, this, [method, url, ...rest]);
+      return Reflect.apply(originalOpen, this, [method, url2, ...rest]);
     } : null;
-    if (open) try {
-      proto.open = open;
-    } catch {
-    }
+    if (open)
+      try {
+        proto.open = open;
+      } catch {
+      }
     const collect = (entry) => {
-      if (disposed || entry.entryType !== "resource" || !Number.isFinite(entry.responseEnd) || entry.responseEnd <= 0) return;
-      samples.push({ url: entry.name, start: entry.responseStart, end: entry.responseEnd, bytes: entry.transferSize, actual: entry.actual === true });
+      if (disposed || entry.entryType !== "resource" || !Number.isFinite(entry.responseEnd) || entry.responseEnd <= 0)
+        return;
+      samples.push({
+        url: entry.name,
+        start: entry.responseStart,
+        end: entry.responseEnd,
+        bytes: entry.transferSize,
+        actual: entry.actual === true
+      });
       const cutoff = clock() - 6e3;
       while (samples.length && (samples[0].end < cutoff || samples.length > 160)) samples.shift();
     };
@@ -439,10 +553,10 @@ var SharedPlayer = (() => {
     function urls(source) {
       if (source === lastSource && revision === lastRevision) return lastFiles;
       const files = /* @__PURE__ */ new Set(), seen = /* @__PURE__ */ new Set();
-      const visit = (url, depth) => {
-        if (depth > 3 || seen.has(url)) return;
-        seen.add(url);
-        const item = manifests.get(url);
+      const visit = (url2, depth) => {
+        if (depth > 3 || seen.has(url2)) return;
+        seen.add(url2);
+        const item = manifests.get(url2);
         if (!item) return;
         for (const file of item.segments) files.add(file);
         for (const child of item.manifests) visit(child, depth + 1);
@@ -457,7 +571,9 @@ var SharedPlayer = (() => {
     const probe = {
       speed(source, since = 0) {
         const files = urls(source), now = clock(), active = samples.filter((s) => s.end >= Math.max(since, now - 5e3) && files.has(s.url));
-        const actual = active.filter((s) => s.actual), measured = (actual.length ? actual : active).filter((s) => s.bytes > 0 && Number.isFinite(s.start) && s.end > s.start);
+        const actual = active.filter((s) => s.actual), measured = (actual.length ? actual : active).filter(
+          (s) => s.bytes > 0 && Number.isFinite(s.start) && s.end > s.start
+        );
         if (!measured.length) return null;
         const intervals = measured.map((s) => [s.start, s.end]).sort((a, b) => a[0] - b[0]);
         let ms = 0, end = -Infinity;
@@ -473,20 +589,24 @@ var SharedPlayer = (() => {
       acquire() {
         refs++;
         let released = false;
-        return { speed: probe.speed, source: probe.source, dispose() {
-          if (released) return;
-          released = true;
-          if (--refs > 0) return;
-          disposed = true;
-          observer?.disconnect();
-          if (win.fetch === fetch) win.fetch = originalFetch;
-          if (proto?.open === open) proto.open = originalOpen;
-          manifests.clear();
-          samples.length = 0;
-          pending.clear();
-          knownSegments.clear();
-          probes.delete(win);
-        } };
+        return {
+          speed: probe.speed,
+          source: probe.source,
+          dispose() {
+            if (released) return;
+            released = true;
+            if (--refs > 0) return;
+            disposed = true;
+            observer?.disconnect();
+            if (win.fetch === fetch) win.fetch = originalFetch;
+            if (proto?.open === open) proto.open = originalOpen;
+            manifests.clear();
+            samples.length = 0;
+            pending.clear();
+            knownSegments.clear();
+            probes.delete(win);
+          }
+        };
       }
     };
     probes.set(win, probe);
@@ -510,7 +630,10 @@ var SharedPlayer = (() => {
       fullscreen: '<path d="M14 3h7v7l-2.5-2.5-4 4-2-2 4-4zM3 14l2.5 2.5 4-4 2 2-4 4L10 21H3z"/>',
       shrink: '<path d="m21 3-5.5 5.5L13 6v7h7l-2.5-2.5L23 5zM3 21l5.5-5.5L11 18v-7H4l2.5 2.5L1 19z"/>'
     };
-    const simple = { lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>' };
+    const simple = {
+      lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+      unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'
+    };
     const solid = Object.hasOwn(filled, name);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="${solid ? "currentColor" : "none"}" stroke="${solid ? "none" : "currentColor"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${filled[name] || (simple[name] ? `<g transform="translate(0 -1.3)">${simple[name]}</g>` : paths[name]) || ""}</svg>`;
   }
@@ -584,7 +707,9 @@ var SharedPlayer = (() => {
   function installGestures(win, player, notify = () => {
   }, options = {}) {
     const { video } = player, root = options.surface || player.root, doc = win.document;
-    const interactive = (target) => options.surface?.contains(target) ? false : options.isInteractive?.(target) || !!target?.closest?.('[data-rp-ui],a,button,input,select,textarea,[contenteditable="true"],[role="slider"],[role="button"],.jw-controlbar,.jw-settings-menu,.jw-rightclick,.art-controls,.art-settings,.art-contextmenus');
+    const interactive = (target) => options.surface?.contains(target) ? false : options.isInteractive?.(target) || !!target?.closest?.(
+      '[data-rp-ui],a,button,input,select,textarea,[contenteditable="true"],[role="slider"],[role="button"],.jw-controlbar,.jw-settings-menu,.jw-rightclick,.art-controls,.art-settings,.art-contextmenus'
+    );
     let press = null, lastTap = null, holdTimer = 0, tapTimer = 0, suppressUntil = 0;
     const source = () => player.fingerprint?.() || video.currentSrc || video.src;
     const consume = (e) => {
@@ -598,10 +723,11 @@ var SharedPlayer = (() => {
       holdTimer = 0;
       const previous = press;
       press = null;
-      if (previous) try {
-        if (root.hasPointerCapture?.(previous.id)) root.releasePointerCapture(previous.id);
-      } catch {
-      }
+      if (previous)
+        try {
+          if (root.hasPointerCapture?.(previous.id)) root.releasePointerCapture(previous.id);
+        } catch {
+        }
       const shouldRestoreRate = previous?.held && (video.nodeType === 1 ? video.playbackRate === 2 : video.playbackRate === 2 || video.playbackRate === previous.rate);
       if (shouldRestoreRate) {
         let restored = false;
@@ -609,10 +735,11 @@ var SharedPlayer = (() => {
           if (previous.source === source()) restored = player.command("rate", previous.rate);
         } catch {
         }
-        if (!restored && video.nodeType === 1) try {
-          video.playbackRate = previous.rate;
-        } catch {
-        }
+        if (!restored && video.nodeType === 1)
+          try {
+            video.playbackRate = previous.rate;
+          } catch {
+          }
       }
       if (previous?.held) options.onHoldChange?.(false);
     }
@@ -630,7 +757,8 @@ var SharedPlayer = (() => {
     };
     const point = (event) => {
       const box = player.bounds?.() || video.getBoundingClientRect();
-      if (box.width <= 0 || box.height <= 0 || event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom - (options.surface ? 0 : 60)) return null;
+      if (box.width <= 0 || box.height <= 0 || event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom - (options.surface ? 0 : 60))
+        return null;
       const ratio = (event.clientX - box.left) / box.width;
       return ratio < 0.4 ? -1 : ratio > 0.6 ? 1 : 0;
     };
@@ -645,14 +773,26 @@ var SharedPlayer = (() => {
       if (side === null) return;
       consume(e);
       restore();
-      press = { id: e.pointerId, x: e.clientX, y: e.clientY, side, at: Date.now(), source: source(), rate: st.rate, held: false, moved: false, locked: isLocked };
+      press = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        side,
+        at: Date.now(),
+        source: source(),
+        rate: st.rate,
+        held: false,
+        moved: false,
+        locked: isLocked
+      };
       try {
         root.setPointerCapture?.(e.pointerId);
       } catch {
       }
       if (!st.ready || press.locked && !options.allowLockedMediaGestures || st.paused) return;
       holdTimer = win.setTimeout(() => {
-        if (!press || !player.state().ready || player.state().paused || options.isLocked?.() && !options.allowLockedMediaGestures || source() !== press.source) return cancel();
+        if (!press || !player.state().ready || player.state().paused || options.isLocked?.() && !options.allowLockedMediaGestures || source() !== press.source)
+          return cancel();
         if (player.command("rate", 2)) {
           press.held = true;
           lastTap = null;
@@ -746,8 +886,20 @@ var SharedPlayer = (() => {
     const visibility = () => {
       if (doc.hidden) cancel();
     };
-    for (const [name, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", pointerCancel], ["lostpointercapture", lostCapture], ["click", click], ["dblclick", click], ["contextmenu", menu]]) root.addEventListener(name, fn, true);
-    if (options.exclusive) for (const name of ["touchstart", "touchmove", "touchend", "touchcancel"]) root.addEventListener(name, touch, { passive: false });
+    for (const [name, fn] of [
+      ["pointerdown", down],
+      ["pointermove", move],
+      ["pointerup", up],
+      ["pointercancel", pointerCancel],
+      ["lostpointercapture", lostCapture],
+      ["click", click],
+      ["dblclick", click],
+      ["contextmenu", menu]
+    ])
+      root.addEventListener(name, fn, true);
+    if (options.exclusive)
+      for (const name of ["touchstart", "touchmove", "touchend", "touchcancel"])
+        root.addEventListener(name, touch, { passive: false });
     win.addEventListener("blur", cancel);
     win.addEventListener("pointerup", up, true);
     win.addEventListener("pointermove", move, true);
@@ -757,7 +909,17 @@ var SharedPlayer = (() => {
     video.addEventListener("loadstart", cancel);
     return () => {
       cancel();
-      for (const [name, fn] of [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", pointerCancel], ["lostpointercapture", lostCapture], ["click", click], ["dblclick", click], ["contextmenu", menu]]) root.removeEventListener(name, fn, true);
+      for (const [name, fn] of [
+        ["pointerdown", down],
+        ["pointermove", move],
+        ["pointerup", up],
+        ["pointercancel", pointerCancel],
+        ["lostpointercapture", lostCapture],
+        ["click", click],
+        ["dblclick", click],
+        ["contextmenu", menu]
+      ])
+        root.removeEventListener(name, fn, true);
       for (const name of ["touchstart", "touchmove", "touchend", "touchcancel"]) root.removeEventListener(name, touch);
       win.removeEventListener("blur", cancel);
       win.removeEventListener("pointerup", up, true);
@@ -804,31 +966,34 @@ var SharedPlayer = (() => {
   function audioPreferenceSession(win, player, store) {
     let attempted = false, learning = false;
     const source = player.fingerprint?.();
-    const current = () => !source || source === player.fingerprint?.();
+    const current2 = () => !source || source === player.fingerprint?.();
     const sound = () => player.audio?.() || { muted: player.video.muted, volume: player.video.volume };
     return {
       checkpoint(state, enabled) {
-        if (!enabled || !current() || !state.ready || state.ad) return;
+        if (!enabled || !current2() || !state.ready || state.ad) return;
         const value = audioPreference(sound()), saved = store.read();
-        if (value && (!saved && !value.muted && value.volume > 0 || saved && value.muted === saved.muted)) store.write(value);
+        if (value && (!saved && !value.muted && value.volume > 0 || saved && value.muted === saved.muted))
+          store.write(value);
       },
       intent(muted) {
         const currentState = player.state();
-        if (!current() || !currentState.ready && !currentState.initializable || currentState.ad) return;
+        if (!current2() || !currentState.ready && !currentState.initializable || currentState.ad) return;
         attempted = true;
         learning = false;
         const value = sound(), volume = Number.isFinite(value.volume) ? value.volume : 1;
         store.write({ muted, volume: !muted && volume <= 0 ? 1 : volume });
       },
       update(state, enabled) {
-        if (!enabled || !current() || !state.ready || state.ad || state.paused || !state.played || win.document.hidden) return;
+        if (!enabled || !current2() || !state.ready || state.ad || state.paused || !state.played || win.document.hidden)
+          return;
         const saved = store.read();
         if (!attempted) {
           attempted = true;
-          if (saved) try {
-            player.command("restore-audio", saved);
-          } catch {
-          }
+          if (saved)
+            try {
+              player.command("restore-audio", saved);
+            } catch {
+            }
         }
         if (!saved || learning) {
           const value = audioPreference(sound());
@@ -841,149 +1006,14 @@ var SharedPlayer = (() => {
     };
   }
 
-  // shared/engines/hls-access.js
-  var registries = /* @__PURE__ */ new WeakMap();
-  var registryKey = Symbol.for("media-userscripts.hls-owners.v1");
-  function observeHlsOwners(win) {
-    if (registries.has(win)) return registries.get(win);
-    const existing = win[registryKey];
-    if (existing?.version === 1 && typeof existing.get === "function" && typeof existing.stop === "function") {
-      registries.set(win, existing);
-      return existing;
-    }
-    const owners = /* @__PURE__ */ new WeakMap(), jwOwners = /* @__PURE__ */ new Set(), ObjectAPI = win.Object, original = ObjectAPI.defineProperty, originalAssign = ObjectAPI.assign;
-    const exposeTo = (fn, target = win) => {
-      try {
-        return typeof exportFunction === "function" ? exportFunction(fn, target) : fn;
-      } catch {
-        return fn;
-      }
-    };
-    const hostWin = typeof window !== "undefined" && (window === win || window.wrappedJSObject === win) ? window : win;
-    const liveDoc = () => win.document;
-    const unwrap = (v) => v?.wrappedJSObject || v;
-    const sameDoc = (node) => {
-      const d = liveDoc();
-      return !!node && (node.ownerDocument === d || unwrap(node.ownerDocument) === unwrap(d));
-    };
-    let observing = true, timer, exposedObserve = null, exposedAssign = null;
-    function releaseGlobal() {
-      try {
-        const cur = ObjectAPI.defineProperty;
-        if (cur === exposedObserve || cur === observe || exposedObserve && unwrap(cur) === unwrap(exposedObserve)) ObjectAPI.defineProperty = original;
-      } catch {
-      }
-      try {
-        const cur = ObjectAPI.assign;
-        if (cur === exposedAssign || cur === observeAssign || exposedAssign && unwrap(cur) === unwrap(exposedAssign)) ObjectAPI.assign = originalAssign;
-      } catch {
-      }
-    }
-    function stop(event) {
-      if (event?.persisted) return;
-      if (event?.type === "pagehide" && win.location?.href === "about:blank") return;
-      releaseGlobal();
-      hostWin.clearTimeout(timer);
-      observing = false;
-      hostWin.removeEventListener("pagehide", stop);
-      registries.delete(win);
-      try {
-        const cur = win[registryKey];
-        if (cur === registry || unwrap(cur) === unwrap(registry)) delete win[registryKey];
-      } catch {
-      }
-    }
-    function observe(target, key, descriptor) {
-      const result = Reflect.apply(original, this, arguments);
-      if (observing && key === "url") {
-        try {
-          const rawTarget = unwrap(target), rawDesc = unwrap(descriptor);
-          if (typeof ObjectAPI.getOwnPropertyDescriptor(rawDesc, "get")?.value !== "function" || typeof ObjectAPI.getOwnPropertyDescriptor(rawDesc, "set")?.value !== "function") return result;
-          const template = unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "template")?.value);
-          if (!template || unwrap(ObjectAPI.getOwnPropertyDescriptor(template, "art")?.value) !== rawTarget) return result;
-          const video = ObjectAPI.getOwnPropertyDescriptor(template, "$video")?.value, root = ObjectAPI.getOwnPropertyDescriptor(template, "$player")?.value;
-          if (sameDoc(video) && video.matches("video.art-video") && root?.classList.contains("art-video-player") && root.contains(video) && typeof rawTarget.on === "function") {
-            owners.set(unwrap(video), rawTarget);
-            releaseGlobal();
-            hostWin.clearTimeout(timer);
-          }
-        } catch {
-        }
-      }
-      return result;
-    }
-    function observeAssign(target, ...sources) {
-      const result = Reflect.apply(originalAssign, this, [target, ...sources]);
-      if (observing && target && jwOwners.size < 8) try {
-        const rawTarget = unwrap(target);
-        for (const source of sources) {
-          const value = unwrap(source);
-          if (!value || ObjectAPI.getOwnPropertyDescriptor(value, "isSetup")?.value !== false) continue;
-          const model = unwrap(ObjectAPI.getOwnPropertyDescriptor(value, "model")?.value), api = unwrap(ObjectAPI.getOwnPropertyDescriptor(value, "api")?.value);
-          if (!model || !api || unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "model")?.value) !== model || unwrap(ObjectAPI.getOwnPropertyDescriptor(rawTarget, "api")?.value) !== api) continue;
-          if (typeof model.getVideo !== "function" || typeof model.get !== "function" || typeof api.getContainer !== "function" || !sameDoc(api.getContainer()) || model.get("id") !== api.id) continue;
-          jwOwners.add({ model, api });
-          releaseGlobal();
-          hostWin.clearTimeout(timer);
-          break;
-        }
-      } catch {
-      }
-      return result;
-    }
-    const registry = new ObjectAPI();
-    registry.version = 1;
-    registry.get = exposeTo(function(video) {
-      const rawVideo = unwrap(video);
-      const owner = owners.get(rawVideo) || owners.get(video);
-      if (owner && unwrap(owner.template?.$video) === rawVideo && !owner.isDestroy) return owner.hls;
-      for (const { model, api } of jwOwners) {
-        const provider = model.getVideo(), root = api.getContainer();
-        if (unwrap(provider?.video) === rawVideo && sameDoc(rawVideo) && unwrap(rawVideo.closest(".jwplayer")) === unwrap(root) && root?.contains(rawVideo)) return provider.hlsjs || provider.hls || null;
-      }
-      return null;
-    }, win);
-    registry.stop = exposeTo(stop, win);
-    registries.set(win, registry);
-    try {
-      exposedObserve = exposeTo(observe, win);
-      exposedAssign = exposeTo(observeAssign, win);
-      const desc = new ObjectAPI();
-      desc.value = registry;
-      desc.configurable = true;
-      Reflect.apply(original, ObjectAPI, [win, registryKey, desc]);
-      ObjectAPI.defineProperty = exposedObserve;
-      ObjectAPI.assign = exposedAssign;
-      timer = hostWin.setTimeout(releaseGlobal, 9e4);
-      hostWin.addEventListener("pagehide", stop);
-    } catch {
-      releaseGlobal();
-      observing = false;
-    }
-    return registry;
-  }
-  function accessibleHls(candidate) {
-    const { video, kind, api } = candidate, win = video.ownerDocument.defaultView;
-    const pageWin = win?.wrappedJSObject || null, rawVideo = video.wrappedJSObject || video;
-    const provider = kind === "jw" ? api?.getProvider?.() : null;
-    const views = [win, pageWin].filter((v, i, a) => v && a.indexOf(v) === i);
-    const captured = [];
-    for (const view of views) {
-      const registry = registries.get(view) || view[registryKey];
-      if (registry?.version === 1) {
-        const item = registry.get(rawVideo) || registry.get(video);
-        if (item) captured.push(item);
-      }
-    }
-    for (const h of [...captured, provider?.hlsjs, provider?.hls, ...views.flatMap((view) => [view.hls, view.art?.hls])])
-      if (h && (h.media === video || h.media === rawVideo) && h.config && typeof h.on === "function" && typeof h.off === "function") return h;
-    return null;
-  }
-
   // shared/player/buffer-policy.js
   function hlsBufferTarget(config, bitrate) {
-    if (!Number.isFinite(bitrate) || bitrate < 0 || !Number.isFinite(config.maxBufferSize) || config.maxBufferSize <= 0 || !Number.isFinite(config.maxBufferLength) || config.maxBufferLength <= 0 || !Number.isFinite(config.maxMaxBufferLength) || config.maxMaxBufferLength <= 0) return null;
-    return Math.min(bitrate ? Math.max(config.maxBufferLength, 8 * config.maxBufferSize / bitrate) : config.maxBufferLength, config.maxMaxBufferLength);
+    if (!Number.isFinite(bitrate) || bitrate < 0 || !Number.isFinite(config.maxBufferSize) || config.maxBufferSize <= 0 || !Number.isFinite(config.maxBufferLength) || config.maxBufferLength <= 0 || !Number.isFinite(config.maxMaxBufferLength) || config.maxMaxBufferLength <= 0)
+      return null;
+    return Math.min(
+      bitrate ? Math.max(config.maxBufferLength, 8 * config.maxBufferSize / bitrate) : config.maxBufferLength,
+      config.maxMaxBufferLength
+    );
   }
   function bufferExpansionPlan(config, bitrate, otherBufferedSeconds = 0, loadingBitrate = bitrate) {
     if (!Number.isFinite(bitrate) || bitrate <= 0) return null;
@@ -991,19 +1021,40 @@ var SharedPlayer = (() => {
     if (native === null) return null;
     if (!Number.isFinite(otherBufferedSeconds) || otherBufferedSeconds < 0) return null;
     const bytesPerSecond = bitrate * 1.15 / 8;
-    const target = Math.floor(Math.min(240, native * 4, native + 16 * 1024 * 1024 / bytesPerSecond, 96 * 1024 * 1024 / bytesPerSecond - otherBufferedSeconds));
+    const target = Math.floor(
+      Math.min(
+        240,
+        native * 4,
+        native + 16 * 1024 * 1024 / bytesPerSecond,
+        96 * 1024 * 1024 / bytesPerSecond - otherBufferedSeconds
+      )
+    );
     if (target < native + 10) return null;
-    return { before: { maxBufferLength: config.maxBufferLength, maxMaxBufferLength: config.maxMaxBufferLength }, after: { maxBufferLength: Math.max(config.maxBufferLength, target), maxMaxBufferLength: Math.max(config.maxMaxBufferLength, target) } };
+    return {
+      before: { maxBufferLength: config.maxBufferLength, maxMaxBufferLength: config.maxMaxBufferLength },
+      after: {
+        maxBufferLength: Math.max(config.maxBufferLength, target),
+        maxMaxBufferLength: Math.max(config.maxMaxBufferLength, target)
+      }
+    };
   }
-  function bufferExpansionStep(original, current, bitrate, otherBufferedSeconds = 0, loadingBitrate = bitrate) {
-    const plan = bufferExpansionPlan(original, bitrate, otherBufferedSeconds, loadingBitrate), now = hlsBufferTarget(current, loadingBitrate);
+  function bufferExpansionStep(original, current2, bitrate, otherBufferedSeconds = 0, loadingBitrate = bitrate) {
+    const plan = bufferExpansionPlan(original, bitrate, otherBufferedSeconds, loadingBitrate), now = hlsBufferTarget(current2, loadingBitrate);
     if (!plan || now === null) return null;
     const maximum = hlsBufferTarget({ ...original, ...plan.after }, loadingBitrate), target = Math.min(maximum, Math.floor(now + 10));
     if (target <= now) return null;
-    return { ...plan, after: { maxBufferLength: Math.max(original.maxBufferLength, target), maxMaxBufferLength: Math.max(original.maxMaxBufferLength, target) } };
+    return {
+      ...plan,
+      after: {
+        maxBufferLength: Math.max(original.maxBufferLength, target),
+        maxMaxBufferLength: Math.max(original.maxMaxBufferLength, target)
+      }
+    };
   }
   function observedMediaBitrate(fragments) {
-    const samples = fragments.filter((s) => Number.isFinite(s.duration) && s.duration >= 0.1 && s.duration <= 60 && Number.isFinite(s.bytes) && s.bytes > 0);
+    const samples = fragments.filter(
+      (s) => Number.isFinite(s.duration) && s.duration >= 0.1 && s.duration <= 60 && Number.isFinite(s.bytes) && s.bytes > 0
+    );
     if (samples.length < 5 || samples.reduce((n, s) => n + s.duration, 0) < 10) return null;
     return Math.max(...samples.map((s) => s.bytes * 8 / s.duration));
   }
@@ -1014,9 +1065,9 @@ var SharedPlayer = (() => {
     const raw = frag?.url || frag?.relurl || "";
     return typeof raw === "string" ? raw : "";
   }
-  function fragDir(url) {
-    if (!url) return "";
-    const clean = url.split(/[?#]/)[0];
+  function fragDir(url2) {
+    if (!url2) return "";
+    const clean = url2.split(/[?#]/)[0];
     const idx = clean.lastIndexOf("/");
     return idx >= 0 ? clean.slice(0, idx + 1) : "";
   }
@@ -1029,17 +1080,17 @@ var SharedPlayer = (() => {
   function detectHlsAdBreaks(fragments) {
     if (!Array.isArray(fragments) || fragments.length < 5) return [];
     const runs = [];
-    let current = null;
+    let current2 = null;
     for (const frag of fragments) {
       if (!frag || !Number.isFinite(frag.start) || !Number.isFinite(frag.duration) || frag.duration <= 0) continue;
       const cc = Number.isFinite(frag.cc) ? frag.cc : 0;
-      if (!current || current.cc !== cc) {
-        current = { cc, start: frag.start, end: frag.start + frag.duration, duration: frag.duration, frags: [frag] };
-        runs.push(current);
+      if (!current2 || current2.cc !== cc) {
+        current2 = { cc, start: frag.start, end: frag.start + frag.duration, duration: frag.duration, frags: [frag] };
+        runs.push(current2);
       } else {
-        current.end = frag.start + frag.duration;
-        current.duration += frag.duration;
-        current.frags.push(frag);
+        current2.end = frag.start + frag.duration;
+        current2.duration += frag.duration;
+        current2.frags.push(frag);
       }
     }
     if (runs.length < 3) return [];
@@ -1057,9 +1108,9 @@ var SharedPlayer = (() => {
     }
     return breaks;
   }
-  function parseM3u8Fragments(text, baseUrl) {
-    if (typeof text !== "string" || !text.includes("#EXTINF:")) return [];
-    const lines = text.split(/\r?\n/), fragments = [];
+  function parseM3u8Fragments(text2, baseUrl) {
+    if (typeof text2 !== "string" || !text2.includes("#EXTINF:")) return [];
+    const lines = text2.split(/\r?\n/), fragments = [];
     let cc = 0, t = 0, dur = 0, decryptdata = { method: "NONE", uri: null };
     for (const rawLine of lines) {
       const line = rawLine.trim();
@@ -1079,13 +1130,14 @@ var SharedPlayer = (() => {
         continue;
       }
       if (!line.startsWith("#")) {
-        let url = line;
-        if (baseUrl) try {
-          url = new URL(line, baseUrl).href;
-        } catch {
-        }
+        let url2 = line;
+        if (baseUrl)
+          try {
+            url2 = new URL(line, baseUrl).href;
+          } catch {
+          }
         if (dur > 0) {
-          fragments.push({ cc, start: t, duration: dur, url, decryptdata });
+          fragments.push({ cc, start: t, duration: dur, url: url2, decryptdata });
           t += dur;
         }
         dur = 0;
@@ -1105,19 +1157,19 @@ var SharedPlayer = (() => {
       const first = manifestCache.keys().next().value;
       manifestCache.delete(first);
     }
-    const load = async (url, depth = 0) => {
-      const res = await win.fetch(url, { credentials: "omit" });
+    const load2 = async (url2, depth = 0) => {
+      const res = await win.fetch(url2, { credentials: "omit" });
       if (!res.ok) return [];
-      const text = await res.text();
-      if (text.length > 2e6) return [];
-      if (text.includes("#EXT-X-STREAM-INF") && depth < 2) {
-        const sub = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
-        if (sub) return load(new URL(sub, res.url || url).href, depth + 1);
+      const text2 = await res.text();
+      if (text2.length > 2e6) return [];
+      if (text2.includes("#EXT-X-STREAM-INF") && depth < 2) {
+        const sub = text2.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
+        if (sub) return load2(new URL(sub, res.url || url2).href, depth + 1);
         return [];
       }
-      return detectHlsAdBreaks(parseM3u8Fragments(text, res.url || url));
+      return detectHlsAdBreaks(parseM3u8Fragments(text2, res.url || url2));
     };
-    load(playlistUrl).then((found) => {
+    load2(playlistUrl).then((found) => {
       if (Array.isArray(found)) record.breaks = found;
     }).catch(() => {
     });
@@ -1160,7 +1212,9 @@ var SharedPlayer = (() => {
   function bufferedAhead(video, time = video.currentTime) {
     if (!Number.isFinite(time) || time < 0) return 0;
     try {
-      for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= time && time <= video.buffered.end(i)) return Math.max(0, video.buffered.end(i) - time);
+      for (let i = 0; i < video.buffered.length; i++)
+        if (video.buffered.start(i) <= time && time <= video.buffered.end(i))
+          return Math.max(0, video.buffered.end(i) - time);
     } catch {
     }
     return 0;
@@ -1181,7 +1235,20 @@ var SharedPlayer = (() => {
     let source = "", since = clock(), waiting = false, disposed = false;
     let stableSince = null, lastTime = null, lastAdvance = clock(), engine = null, engineOff = null, fragments = [], policy = "native", tuning = null, limited = false;
     let levelIndex = null, qualityBaseline = null, lastPolicyCheck = -Infinity, stableTime = null, cooldownUntil = 0, healthyFrames = false;
-    const events = ["waiting", "stalled", "playing", "canplay", "pause", "ended", "error", "emptied", "loadstart", "seeking", "seeked", "ratechange"];
+    const events = [
+      "waiting",
+      "stalled",
+      "playing",
+      "canplay",
+      "pause",
+      "ended",
+      "error",
+      "emptied",
+      "loadstart",
+      "seeking",
+      "seeked",
+      "ratechange"
+    ];
     const onEvent = (event) => {
       if (["emptied", "loadstart"].includes(event.type)) {
         reset();
@@ -1220,7 +1287,8 @@ var SharedPlayer = (() => {
     doc.addEventListener("visibilitychange", onHidden);
     function restore() {
       if (tuning) {
-        for (const [key, value] of Object.entries(tuning.before)) if (tuning.engine.config[key] === tuning.after[key]) tuning.engine.config[key] = value;
+        for (const [key, value] of Object.entries(tuning.before))
+          if (tuning.engine.config[key] === tuning.after[key]) tuning.engine.config[key] = value;
         tuning = null;
       }
       policy = limited || clock() < cooldownUntil ? "limited" : engine ? "observed" : "native";
@@ -1271,8 +1339,14 @@ var SharedPlayer = (() => {
         };
         const fragment = exposeTo((_event, raw) => {
           const data = raw?.wrappedJSObject || raw, stats = data?.stats || data?.frag?.stats, s = stats?.loading;
-          if (!active() || data?.frag?.type && data.frag.type !== "main" || !s || !nonnegative(stats.loaded) || !(s.end > s.start) || s.start < since) return;
-          fragments.push({ bytes: stats.loaded, start: s.start, end: s.end, duration: data.part ? null : data.frag?.duration });
+          if (!active() || data?.frag?.type && data.frag.type !== "main" || !s || !nonnegative(stats.loaded) || !(s.end > s.start) || s.start < since)
+            return;
+          fragments.push({
+            bytes: stats.loaded,
+            start: s.start,
+            end: s.end,
+            duration: data.part ? null : data.frag?.duration
+          });
           if (fragments.length > 32) fragments.shift();
         });
         const error = exposeTo((_event, raw) => {
@@ -1297,10 +1371,10 @@ var SharedPlayer = (() => {
     }
     function snapshot(state) {
       const now = clock(), time = state.time;
-      const current = (kind === "jw" ? api?.getPlaylistItem?.()?.file || api?.getPlaylistItem?.()?.sources?.[0]?.file : video.currentSrc || video.src) || "";
-      if (current !== source) {
+      const current2 = (kind === "jw" ? api?.getPlaylistItem?.()?.file || api?.getPlaylistItem?.()?.sources?.[0]?.file : video.currentSrc || video.src) || "";
+      if (current2 !== source) {
         reset();
-        source = current;
+        source = current2;
         waiting = false;
       }
       bindEngine();
@@ -1340,7 +1414,8 @@ var SharedPlayer = (() => {
         } catch {
         }
         if (stableSince !== null && quality && Number.isFinite(quality.totalVideoFrames) && Number.isFinite(quality.droppedVideoFrames)) {
-          if (!qualityBaseline) qualityBaseline = { total: quality.totalVideoFrames, dropped: quality.droppedVideoFrames, at: now };
+          if (!qualityBaseline)
+            qualityBaseline = { total: quality.totalVideoFrames, dropped: quality.droppedVideoFrames, at: now };
           const total = quality.totalVideoFrames - qualityBaseline.total, dropped = quality.droppedVideoFrames - qualityBaseline.dropped;
           if (total < 0 || dropped < 0 || total >= 100 && dropped / total > 0.01 || total < 100 && dropped >= 3 && (total < 30 || dropped / total > 0.02) || tuning && delayed) {
             if (tuning) limited = true;
@@ -1366,7 +1441,8 @@ var SharedPlayer = (() => {
         const { loading: loadingBitrate, budget: bitrate } = bitrates();
         let cachedSeconds = 0;
         try {
-          for (let i = 0; i < video.buffered.length; i++) cachedSeconds += video.buffered.end(i) - video.buffered.start(i);
+          for (let i = 0; i < video.buffered.length; i++)
+            cachedSeconds += video.buffered.end(i) - video.buffered.start(i);
         } catch {
           cachedSeconds = Infinity;
         }
@@ -1382,9 +1458,19 @@ var SharedPlayer = (() => {
           const desired = Math.ceil(upcomingAd.end + 10 - time);
           const target = Math.min(maximum, desired);
           if (target > native && engine.config.maxBufferLength < upcomingAd.end + 10 - time) {
-            const after = { maxBufferLength: Math.max(original.maxBufferLength, target), maxMaxBufferLength: Math.max(original.maxMaxBufferLength, target) };
+            const after = {
+              maxBufferLength: Math.max(original.maxBufferLength, target),
+              maxMaxBufferLength: Math.max(original.maxMaxBufferLength, target)
+            };
             Object.assign(engine.config, after);
-            tuning = { engine, before: plan.before, after, since: tuning?.since ?? now, lastStep: tuning?.lastStep ?? now, ssai: !tuning || !!tuning.ssai };
+            tuning = {
+              engine,
+              before: plan.before,
+              after,
+              since: tuning?.since ?? now,
+              lastStep: tuning?.lastStep ?? now,
+              ssai: !tuning || !!tuning.ssai
+            };
             policy = "expanded";
           }
         }
@@ -1392,12 +1478,19 @@ var SharedPlayer = (() => {
         const { loading: loadingBitrate, budget: bitrate } = bitrates();
         let cachedSeconds = 0;
         try {
-          for (let i = 0; i < video.buffered.length; i++) cachedSeconds += video.buffered.end(i) - video.buffered.start(i);
+          for (let i = 0; i < video.buffered.length; i++)
+            cachedSeconds += video.buffered.end(i) - video.buffered.start(i);
         } catch {
           cachedSeconds = Infinity;
         }
         const original = tuning ? { ...engine.config, ...tuning.before } : engine.config;
-        const plan = bufferExpansionStep(original, engine.config, bitrate, Math.max(0, cachedSeconds - ahead), loadingBitrate);
+        const plan = bufferExpansionStep(
+          original,
+          engine.config,
+          bitrate,
+          Math.max(0, cachedSeconds - ahead),
+          loadingBitrate
+        );
         const measured = fragments.filter((s) => s.end >= now - 3e4), seconds = measured.reduce((n, s) => n + (s.end - s.start) / 1e3, 0), bytes = measured.reduce((n, s) => n + s.bytes, 0);
         const native = hlsBufferTarget(engine.config, loadingBitrate), actual = engine.streamController?.getMaxBufferLength?.(loadingBitrate);
         const owned = !tuning || Object.entries(tuning.after).every(([key, value]) => engine.config[key] === value);
@@ -1438,24 +1531,39 @@ var SharedPlayer = (() => {
         }
         if (duration > 0) speed = bytes * 1e3 / duration;
       }
-      return { ahead: enabled ? ahead : 0, status, bytesPerSecond: nonnegative(speed) ? speed : null, online: win.navigator.onLine !== false, bufferPolicy: policy };
+      return {
+        ahead: enabled ? ahead : 0,
+        status,
+        bytesPerSecond: nonnegative(speed) ? speed : null,
+        online: win.navigator.onLine !== false,
+        bufferPolicy: policy
+      };
     }
-    return { snapshot(state) {
-      if (disposed) return null;
-      try {
-        return snapshot(state);
-      } catch {
+    return {
+      snapshot(state) {
+        if (disposed) return null;
+        try {
+          return snapshot(state);
+        } catch {
+          restore();
+          return {
+            ahead: 0,
+            status: "ready",
+            bytesPerSecond: null,
+            online: win.navigator.onLine !== false,
+            bufferPolicy: "native"
+          };
+        }
+      },
+      dispose() {
+        disposed = true;
         restore();
-        return { ahead: 0, status: "ready", bytesPerSecond: null, online: win.navigator.onLine !== false, bufferPolicy: "native" };
+        engineOff?.();
+        network.dispose();
+        doc.removeEventListener("visibilitychange", onHidden);
+        for (const type of events) video.removeEventListener(type, onEvent);
       }
-    }, dispose() {
-      disposed = true;
-      restore();
-      engineOff?.();
-      network.dispose();
-      doc.removeEventListener("visibilitychange", onHidden);
-      for (const type of events) video.removeEventListener(type, onEvent);
-    } };
+    };
   }
 
   // shared/player/skip-preferences.js
@@ -1499,8 +1607,13 @@ var SharedPlayer = (() => {
   }
   function normalizeAdMark(v) {
     if (!v || typeof v !== "object") return null;
-    if (!Number.isFinite(v.start) || v.start < 0 || !Number.isFinite(v.duration) || v.duration < 5 || v.duration > 180) return null;
-    return { start: Math.round(v.start), duration: Math.round(v.duration), updated: Number.isFinite(v.updated) ? v.updated : 0 };
+    if (!Number.isFinite(v.start) || v.start < 0 || !Number.isFinite(v.duration) || v.duration < 5 || v.duration > 180)
+      return null;
+    return {
+      start: Math.round(v.start),
+      duration: Math.round(v.duration),
+      updated: Number.isFinite(v.updated) ? v.updated : 0
+    };
   }
   function normalizeIntroMark(v) {
     if (!v || typeof v !== "object") return null;
@@ -1514,8 +1627,20 @@ var SharedPlayer = (() => {
     const r = Math.round(v);
     return r >= 5 && r <= 600 ? r : null;
   }
+  function normalizeRate(v) {
+    return Number.isFinite(v) && v >= 0.25 && v <= 4 && v !== 1 ? v : null;
+  }
   function emptyFilm() {
-    return { autoSkipIntro: false, autoSkipAd: false, autoSkipOutro: false, introMark: null, adMark: null, outroRemaining: null, updated: 0 };
+    return {
+      autoSkipIntro: false,
+      autoSkipAd: false,
+      autoSkipOutro: false,
+      introMark: null,
+      adMark: null,
+      outroRemaining: null,
+      rate: null,
+      updated: 0
+    };
   }
   function normalizeData(raw) {
     const out = { films: {} };
@@ -1530,9 +1655,10 @@ var SharedPlayer = (() => {
           introMark: normalizeIntroMark(v.introMark),
           adMark: normalizeAdMark(v.adMark),
           outroRemaining: normalizeOutro(v.outroRemaining),
+          rate: normalizeRate(v.rate),
           updated: Number.isFinite(v.updated) ? v.updated : 0
         };
-        if (entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.introMark || entry.adMark || entry.outroRemaining !== null) {
+        if (entry.autoSkipIntro || entry.autoSkipAd || entry.autoSkipOutro || entry.introMark || entry.adMark || entry.outroRemaining !== null || entry.rate !== null) {
           out.films[k] = entry;
         }
       }
@@ -1557,7 +1683,8 @@ var SharedPlayer = (() => {
       try {
         const p = new URL(context.url).pathname.replace(/\/+$/, "");
         const m = p.match(/\/(?:xem-phim|phim-le|phim-bo|phim|tap-phim|play|movies|tvshows|episodes)\/([^/]+)/i);
-        if (m) return m[1].replace(/\.\d+$/, "").replace(/-tap-\d+.*$/i, "").toLowerCase();
+        if (m)
+          return m[1].replace(/\.\d+$/, "").replace(/-tap-\d+.*$/i, "").toLowerCase();
       } catch {
       }
     }
@@ -1575,7 +1702,8 @@ var SharedPlayer = (() => {
     };
     const save = () => {
       for (const [k, v] of Object.entries(data.films)) {
-        if (!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.introMark && !v.adMark && v.outroRemaining === null) delete data.films[k];
+        if (!v.autoSkipIntro && !v.autoSkipAd && !v.autoSkipOutro && !v.introMark && !v.adMark && v.outroRemaining === null && v.rate === null)
+          delete data.films[k];
       }
       const entries = Object.entries(data.films);
       if (entries.length > MAX_FILMS) {
@@ -1608,6 +1736,19 @@ var SharedPlayer = (() => {
           autoSkipAd: entry.autoSkipAd,
           autoSkipOutro: entry.autoSkipOutro
         };
+      },
+      getRate(filmKey) {
+        if (!filmKey) return null;
+        refresh();
+        return data.films[filmKey]?.rate ?? null;
+      },
+      setRate(filmKey, rate) {
+        if (!filmKey) return;
+        refresh();
+        const entry = ensureFilm(filmKey);
+        entry.rate = normalizeRate(rate);
+        entry.updated = Date.now();
+        save();
       },
       getIntroMark(filmKey) {
         if (!filmKey) return null;
@@ -1714,7 +1855,7 @@ var SharedPlayer = (() => {
     playerUIStyle(doc);
     const nativeMode = options.nativeUI === true;
     const contents = /* @__PURE__ */ new WeakMap();
-    const text = (node, value) => {
+    const text2 = (node, value) => {
       if (node.textContent !== value) node.textContent = value;
     };
     const prop = (node, key, value) => {
@@ -1778,7 +1919,9 @@ var SharedPlayer = (() => {
     locked = !!fullscreenScope() && (typeof options.initialLocked === "boolean" ? options.initialLocked : lockRecord.scope === fullscreenScope() && lockRecord.locked);
     let hideTimer = 0, lockTimer = 0, tipTimer = 0, noticeTimer = 0, errorTimer = 0, nextErrorTimer = 0, nextTimer = 0, scrubTimer = 0, nextPending = null, nextError = null;
     const audio = options.audioPreferences ? audioPreferenceSession(win, player, options.audioPreferences) : null;
-    const savedAttributes = new Map(["controls", "playsinline", "webkit-playsinline"].map((name) => [name, element?.getAttribute(name) ?? null]));
+    const savedAttributes = new Map(
+      ["controls", "playsinline", "webkit-playsinline"].map((name) => [name, element?.getAttribute(name) ?? null])
+    );
     const originalPosition = root.style.position;
     let positioned = false;
     const center = button("play", "T\u1EA1m d\u1EEBng", "pause", shell, "rp-icon rp-center-play");
@@ -1867,7 +2010,7 @@ var SharedPlayer = (() => {
       node.textContent = rate + "x";
       node.addEventListener("click", () => {
         if (!locked) {
-          command("rate", rate);
+          if (command("rate", rate)) skipPrefs.setRate(filmKeyFromContext(context), rate);
           settings.hidden = true;
           show();
           update();
@@ -1880,7 +2023,7 @@ var SharedPlayer = (() => {
     settings.append(tracks);
     let trackSignature = "";
     const skipPrefs = createSkipPreferences(win);
-    let pendingIntroStart = null, pendingAdStart = null, autoIntroKey = "", autoOutroKey = "", lastAutoAdKey = "", activeAdTarget = null;
+    let pendingIntroStart = null, pendingAdStart = null, autoIntroKey = "", autoOutroKey = "", lastAutoAdKey = "", rateKey = "", activeAdTarget = null;
     const skipSection = doc.createElement("div");
     skipSection.className = "rp-skip-section";
     settings.append(skipSection);
@@ -2036,6 +2179,7 @@ var SharedPlayer = (() => {
       }
       const next2 = !skipPrefs.get(fk).autoSkipOutro;
       skipPrefs.set(fk, { autoSkipOutro: next2 });
+      if (next2 && skipPrefs.getOutroRemaining(fk) === null) notify("H\xE3y tua t\u1EDBi \u0111o\u1EA1n cu\u1ED1i r\u1ED3i b\u1EA5m \u0110\xE1nh d\u1EA5u cu\u1ED1i video.");
       show();
       update();
     });
@@ -2053,7 +2197,10 @@ var SharedPlayer = (() => {
       } else {
         const saved = skipPrefs.setAdMark(fk, pendingAdStart, nowTime);
         pendingAdStart = null;
-        if (saved) notify("\u0110\xE3 l\u01B0u m\u1ED1c QC (" + format(saved.start) + " \u2192 " + format(saved.start + saved.duration) + ") cho phim n\xE0y.");
+        if (saved)
+          notify(
+            "\u0110\xE3 l\u01B0u m\u1ED1c QC (" + format(saved.start) + " \u2192 " + format(saved.start + saved.duration) + ") cho phim n\xE0y."
+          );
         else report("Kho\u1EA3ng QC ph\u1EA3i t\u1EEB 5 gi\xE2y \u0111\u1EBFn 3 ph\xFAt.");
       }
       show();
@@ -2134,13 +2281,13 @@ var SharedPlayer = (() => {
     error.hidden = true;
     shell.append(error);
     function notify(msg) {
-      text(noticeSpan, msg);
+      text2(noticeSpan, msg);
       prop(notice, "hidden", false);
       win.clearTimeout(noticeTimer);
       noticeTimer = win.setTimeout(() => prop(notice, "hidden", true), 2500);
     }
-    function report(text2) {
-      error.textContent = text2;
+    function report(text3) {
+      error.textContent = text3;
       error.hidden = false;
       win.clearTimeout(errorTimer);
       errorTimer = win.setTimeout(() => error.hidden = true, 5e3);
@@ -2162,10 +2309,11 @@ var SharedPlayer = (() => {
       delete nativeRoot.dataset.rpCustomControls;
       delete nativeRoot.dataset.rpNativeChrome;
       delete nativeRoot.dataset.rpNativeLocked;
-      if (element) for (const [name, value] of savedAttributes) {
-        if (value === null) element.removeAttribute(name);
-        else element.setAttribute(name, value);
-      }
+      if (element)
+        for (const [name, value] of savedAttributes) {
+          if (value === null) element.removeAttribute(name);
+          else element.setAttribute(name, value);
+        }
     }
     function applyChrome() {
       lockRecord.scope = fullscreenScope();
@@ -2187,12 +2335,13 @@ var SharedPlayer = (() => {
     function show() {
       chromeVisible = true;
       win.clearTimeout(hideTimer);
-      if (!locked && !player.state().paused && settings.hidden) hideTimer = win.setTimeout(() => {
-        if (!scrubbing && settings.hidden) {
-          chromeVisible = false;
-          applyChrome();
-        }
-      }, 3e3);
+      if (!locked && !player.state().paused && settings.hidden)
+        hideTimer = win.setTimeout(() => {
+          if (!scrubbing && settings.hidden) {
+            chromeVisible = false;
+            applyChrome();
+          }
+        }, 3e3);
       applyChrome();
     }
     function revealLock() {
@@ -2253,9 +2402,11 @@ var SharedPlayer = (() => {
           break;
         case "context":
           if (node.dataset.rpMode === "ad-hls" && activeAdTarget?.source === "hls") {
-            if (command("seek", Math.min(activeAdTarget.end + 1, player.state().duration - 0.5))) notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
+            if (command("seek", Math.min(activeAdTarget.end + 1, player.state().duration - 0.5)))
+              notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
           } else if (node.dataset.rpMode === "ad-mark" && activeAdTarget?.source === "mark") {
-            if (command("seek", Math.min(activeAdTarget.end, player.state().duration - 0.5))) notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
+            if (command("seek", Math.min(activeAdTarget.end, player.state().duration - 0.5)))
+              notify("\u0110\xE3 b\u1ECF qua qu\u1EA3ng c\xE1o (" + activeAdTarget.duration + "s)");
           } else if (node.dataset.rpMode === "intro") {
             const fk = filmKeyFromContext(context), im = fk ? skipPrefs.getIntroMark(fk) : null, target = Math.min(im ? im.end : introEnd(), player.state().duration - 0.5);
             if (command("seek", target)) notify("\u0110\xE3 b\u1ECF qua gi\u1EDBi thi\u1EC7u");
@@ -2269,9 +2420,11 @@ var SharedPlayer = (() => {
             if (options.onFullscreen) {
               const pending = options.onFullscreen();
               if (!pending) report("Ch\u01B0a k\u1EBFt n\u1ED1i \u0111\u01B0\u1EE3c khung ph\xE1t.");
-              else pending.then((status) => {
-                if (!disposed && !["fullscreen", "windowed"].includes(status)) report("Kh\xF4ng b\u1EADt \u0111\u01B0\u1EE3c to\xE0n m\xE0n h\xECnh khung.");
-              });
+              else
+                pending.then((status) => {
+                  if (!disposed && !["fullscreen", "windowed"].includes(status))
+                    report("Kh\xF4ng b\u1EADt \u0111\u01B0\u1EE3c to\xE0n m\xE0n h\xECnh khung.");
+                });
             } else {
               const result = inFullscreen() ? doc.exitFullscreen?.() : root.requestFullscreen?.();
               if (!result && !root.requestFullscreen) report("Tr\xECnh duy\u1EC7t ch\u01B0a h\u1ED7 tr\u1EE3 to\xE0n m\xE0n h\xECnh khung.");
@@ -2287,7 +2440,10 @@ var SharedPlayer = (() => {
     function finishNext(status) {
       if (!nextPending) return;
       win.clearTimeout(nextTimer);
-      nextError = { node: nextPending.node, text: status === "missing" ? "Ch\u01B0a c\xF3 t\u1EADp c\xF9ng b\u1EA3n d\u1ECBch" : status === "timeout" ? "Ch\u01B0a nh\u1EADn \u0111\u01B0\u1EE3c ph\u1EA3n h\u1ED3i" : "Kh\xF4ng chuy\u1EC3n \u0111\u01B0\u1EE3c t\u1EADp" };
+      nextError = {
+        node: nextPending.node,
+        text: status === "missing" ? "Ch\u01B0a c\xF3 t\u1EADp c\xF9ng b\u1EA3n d\u1ECBch" : status === "timeout" ? "Ch\u01B0a nh\u1EADn \u0111\u01B0\u1EE3c ph\u1EA3n h\u1ED3i" : "Kh\xF4ng chuy\u1EC3n \u0111\u01B0\u1EE3c t\u1EADp"
+      };
       nextPending = null;
       update();
       win.clearTimeout(nextErrorTimer);
@@ -2311,13 +2467,17 @@ var SharedPlayer = (() => {
       try {
         const result = options.onNext?.();
         if (result === false || !options.onNext) finishNext("unavailable");
-        else if (result?.then) result.then((status) => {
-          if (disposed || nextPending !== active) return;
-          if (status === "navigating") win.clearTimeout(nextTimer);
-          else if (status) finishNext(status);
-        }, () => {
-          if (!disposed && nextPending === active) finishNext("error");
-        });
+        else if (result?.then)
+          result.then(
+            (status) => {
+              if (disposed || nextPending !== active) return;
+              if (status === "navigating") win.clearTimeout(nextTimer);
+              else if (status) finishNext(status);
+            },
+            () => {
+              if (!disposed && nextPending === active) finishNext("error");
+            }
+          );
       } catch {
         finishNext("error");
       }
@@ -2364,7 +2524,22 @@ var SharedPlayer = (() => {
       }
     });
     const block = (event) => event.stopPropagation();
-    const inputEvents = ["pointerdown", "pointermove", "pointerup", "touchstart", "touchmove", "touchend", "touchcancel", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "keydown", "keyup"];
+    const inputEvents = [
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "touchstart",
+      "touchmove",
+      "touchend",
+      "touchcancel",
+      "mousedown",
+      "mouseup",
+      "click",
+      "dblclick",
+      "contextmenu",
+      "keydown",
+      "keyup"
+    ];
     for (const name of inputEvents) shell.addEventListener(name, block);
     seek.addEventListener("pointerdown", () => {
       scrubbing = true;
@@ -2406,7 +2581,25 @@ var SharedPlayer = (() => {
     };
     doc.addEventListener("fullscreenchange", fsChanged);
     const changed = () => update();
-    const mediaEvents = ["error", "loadedmetadata", "canplay", "timeupdate", "play", "pause", "ratechange", "volumechange", "durationchange", "emptied", "loadstart", "waiting", "stalled", "playing", "progress", "seeking", "seeked"];
+    const mediaEvents = [
+      "error",
+      "loadedmetadata",
+      "canplay",
+      "timeupdate",
+      "play",
+      "pause",
+      "ratechange",
+      "volumechange",
+      "durationchange",
+      "emptied",
+      "loadstart",
+      "waiting",
+      "stalled",
+      "playing",
+      "progress",
+      "seeking",
+      "seeked"
+    ];
     for (const name of mediaEvents) video.addEventListener(name, changed);
     const loadTimer = win.setInterval(() => {
       if (!doc.hidden) update();
@@ -2421,7 +2614,32 @@ var SharedPlayer = (() => {
     doc.addEventListener("visibilitychange", changed);
     const offPlayer = player.subscribe?.(changed);
     const lockedKey = (event) => {
-      if (locked && inFullscreen() && !event.ctrlKey && !event.metaKey && !event.altKey && [" ", "k", "j", "l", "m", "f", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "<", ">", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(event.key)) {
+      if (locked && inFullscreen() && !event.ctrlKey && !event.metaKey && !event.altKey && [
+        " ",
+        "k",
+        "j",
+        "l",
+        "m",
+        "f",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Home",
+        "End",
+        "<",
+        ">",
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ].includes(event.key)) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
@@ -2441,7 +2659,7 @@ var SharedPlayer = (() => {
       return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
     }
     function paintTime(position, duration) {
-      text(time, format(position) + " / " + format(duration));
+      text2(time, format(position) + " / " + format(duration));
       const value = (duration > 0 ? 100 * position / duration : 0) + "%";
       if (seek.style.getPropertyValue("--rp-played") !== value) seek.style.setProperty("--rp-played", value);
     }
@@ -2453,13 +2671,16 @@ var SharedPlayer = (() => {
       prop(shell, "hidden", !lastInteractive);
       const metrics = validLoadMetrics(state.load) ? state.load : null, loading = !!metrics && state.ready && !state.ad && ["loading", "buffering"].includes(metrics.status) && !state.paused && !state.ended;
       const loadText = loadMetricsText(metrics);
-      text(loadReadout, loadText);
+      text2(loadReadout, loadText);
       prop(loadReadout, "hidden", !metrics || loading);
       prop(buffering, "hidden", !loading);
-      text(loadingStats, loadText);
+      text2(loadingStats, loadText);
       data(shell, "rpBuffering", loading);
       const hint = !metrics ? "Ngu\u1ED3n ch\u01B0a cung c\u1EA5p th\xF4ng s\u1ED1 t\u1EA3i." : !metrics.online ? "Thi\u1EBFt b\u1ECB \u0111ang ngo\u1EA1i tuy\u1EBFn." : metrics.status === "error" ? "Ngu\u1ED3n ph\xE1t ho\u1EB7c gi\u1EA3i m\xE3 g\u1EB7p l\u1ED7i." : metrics.status === "buffering" ? "\u0110ang ch\u1EDD d\u1EEF li\u1EC7u; ch\u01B0a \u0111\u1EE7 b\u1EB1ng ch\u1EE9ng k\u1EBFt lu\u1EADn do m\u1EA1ng hay m\xE1y ch\u1EE7." : metrics.bytesPerSecond === null ? "Kh\xF4ng \u0111o \u0111\u01B0\u1EE3c t\u1ED1c \u0111\u1ED9 t\u1EA3i c\u1EE7a ngu\u1ED3n n\xE0y; \u2014 kh\xF4ng c\xF3 ngh\u0129a l\xE0 m\u1EA1ng ng\u1EEBng." : "T\u1ED1c \u0111\u1ED9 nh\u1EADn d\u1EEF li\u1EC7u phim trong c\xE1c l\u01B0\u1EE3t t\u1EA3i g\u1EA7n \u0111\xE2y. Engine c\xF3 th\u1EC3 t\u1EA1m ngh\u1EC9 khi \u0111\xE3 \u0111\u1EE7 b\u1ED9 \u0111\u1EC7m.";
-      text(loadDetail, hint + (metrics ? " " + (metrics.bufferPolicy === "expanded" ? "\u0110\xE3 m\u1EDF r\u1ED9ng t\u1EA3i tr\u01B0\u1EDBc c\xF3 gi\u1EDBi h\u1EA1n." : metrics.bufferPolicy === "limited" ? "Gi\u1EEF gi\u1EDBi h\u1EA1n t\u1EA3i \u0111\u1EC3 b\u1EA3o v\u1EC7 ph\xE1t phim." : "B\u1ED9 \u0111\u1EC7m do engine qu\u1EA3n l\xFD.") : ""));
+      text2(
+        loadDetail,
+        hint + (metrics ? " " + (metrics.bufferPolicy === "expanded" ? "\u0110\xE3 m\u1EDF r\u1ED9ng t\u1EA3i tr\u01B0\u1EDBc c\xF3 gi\u1EDBi h\u1EA1n." : metrics.bufferPolicy === "limited" ? "Gi\u1EEF gi\u1EDBi h\u1EA1n t\u1EA3i \u0111\u1EC3 b\u1EA3o v\u1EC7 ph\xE1t phim." : "B\u1ED9 \u0111\u1EC7m do engine qu\u1EA3n l\xFD.") : "")
+      );
       if (!trackSignature || !settings.hidden) updateTracks();
       for (const node of tracks.querySelectorAll("button")) prop(node, "disabled", !state.ready || locked);
       if (locked && !inFullscreen()) {
@@ -2487,7 +2708,8 @@ var SharedPlayer = (() => {
       lastPaused = state.paused;
       const playDisabled = !state.ready && !state.initializable || locked;
       for (const node of [center, play]) prop(node, "disabled", playDisabled);
-      for (const node of [mute, fullscreen, settingsButton, seek, ...rates.children]) prop(node, "disabled", !state.ready || locked);
+      for (const node of [mute, fullscreen, settingsButton, seek, ...rates.children])
+        prop(node, "disabled", !state.ready || locked);
       for (const node of [center, play]) {
         icon(node, state.paused ? "play" : "pause");
         attr(node, "aria-label", state.paused ? "Ph\xE1t" : "T\u1EA1m d\u1EEBng");
@@ -2495,11 +2717,12 @@ var SharedPlayer = (() => {
       const muted = player.audio?.().muted ?? video.muted;
       icon(mute, muted ? "muted" : "volume");
       attr(mute, "aria-label", muted ? "B\u1EADt ti\u1EBFng" : "T\u1EAFt ti\u1EBFng");
-      if (nativeMode) for (const node of root.querySelectorAll(".btn-muted")) {
-        node.classList.toggle("fa-volume-mute", muted);
-        node.classList.toggle("fa-volume-high", !muted);
-        attr(node, "aria-label", muted ? "B\u1EADt ti\u1EBFng" : "T\u1EAFt ti\u1EBFng");
-      }
+      if (nativeMode)
+        for (const node of root.querySelectorAll(".btn-muted")) {
+          node.classList.toggle("fa-volume-mute", muted);
+          node.classList.toggle("fa-volume-high", !muted);
+          attr(node, "aria-label", muted ? "B\u1EADt ti\u1EBFng" : "T\u1EAFt ti\u1EBFng");
+        }
       const full = inFullscreen();
       icon(fullscreen, full ? "shrink" : "fullscreen");
       attr(fullscreen, "aria-label", full ? "Thu nh\u1ECF" : "To\xE0n m\xE0n h\xECnh");
@@ -2516,9 +2739,12 @@ var SharedPlayer = (() => {
       attr(autoIntroBtn, "aria-pressed", sp.autoSkipIntro);
       prop(autoIntroBtn, "disabled", locked || !fk);
       prop(markIntroStartBtn, "disabled", !state.ready || locked || !fk);
-      text(markIntroStartBtn, pendingIntroStart !== null ? "\u0110\u1EA7u: " + format(pendingIntroStart) : introMark ? "\u0110\u1EA7u: " + format(introMark.start) : "\u0110\u1EA7u intro");
+      text2(
+        markIntroStartBtn,
+        pendingIntroStart !== null ? "\u0110\u1EA7u: " + format(pendingIntroStart) : introMark ? "\u0110\u1EA7u: " + format(introMark.start) : "\u0110\u1EA7u intro"
+      );
       prop(markIntroEndBtn, "disabled", !state.ready || locked || !fk);
-      text(markIntroEndBtn, introMark ? "Cu\u1ED1i: " + format(introMark.end) : "Cu\u1ED1i (1:30)");
+      text2(markIntroEndBtn, introMark ? "Cu\u1ED1i: " + format(introMark.end) : "Cu\u1ED1i (1:30)");
       prop(clearIntroBtn, "hidden", pendingIntroStart === null && !introMark);
       prop(clearIntroBtn, "disabled", locked);
       attr(autoAdBtn, "aria-pressed", sp.autoSkipAd);
@@ -2526,11 +2752,17 @@ var SharedPlayer = (() => {
       attr(autoOutroBtn, "aria-pressed", sp.autoSkipOutro);
       prop(autoOutroBtn, "disabled", locked || !fk);
       prop(markAdBtn, "disabled", !state.ready || locked || !fk);
-      text(markAdBtn, pendingAdStart !== null ? "K\u1EBFt th\xFAc QC (t\u1EEB " + format(pendingAdStart) + ")" : userMark ? "\u0110\xE1nh d\u1EA5u l\u1EA1i QC (" + format(userMark.start) + "\u2013" + format(userMark.start + userMark.duration) + ")" : "\u0110\xE1nh d\u1EA5u b\u1EAFt \u0111\u1EA7u QC");
+      text2(
+        markAdBtn,
+        pendingAdStart !== null ? "K\u1EBFt th\xFAc QC (t\u1EEB " + format(pendingAdStart) + ")" : userMark ? "\u0110\xE1nh d\u1EA5u l\u1EA1i QC (" + format(userMark.start) + "\u2013" + format(userMark.start + userMark.duration) + ")" : "\u0110\xE1nh d\u1EA5u b\u1EAFt \u0111\u1EA7u QC"
+      );
       prop(clearMarkBtn, "hidden", pendingAdStart === null && !userMark);
       prop(clearMarkBtn, "disabled", locked);
       prop(markOutroBtn, "disabled", !state.ready || locked || !fk);
-      text(markOutroBtn, outroRemaining !== null ? "\u0110\u1ED5i m\u1ED1c cu\u1ED1i (c\xF2n " + format(outroRemaining) + ")" : "\u0110\xE1nh d\u1EA5u cu\u1ED1i video");
+      text2(
+        markOutroBtn,
+        outroRemaining !== null ? "\u0110\u1ED5i m\u1ED1c cu\u1ED1i (c\xF2n " + format(outroRemaining) + ")" : "\u0110\xE1nh d\u1EA5u cu\u1ED1i video"
+      );
       prop(clearOutroBtn, "hidden", outroRemaining === null);
       prop(clearOutroBtn, "disabled", locked);
       const hlsBreaks = state.ready && !state.ad ? readPlayerAdBreaks(player) : [];
@@ -2541,6 +2773,10 @@ var SharedPlayer = (() => {
       activeAdTarget = hlsAd || markAd;
       const epKey = (context ? [context.url, context.episodeID, context.lane].join("|") : "") || player.fingerprint?.() || "current";
       const autoAd = autoHlsAd || autoMarkAd;
+      if (state.ready && !state.ad && fk && rateKey !== epKey) {
+        const rate = skipPrefs.getRate(fk);
+        if (rate === null || state.rate === rate || command("rate", rate)) rateKey = epKey;
+      }
       if (state.ready && !state.ad && !state.paused && sp.autoSkipAd && autoAd) {
         const adKey = epKey + "|" + autoAd.source + "|" + Math.round(autoAd.start);
         const seekTarget = autoAd.source === "hls" ? autoAd.end + 1 : autoAd.end;
@@ -2568,25 +2804,32 @@ var SharedPlayer = (() => {
       }
       const ctxMode = nextPending?.node === contextAction || nextError?.node === contextAction ? "next" : hlsAd ? "ad-hls" : markAd ? "ad-mark" : intro ? "intro" : "next";
       data(contextAction, "rpMode", ctxMode);
-      const showCtx = !!(hlsAd || markAd || intro || nearEnd && context || nextPending?.node === contextAction || nextError?.node === contextAction);
+      const showCtx = !!(hlsAd || markAd || intro || nearEnd && context && hasNext || nextPending?.node === contextAction || nextError?.node === contextAction);
       prop(contextAction, "hidden", !showCtx);
       data(line, "rpNextStatus", nextPending?.node === next || nextError?.node === next);
       for (const node of [contextAction, next]) {
         data(node, "rpStatus", nextPending?.node === node || nextError?.node === node);
-        prop(node, "disabled", !state.ready || locked && node !== contextAction || !context && !(node === contextAction && (intro || hlsAd)) || !!nextPending);
+        prop(
+          node,
+          "disabled",
+          !state.ready || locked && node !== contextAction || !context && !(node === contextAction && (intro || hlsAd)) || !!nextPending
+        );
         attr(node, "aria-busy", nextPending?.node === node);
         if (nextPending?.node === node) buttonText(node, "\u0110ang chuy\u1EC3n t\u1EADp\u2026");
         else if (nextError?.node === node) buttonText(node, nextError.text);
         else if (node === contextAction) {
-          if (ctxMode === "ad-hls") content(node, "context:ad-hls", () => {
-            node.innerHTML = "B\u1ECF qua qu\u1EA3ng c\xE1o " + playerIcon("forward");
-          });
-          else if (ctxMode === "ad-mark") content(node, "context:ad-mark:" + markAd.duration, () => {
-            node.innerHTML = "B\u1ECF qua qu\u1EA3ng c\xE1o (+" + markAd.duration + "s) " + playerIcon("forward");
-          });
-          else content(node, "context:" + intro, () => {
-            node.innerHTML = (intro ? "B\u1ECF qua gi\u1EDBi thi\u1EC7u" : "T\u1EADp ti\u1EBFp theo") + " " + playerIcon(intro ? "forward" : "next");
-          });
+          if (ctxMode === "ad-hls")
+            content(node, "context:ad-hls", () => {
+              node.innerHTML = "B\u1ECF qua qu\u1EA3ng c\xE1o " + playerIcon("forward");
+            });
+          else if (ctxMode === "ad-mark")
+            content(node, "context:ad-mark:" + markAd.duration, () => {
+              node.innerHTML = "B\u1ECF qua qu\u1EA3ng c\xE1o (+" + markAd.duration + "s) " + playerIcon("forward");
+            });
+          else
+            content(node, "context:" + intro, () => {
+              node.innerHTML = (intro ? "B\u1ECF qua gi\u1EDBi thi\u1EC7u" : "T\u1EADp ti\u1EBFp theo") + " " + playerIcon(intro ? "forward" : "next");
+            });
         } else icon(node, "next");
       }
       applyChrome();
@@ -2602,7 +2845,9 @@ var SharedPlayer = (() => {
     }
     const nativeClick = (event) => {
       if (!nativeMode || !player.state().ready) return;
-      const playButton = event.target.closest?.(".jw-btn-play,.jw-icon-playback,.jw-display-icon-display,.item-play,.item-pause");
+      const playButton = event.target.closest?.(
+        ".jw-btn-play,.jw-icon-playback,.jw-display-icon-display,.item-play,.item-pause"
+      );
       const muteButton = event.target.closest?.(".btn-muted,.jw-icon-volume");
       if (!playButton && !muteButton) return;
       event.preventDefault();
@@ -2669,7 +2914,17 @@ var SharedPlayer = (() => {
         offGestures();
         offPlayer?.();
         nativeObserver.disconnect();
-        for (const timer of [hideTimer, lockTimer, tipTimer, noticeTimer, errorTimer, nextErrorTimer, nextTimer, scrubTimer]) win.clearTimeout(timer);
+        for (const timer of [
+          hideTimer,
+          lockTimer,
+          tipTimer,
+          noticeTimer,
+          errorTimer,
+          nextErrorTimer,
+          nextTimer,
+          scrubTimer
+        ])
+          win.clearTimeout(timer);
         for (const name of mediaEvents) video.removeEventListener(name, changed);
         for (const name of inputEvents) shell.removeEventListener(name, block);
         doc.removeEventListener("fullscreenchange", fsChanged);
@@ -2753,17 +3008,21 @@ var SharedPlayer = (() => {
       } catch {
         request = Promise.reject(new Error("orientation rejected"));
       }
-      Promise.resolve(request).then(() => {
-        if (!disposed && job.epoch === epoch && doc.fullscreenElement === job.node) {
-          owned = true;
-          doc.documentElement.dataset.rpOrientation = "landscape";
-        } else try {
-          orientation.unlock();
-        } catch {
+      Promise.resolve(request).then(
+        () => {
+          if (!disposed && job.epoch === epoch && doc.fullscreenElement === job.node) {
+            owned = true;
+            doc.documentElement.dataset.rpOrientation = "landscape";
+          } else
+            try {
+              orientation.unlock();
+            } catch {
+            }
+        },
+        () => {
+          if (!disposed && job.epoch === epoch) doc.documentElement.dataset.rpOrientation = "blocked";
         }
-      }, () => {
-        if (!disposed && job.epoch === epoch) doc.documentElement.dataset.rpOrientation = "blocked";
-      }).finally(() => {
+      ).finally(() => {
         if (inFlight === job) inFlight = null;
         if (!disposed && job.epoch !== epoch) lock();
         else if (recheck) {
@@ -2811,18 +3070,21 @@ var SharedPlayer = (() => {
           }
           return Promise.resolve("error");
         }
-        pending = Promise.resolve(request).then(() => {
-          if (disposed) return "unavailable";
-          changed();
-          return doc.fullscreenElement === node ? "fullscreen" : "windowed";
-        }, () => {
-          if (doc.fullscreenElement !== node) {
-            epoch++;
-            unlock();
-            target = null;
+        pending = Promise.resolve(request).then(
+          () => {
+            if (disposed) return "unavailable";
+            changed();
+            return doc.fullscreenElement === node ? "fullscreen" : "windowed";
+          },
+          () => {
+            if (doc.fullscreenElement !== node) {
+              epoch++;
+              unlock();
+              target = null;
+            }
+            return "error";
           }
-          return "error";
-        }).finally(() => pending = null);
+        ).finally(() => pending = null);
         return pending;
       },
       dispose() {
@@ -2863,9 +3125,13 @@ var SharedPlayer = (() => {
       if (!Array.isArray(value.sources) || value.sources.length > 30) return null;
       result.sources = [];
       for (const item of value.sources) {
-        const url = mediaURL(item?.file);
-        if (!url) return null;
-        result.sources.push({ file: url, type: "hls", ...typeof item.label === "string" ? { label: item.label.slice(0, 100) } : {} });
+        const url2 = mediaURL(item?.file);
+        if (!url2) return null;
+        result.sources.push({
+          file: url2,
+          type: "hls",
+          ...typeof item.label === "string" ? { label: item.label.slice(0, 100) } : {}
+        });
       }
       if (!result.sources.length) return null;
     }
@@ -2874,9 +3140,15 @@ var SharedPlayer = (() => {
       for (const item of value.tracks) {
         if (!["captions", "subtitles", "thumbnails"].includes(item?.kind)) continue;
         if (item.kind === "thumbnails" && !item.file) continue;
-        const url = mediaURL(item.file);
-        if (!url) return null;
-        result.tracks.push({ file: url, kind: item.kind, label: String(item.label || "").slice(0, 100), srclang: String(item.srclang || "").slice(0, 30), default: item.default === true });
+        const url2 = mediaURL(item.file);
+        if (!url2) return null;
+        result.tracks.push({
+          file: url2,
+          kind: item.kind,
+          label: String(item.label || "").slice(0, 100),
+          srclang: String(item.srclang || "").slice(0, 30),
+          default: item.default === true
+        });
       }
     }
     return result;
@@ -2886,22 +3158,23 @@ var SharedPlayer = (() => {
   } }) {
     let generation = 0, busy = false, disposed = false;
     const abort = () => Object.assign(new Error("Ngu\u1ED3n ph\xE1t \u0111\xE3 thay \u0111\u1ED5i"), { name: "AbortError" });
-    const current = (c) => !disposed && candidate()?.api === c.api && c.root.isConnected;
+    const current2 = (c) => !disposed && candidate()?.api === c.api && c.root.isConnected;
     function snapshot() {
       const c = candidate();
       return c?.kind === "jw" && typeof c.api.load === "function" ? mediaPlaylist(c.api.getPlaylistItem?.()) : null;
     }
-    async function load(c, playlist, { signal, position = 0, paused = true, muted = true, volume = 1 }, epoch) {
-      if (signal?.aborted || !current(c) || epoch !== generation) throw abort();
+    async function load2(c, playlist, { signal, position = 0, paused = true, muted = true, volume = 1 }, epoch) {
+      if (signal?.aborted || !current2(c) || epoch !== generation) throw abort();
       const check = () => {
-        if (signal?.aborted || !current(c) || epoch !== generation) throw abort();
+        if (signal?.aborted || !current2(c) || epoch !== generation) throw abort();
         const item = mediaPlaylist(c.api.getPlaylistItem?.()), v2 = c.root.querySelector("video");
-        if (item?.file !== playlist.file || !v2 || v2.error || v2.readyState < 2 || !Number.isFinite(v2.duration) || v2.duration <= 0) return null;
+        if (item?.file !== playlist.file || !v2 || v2.error || v2.readyState < 2 || !Number.isFinite(v2.duration) || v2.duration <= 0)
+          return null;
         return v2;
       };
       c.api.setMute(true);
       c.api.load(playlist);
-      if (signal?.aborted || !current(c) || epoch !== generation) throw abort();
+      if (signal?.aborted || !current2(c) || epoch !== generation) throw abort();
       await Promise.resolve(c.api.play(true));
       const v = await new Promise((resolve, reject) => {
         let timer, deadline;
@@ -2925,7 +3198,7 @@ var SharedPlayer = (() => {
         deadline = win.setTimeout(() => finish(reject, new Error("Ngu\u1ED3n ph\xE1t ch\u01B0a s\u1EB5n s\xE0ng")), 15e3);
         tick();
       });
-      if (signal?.aborted || !current(c) || epoch !== generation) throw abort();
+      if (signal?.aborted || !current2(c) || epoch !== generation) throw abort();
       c.api.pause(true);
       const safePos = Number.isFinite(position) ? position : 0;
       const target = Math.max(0, Math.min(safePos, v.duration - 0.25));
@@ -2952,51 +3225,65 @@ var SharedPlayer = (() => {
         deadline = win.setTimeout(() => finish(reject, new Error("Ch\u01B0a x\xE1c nh\u1EADn v\u1ECB tr\xED phim")), 5e3);
         tick();
       });
-      if (signal?.aborted || !current(c) || epoch !== generation) throw abort();
+      if (signal?.aborted || !current2(c) || epoch !== generation) throw abort();
       if (paused) c.api.pause(true);
       else await Promise.resolve(c.api.play(true)).catch(() => {
       });
-      if (signal?.aborted || !current(c) || epoch !== generation) throw abort();
-      if (typeof c.api.setVolume === "function" && Number.isFinite(volume) && volume >= 0 && volume <= 1) c.api.setVolume(volume * 100);
+      if (signal?.aborted || !current2(c) || epoch !== generation) throw abort();
+      if (typeof c.api.setVolume === "function" && Number.isFinite(volume) && volume >= 0 && volume <= 1)
+        c.api.setVolume(volume * 100);
       c.api.setMute(muted);
       return v;
     }
-    return { snapshot, get busy() {
-      return busy;
-    }, async replace(value, options = {}) {
-      if (busy || disposed) throw new Error("\u0110ang chuy\u1EC3n ngu\u1ED3n");
-      if (options.signal?.aborted) throw abort();
-      const c = candidate(), playlist = mediaPlaylist(value), previous = snapshot();
-      if (!playlist || !previous || !c || c.kind !== "jw" || !mediaPresentationRoot(win, c.video, c.root)) throw new Error("Ngu\u1ED3n kh\xF4ng h\u1ED7 tr\u1EE3 \u0111\u1ED5i trong phi\xEAn");
-      const rawPos = c.api.getPosition();
-      const before = { position: Number.isFinite(rawPos) ? rawPos : 0, paused: c.video.paused, muted: c.api.getMute(), volume: c.api.getVolume?.() / 100 }, epoch = ++generation;
-      busy = true;
-      onPending(true);
-      try {
-        const video = await load(c, playlist, options, epoch);
-        onIdentity(options.identity);
-        return video;
-      } catch (error) {
-        if (current(c) && epoch === generation) try {
-          await load(c, previous, { ...before, paused: options.signal?.aborted || before.paused }, epoch);
-        } catch {
+    return {
+      snapshot,
+      get busy() {
+        return busy;
+      },
+      async replace(value, options = {}) {
+        if (busy || disposed) throw new Error("\u0110ang chuy\u1EC3n ngu\u1ED3n");
+        if (options.signal?.aborted) throw abort();
+        const c = candidate(), playlist = mediaPlaylist(value), previous = snapshot();
+        if (!playlist || !previous || !c || c.kind !== "jw" || !mediaPresentationRoot(win, c.video, c.root))
+          throw new Error("Ngu\u1ED3n kh\xF4ng h\u1ED7 tr\u1EE3 \u0111\u1ED5i trong phi\xEAn");
+        const rawPos = c.api.getPosition();
+        const before = {
+          position: Number.isFinite(rawPos) ? rawPos : 0,
+          paused: c.video.paused,
+          muted: c.api.getMute(),
+          volume: c.api.getVolume?.() / 100
+        }, epoch = ++generation;
+        busy = true;
+        onPending(true);
+        try {
+          const video = await load2(c, playlist, options, epoch);
+          onIdentity(options.identity);
+          return video;
+        } catch (error) {
+          if (current2(c) && epoch === generation)
+            try {
+              await load2(c, previous, { ...before, paused: options.signal?.aborted || before.paused }, epoch);
+            } catch {
+            }
+          throw error;
+        } finally {
+          if (epoch === generation) {
+            busy = false;
+            onPending(false);
+          }
         }
-        throw error;
-      } finally {
-        if (epoch === generation) {
-          busy = false;
-          onPending(false);
-        }
+      },
+      cancel() {
+        generation++;
+        busy = false;
+        onPending(false);
+      },
+      dispose() {
+        disposed = true;
+        generation++;
+        busy = false;
       }
-    }, cancel() {
-      generation++;
-      busy = false;
-      onPending(false);
-    }, dispose() {
-      disposed = true;
-      generation++;
-      busy = false;
-    } };
+    };
   }
 
   // shared/player/loading.js
@@ -3051,63 +3338,31 @@ var SharedPlayer = (() => {
         }
       }, 2e4);
     }
-    function fail(text = "Ch\u01B0a t\u1EA3i \u0111\u01B0\u1EE3c phim") {
+    function fail(text2 = "Ch\u01B0a t\u1EA3i \u0111\u01B0\u1EE3c phim") {
       if (disposed) return;
       win.clearTimeout(timer);
       node.dataset.rpLoading = "error";
-      node.setAttribute("aria-label", text);
+      node.setAttribute("aria-label", text2);
       spinner.hidden = true;
-      message.textContent = text;
+      message.textContent = text2;
       message.hidden = false;
       retry.hidden = false;
     }
     host.append(node);
     waiting();
-    return { node, fail, update(metrics) {
-      stats.hidden = !validLoadMetrics(metrics);
-      stats.textContent = loadMetricsText(metrics);
-    }, dispose() {
-      disposed = true;
-      win.clearTimeout(timer);
-      node.remove();
-    } };
-  }
-  function childLoading(win) {
-    const doc = win.document;
-    let panel = null, disposed = false;
-    const pending = () => {
-      if (!disposed && !panel) panel = loadingPanel(win, doc.documentElement, { fixed: true, onRetry: () => win.location.reload() });
-    };
-    const error = (event) => {
-      if (event.target?.tagName === "VIDEO") {
-        pending();
-        panel?.fail();
+    return {
+      node,
+      fail,
+      update(metrics) {
+        stats.hidden = !validLoadMetrics(metrics);
+        stats.textContent = loadMetricsText(metrics);
+      },
+      dispose() {
+        disposed = true;
+        win.clearTimeout(timer);
+        node.remove();
       }
     };
-    const waiting = (event) => {
-      if (event.target?.tagName === "VIDEO") pending();
-    };
-    doc.addEventListener("error", error, true);
-    doc.addEventListener("loadstart", waiting, true);
-    doc.addEventListener("emptied", waiting, true);
-    pending();
-    return { update(ready, metrics) {
-      if (disposed) return;
-      if (ready) {
-        panel?.dispose();
-        panel = null;
-      } else {
-        pending();
-        panel?.update(metrics);
-      }
-    }, dispose() {
-      disposed = true;
-      panel?.dispose();
-      panel = null;
-      doc.removeEventListener("error", error, true);
-      doc.removeEventListener("loadstart", waiting, true);
-      doc.removeEventListener("emptied", waiting, true);
-    } };
   }
 
   // shared/engines/players.js
@@ -3128,7 +3383,8 @@ var SharedPlayer = (() => {
       try {
         const api = typeof page.jwplayer === "function" && page.jwplayer(jwRoot.id);
         const container = api?.getContainer?.();
-        if ((container?.wrappedJSObject || container) === (jwRoot.wrappedJSObject || jwRoot) && typeof api.seek === "function" && typeof api.getPosition === "function") return { kind: "jw", video, root: jwRoot, api };
+        if ((container?.wrappedJSObject || container) === (jwRoot.wrappedJSObject || jwRoot) && typeof api.seek === "function" && typeof api.getPosition === "function")
+          return { kind: "jw", video, root: jwRoot, api };
       } catch {
       }
       return null;
@@ -3137,33 +3393,45 @@ var SharedPlayer = (() => {
     if (artRoot && video.classList.contains("art-video")) {
       let declaredSource = "";
       try {
-        const url = new URL(win.location.href).searchParams.get("url");
-        if (artRoot.parentElement?.id === "player" && /^https?:\/\//.test(url || "")) declaredSource = new URL(url).href;
+        const url2 = new URL(win.location.href).searchParams.get("url");
+        if (artRoot.parentElement?.id === "player" && /^https?:\/\//.test(url2 || "")) declaredSource = new URL(url2).href;
       } catch {
       }
       return { kind: "art-native", video, root: artRoot, declaredSource };
     }
-    if (video.id === "vid" && video.classList.contains("vid") && doc.querySelector(".guildline") && doc.querySelector(".loading-screen")) return { kind: "native-cdn", video, root: video.parentElement };
+    if (video.id === "vid" && video.classList.contains("vid") && doc.querySelector(".guildline") && doc.querySelector(".loading-screen"))
+      return { kind: "native-cdn", video, root: video.parentElement };
     const nativeRoot = nativeContract(video);
     if (nativeRoot?.nodeType === 1 && nativeRoot.contains(video)) return { kind: "html5", video, root: nativeRoot };
     return null;
   }
   function playerTracks(candidate) {
     if (candidate?.kind !== "jw") return {};
-    const api = candidate.api, groups = { quality: ["getQualityLevels", "getCurrentQuality", "setCurrentQuality"], audio: ["getAudioTracks", "getCurrentAudioTrack", "setCurrentAudioTrack"], captions: ["getCaptionsList", "getCurrentCaptions", "setCurrentCaptions"] }, result = {};
-    for (const [kind, [list, current, set]] of Object.entries(groups)) try {
-      if (typeof api[list] !== "function" || typeof api[current] !== "function" || typeof api[set] !== "function") continue;
-      const items = api[list]();
-      if (!Array.isArray(items) || items.length > 100) continue;
-      const selected = api[current]();
-      result[kind] = items.map((item, id) => ({ id, label: String(item.label || item.name || (kind === "captions" && id === 0 ? "T\u1EAFt" : id + 1)).slice(0, 100), active: id === selected }));
-    } catch {
-    }
+    const api = candidate.api, groups = {
+      quality: ["getQualityLevels", "getCurrentQuality", "setCurrentQuality"],
+      audio: ["getAudioTracks", "getCurrentAudioTrack", "setCurrentAudioTrack"],
+      captions: ["getCaptionsList", "getCurrentCaptions", "setCurrentCaptions"]
+    }, result = {};
+    for (const [kind, [list, current2, set]] of Object.entries(groups))
+      try {
+        if (typeof api[list] !== "function" || typeof api[current2] !== "function" || typeof api[set] !== "function")
+          continue;
+        const items = api[list]();
+        if (!Array.isArray(items) || items.length > 100) continue;
+        const selected = api[current2]();
+        result[kind] = items.map((item, id) => ({
+          id,
+          label: String(item.label || item.name || (kind === "captions" && id === 0 ? "T\u1EAFt" : id + 1)).slice(0, 100),
+          active: id === selected
+        }));
+      } catch {
+      }
     return result;
   }
   function selectPlayerTrack(candidate, kind, id) {
     const names = { quality: "setCurrentQuality", audio: "setCurrentAudioTrack", captions: "setCurrentCaptions" };
-    if (candidate?.kind !== "jw" || !Object.hasOwn(names, kind) || !Number.isInteger(id) || !playerTracks(candidate)[kind]?.some((item) => item.id === id)) return false;
+    if (candidate?.kind !== "jw" || !Object.hasOwn(names, kind) || !Number.isInteger(id) || !playerTracks(candidate)[kind]?.some((item) => item.id === id))
+      return false;
     try {
       candidate.api[names[kind]](id);
       return true;
@@ -3199,16 +3467,17 @@ var SharedPlayer = (() => {
     function restoreAudio(value) {
       const wanted = audioPreference(value);
       if (!wanted || !canRestoreAudio()) return false;
-      const navigator = video.ownerDocument.defaultView.navigator;
-      if (!wanted.muted && wanted.volume > 0 && typeof navigator.getAutoplayPolicy === "function") {
+      const navigator2 = video.ownerDocument.defaultView.navigator;
+      if (!wanted.muted && wanted.volume > 0 && typeof navigator2.getAutoplayPolicy === "function") {
         try {
-          if (navigator.getAutoplayPolicy(video) !== "allowed") return false;
+          if (navigator2.getAutoplayPolicy(video) !== "allowed") return false;
         } catch {
         }
       }
       const previous = audio(), generation = ++audioGeneration;
       const rollback = exposeTo(() => {
-        if (generation !== audioGeneration || playerFingerprint(candidate) !== initialSource || !video.isConnected || !canRestoreAudio() || !state().ready) return;
+        if (generation !== audioGeneration || playerFingerprint(candidate) !== initialSource || !video.isConnected || !canRestoreAudio() || !state().ready)
+          return;
         try {
           setVolume(previous.volume)?.catch?.(noop);
         } catch {
@@ -3229,14 +3498,21 @@ var SharedPlayer = (() => {
     }
     let adActive = false;
     const handlers = [], subscribers = /* @__PURE__ */ new Set();
-    if (kind === "jw") for (const [event, value] of [["adRequest", true], ["adPlay", true], ["adComplete", false], ["adSkipped", false], ["adError", false]]) {
-      const handler = exposeTo(() => {
-        adActive = value;
-        for (const notify of subscribers) notify();
-      });
-      api.on?.(event, handler);
-      handlers.push([event, handler]);
-    }
+    if (kind === "jw")
+      for (const [event, value] of [
+        ["adRequest", true],
+        ["adPlay", true],
+        ["adComplete", false],
+        ["adSkipped", false],
+        ["adError", false]
+      ]) {
+        const handler = exposeTo(() => {
+          adActive = value;
+          for (const notify of subscribers) notify();
+        });
+        api.on?.(event, handler);
+        handlers.push([event, handler]);
+      }
     const isAd = () => adActive || !!video.closest(".jw-flag-ads,.jw-ad-media") || ["loading", "playing", "paused"].includes(api?.getAdState?.());
     const state = () => {
       try {
@@ -3247,7 +3523,19 @@ var SharedPlayer = (() => {
         const item = kind === "jw" ? api.getPlaylistItem?.() : null, file = item?.file || item?.sources?.[0]?.file;
         const html5PlayOverlay = kind === "html5" && !!root?.querySelector?.("#play-overlay:not(.hidden)");
         const initializable = connected && !failed && !ad && video.readyState === 0 && (kind === "jw" && ["idle", "paused"].includes(engineState) && typeof file === "string" && /^(?:https?:\/\/|data:application\/vnd\.apple\.mpegurl;base64,)/i.test(file) || html5PlayOverlay);
-        const value = { kind, failed, initializable, ready: connected && !failed && video.readyState >= 1 && finite(duration) && duration > 0 && finite(time) && !ad, ad, time: finite(time) ? time : 0, duration: finite(duration) ? duration : 0, rate: video.playbackRate, paused: video.paused, ended: video.ended, played: video.played.length > 0 };
+        const value = {
+          kind,
+          failed,
+          initializable,
+          ready: connected && !failed && video.readyState >= 1 && finite(duration) && duration > 0 && finite(time) && !ad,
+          ad,
+          time: finite(time) ? time : 0,
+          duration: finite(duration) ? duration : 0,
+          rate: video.playbackRate,
+          paused: video.paused,
+          ended: video.ended,
+          played: video.played.length > 0
+        };
         return loadMonitor ? { ...value, load: loadMonitor.snapshot(value) } : value;
       } catch {
         return { kind, ready: false, ad: true, time: 0, duration: 0, rate: 1, paused: true, ended: false, played: false };
@@ -3267,10 +3555,11 @@ var SharedPlayer = (() => {
         video.muted = false;
         if (!finite(video.volume) || video.volume <= 0) video.volume = 1;
         const btn = root?.querySelector?.("#play-btn,#play-overlay");
-        if (btn) try {
-          btn.click();
-        } catch {
-        }
+        if (btn)
+          try {
+            btn.click();
+          } catch {
+          }
         video.play?.()?.catch?.(noop);
         return true;
       }
@@ -3318,1047 +3607,4657 @@ var SharedPlayer = (() => {
       }
       return true;
     };
-    return { kind, video, root, api, state, command, audio, tracks: () => playerTracks(candidate), selectTrack: (group, id) => state().ready && selectPlayerTrack(candidate, group, id), fingerprint: () => playerFingerprint(candidate), subscribe(notify) {
-      subscribers.add(notify);
-      return () => subscribers.delete(notify);
-    }, dispose() {
-      audioGeneration++;
-      loadMonitor?.dispose();
-      subscribers.clear();
-      for (const [event, handler] of handlers) api.off?.(event, handler);
-    } };
+    return {
+      kind,
+      video,
+      root,
+      api,
+      state,
+      command,
+      audio,
+      tracks: () => playerTracks(candidate),
+      selectTrack: (group, id) => state().ready && selectPlayerTrack(candidate, group, id),
+      fingerprint: () => playerFingerprint(candidate),
+      subscribe(notify) {
+        subscribers.add(notify);
+        return () => subscribers.delete(notify);
+      },
+      dispose() {
+        audioGeneration++;
+        loadMonitor?.dispose();
+        subscribers.clear();
+        for (const [event, handler] of handlers) api.off?.(event, handler);
+      }
+    };
   }
   function playerFingerprint(candidate) {
     try {
       const item = candidate?.kind === "jw" ? candidate.api.getPlaylistItem?.() : null;
-      return [candidate?.video.currentSrc || candidate?.video.src || "", item?.file || item?.sources?.[0]?.file || ""].join("\0");
+      return [
+        candidate?.video.currentSrc || candidate?.video.src || "",
+        item?.file || item?.sources?.[0]?.file || ""
+      ].join("\0");
     } catch {
       return "";
     }
   }
-  return __toCommonJS(index_exports);
-})();
-// ---- lib/sites.js ----
-// Site permissions and source-contract dispatcher. Root scripts/build.mjs embeds this in four Motchill userscripts.
-// Không sửa các bản sao giữa BEGIN/END MOTCHILL SITES trong file cài đặt.
-function createMotchillSites() {
-  const families = Object.freeze({
-    CLASSIC: 'ophim-classic', OPHIM: 'ophim', NEXT: 'nextjs', NEXT_REVIVE: 'next-revive',
-    APIPHIM: 'apiphim', DOO: 'dooplay', MYUI: 'myui', CHIBIFLIX: 'chibiflix', WRAPPER: 'iframe-wrapper', UNKNOWN: 'unknown',
-  });
-  // Phạm vi player iframe đã khảo sát, KHÔNG phải bảng domain -> version.
-  // Website đổi domain vẫn được detect() bằng DOM/asset; host player mới cần xác minh.
-  // VIP3 live evidence: motchillcu.mx → https://v8.streamvsmov.com/video/dab93816-bb48-4c62-891a-ad946b509ae5 (JWPlayer, 2026-11-13).
-  // motchillf.im sv-1/sv-2 (2026-11-13) declares the exact NC embed.php hosts
-  // below; NC currently returns a Cloudflare challenge. VSM v9 was HTTP200,
-  // with the same JW player/origin.js schema as the verified v8 player.
-  // Tập 35 sv-1 do người dùng cung cấp (2026-11-14) khai báo embed11.
-  // motchillv.online sv-2 (2026-11-21): player.cloudbeta.win/embed/... (JW 8.38.8).
-  // motchillfv.help (2026-11-21): embed10/15/18.streamc.xyz/embed.php (Stream Panel R25 JW 8.51.3).
-  // motchillkd.online / motchillkd.net / motchillv.online / motchillfv.help (2026-11-22):
-  // live HTTP 200 verified shards: embed14.streamc.xyz (Stream Panel R25 JW)
-  // and v2/v3/v4/v6/v10/v11/v12/v14/v15.streamvsmov.com/video/* (JW + origin.js).
-  // Quyền origin riêng; không coi hostname là bằng chứng về engine bên trong.
-  const embedHosts = new Set(['api.clubc.live', 'fcloud.live', 'player.phimapi.com', 'maztoycdn.xyz', 'player.cbplay.cc', 'player.cloudbeta.win', 'cdn.loadvid.com', 'embed.streamc.xyz', 'embed13.streamc.xyz', 'embed1.streamc.xyz', 'embed12.streamc.xyz', 'embed2.streamc.xyz', 'embed11.streamc.xyz', 'embed10.streamc.xyz', 'embed14.streamc.xyz', 'embed15.streamc.xyz', 'embed18.streamc.xyz', 'v2.streamvsmov.com', 'v3.streamvsmov.com', 'v4.streamvsmov.com', 'v6.streamvsmov.com', 'v8.streamvsmov.com', 'v9.streamvsmov.com', 'v10.streamvsmov.com', 'v11.streamvsmov.com', 'v12.streamvsmov.com', 'v13.streamvsmov.com', 'v14.streamvsmov.com', 'v15.streamvsmov.com']);
-  const ROLE_ATTR = 'data-mc-role';
-  const ROLES = Object.freeze({ CURRENT: 'current', PREPARED: 'prepared' });
-  // Giới hạn website/iframe được trao đổi dữ liệu; không dùng để chọn family.
-  const isMotchill = (host) => /(^|\.)[^.]*motchill[^.]*\./i.test(host);
-  const text = (node) => node ? node.textContent.trim() : '';
-  const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const translationKey = (value) => {
-    const languages = [...new Set((normalize(value).match(/thuyet-minh|long-tieng|vietsub|phu-de/g) || []).map(key=>key==='phu-de'?'vietsub':key))];
-    return languages.length === 1 ? languages[0] : '';
-  };
-  const cleanOriginal = (value) => String(value || '').replace(/\s+/g, ' ').replace(/\s*\(\s*(?:19|20)\d{2}\s*\)\s*$/, '').trim();
-  const extractTitleYear = (...values) => {
-    for (const v of values) {
-      const m = String(v || '').match(/\(\s*(19\d{2}|20\d{2})\s*\)/);
-      if (m) return m[1];
+
+  // motchill/lib/custom-player.js
+  function createMotchillCustomPlayer(sites2, bridge, hooks) {
+    const pageWin = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+    function nativeContract(video) {
+      const wrap = video.matches("#video") && video.closest("#player-wrap");
+      if (wrap && wrap.querySelector("#controls #fs-btn")) return wrap;
+      const { nativePlayer } = sites2.adapter();
+      return nativePlayer && video.closest(nativePlayer.root) || false;
     }
-    return '';
-  };
-  const extractSeason = (...values) => {
-    const joined = normalize(values.filter(Boolean).join(' '));
-    return joined.match(/(?:^|-)(?:phan|season|part)-(\d{1,3})(?:-|$)/)?.[1] || '';
-  };
-  const safeDecode = (value) => { try { return decodeURIComponent(value); } catch (_) { return value; } };
-  function isPrepared(el) {
-    if (!el) return false;
-    if (el.state?.prepared || el.state?.role === ROLES.PREPARED) return true;
-    const node = el.frame || el;
-    return !!(typeof node.closest === 'function' && node.closest(`[${ROLE_ATTR}="${ROLES.PREPARED}"]`));
+    const enhancementRoot = () => document.querySelector("#rp-player:has(.main-player > #player):has(#video_eps):has(#player_top)");
+    const candidate = () => playerCandidate(window, pageWin, { nativeContract });
+    let mounted = null, probe = null, probeSource = "", guardOff = null, disposed = false, observer = null, rootObserver = null;
+    let localFullscreen = null, localRoot = null, persistent = null, changing = false, providerIdentity = null, resumeAlias = null, statusPanel = null, preservePause = false;
+    const mobile = () => window.matchMedia?.("(pointer: coarse)").matches === true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const persistentProvider = () => window.top !== window && mobile() && !!enhancementRoot() && candidate()?.kind === "jw" && typeof candidate()?.api.load === "function";
+    const presentationRoot = (found) => found ? mediaPresentationRoot(window, found.video, enhancementRoot() || found.root || document.body) : null;
+    const localPresentation = () => {
+      if (window.top === window || !mobile() || bridge.managed) return false;
+      const found = candidate();
+      return !!found && !!presentationRoot(found);
+    };
+    const waiting = /* @__PURE__ */ new Map();
+    let storage;
+    try {
+      storage = window.localStorage;
+    } catch {
+    }
+    const audioPreferences = audioPreferenceStore(storage, "media-userscripts:motchill:audio:v1");
+    function guardedFrames() {
+      const slots = [
+        ...document.querySelectorAll(
+          "#player iframe,#videoFrame,#player-wrapper iframe,#embed-player,.player-ratio iframe,.watch-player-viewport iframe,iframe.watch-player-embed,.mc-player-stage>iframe"
+        )
+      ].filter(
+        (frame) => frame.tagName === "IFRAME" && sites2.visible(frame) && !sites2.isPrepared(frame) && sites2.url(frame.getAttribute("src"))
+      );
+      const providerFrame = sites2.nextProviderState?.()?.frame;
+      return [.../* @__PURE__ */ new Set([...sites2.playerFrames(), ...slots, ...providerFrame ? [providerFrame] : []])];
+    }
+    function prepareFrames() {
+      if (disposed || window.top !== window) return;
+      const frames = guardedFrames();
+      for (const frame of frames) {
+        if (waiting.has(frame)) continue;
+        const reset = () => {
+          frame.dataset.mcDisplay = "loading";
+          const record2 = waiting.get(frame);
+          if (!record2) return;
+          record2.panel?.dispose();
+          const host = frame.parentElement;
+          if (host) {
+            if (getComputedStyle(host).position === "static") host.style.position = "relative";
+            record2.host = host;
+            record2.panel = loadingPanel(window, host, {
+              onRetry: () => {
+                if (frame.isConnected) {
+                  reset();
+                  frame.src = frame.src;
+                }
+              }
+            });
+            if (!sites2.playerFrames().includes(frame))
+              record2.panel.fail("Ngu\u1ED3n ph\xE1t n\xE0y ch\u01B0a \u0111\u01B0\u1EE3c h\u1ED7 tr\u1EE3. H\xE3y ch\u1ECDn server kh\xE1c.");
+          }
+        };
+        const error = () => waiting.get(frame)?.panel?.fail("Ch\u01B0a t\u1EA3i \u0111\u01B0\u1EE3c ngu\u1ED3n phim. H\xE3y th\u1EED l\u1EA1i ho\u1EB7c \u0111\u1ED5i server.");
+        const record = { panel: null, host: null, reset, error, src: frame.src };
+        waiting.set(frame, record);
+        frame.addEventListener("load", reset);
+        frame.addEventListener("error", error);
+        reset();
+      }
+      for (const [frame, record] of waiting) {
+        if (!frame.isConnected || sites2.isPrepared(frame) || !frames.includes(frame)) {
+          record.panel?.dispose();
+          frame.removeEventListener("load", record.reset);
+          frame.removeEventListener("error", record.error);
+          waiting.delete(frame);
+        } else if (frame.src !== record.src || frame.parentElement !== record.host) {
+          record.src = frame.src;
+          record.reset();
+        }
+      }
+    }
+    function guard() {
+      if (disposed || !document.documentElement) return;
+      if (guardOff) return;
+      guardOff = playerStartupGuard(window);
+      const style = document.createElement("style");
+      style.dataset.mcCustomGuard = "1";
+      style.textContent = 'iframe[data-mc-display="loading"],html[data-mc-custom-owner] #player iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #videoFrame:not([data-mc-display="custom"]),html[data-mc-custom-owner] #player-wrapper iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #embed-player:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-ratio iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .watch-player-viewport iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .mc-player-stage>iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-frame-stable>iframe:not([data-mc-display="custom"]){opacity:0!important;pointer-events:none!important}html[data-rp-controls-boot] #player-wrap>#controls,html[data-rp-controls-boot] #player-wrap>#play-overlay,html[data-rp-controls-boot] #player-wrap>#spinner,html[data-rp-controls-boot] #player-wrap>#next-overlay,html[data-rp-controls-boot] #player-wrap>#toast,html[data-rp-controls-boot] #rp-player .custom-control,html[data-rp-controls-boot] #rp-player #player_top,html[data-rp-controls-boot] #rp-player>.skip-buttons,html[data-rp-controls-boot] #rp-player #video_eps,html[data-rp-controls-boot] #rp-player #video_pop,html[data-rp-controls-boot] #rp-player #video_mask{display:none!important;pointer-events:none!important}';
+      (document.head || document.documentElement).append(style);
+      if (window.top === window) {
+        document.documentElement.dataset.mcCustomOwner = "1";
+        observer = new MutationObserver(prepareFrames);
+        observer.observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ["src", "data-mc-role"]
+        });
+        prepareFrames();
+      }
+    }
+    if (!document.documentElement) {
+      rootObserver = new MutationObserver(() => {
+        if (document.documentElement) {
+          rootObserver.disconnect();
+          guard();
+        }
+      });
+      rootObserver.observe(document, { childList: true });
+    }
+    function detach() {
+      mounted?.ui.dispose();
+      mounted?.player.dispose?.();
+      mounted = null;
+      if (probe && !candidate()) {
+        probe.dispose();
+        probe = null;
+        probeSource = "";
+      }
+    }
+    function clearLocalPresentation() {
+      detach();
+      statusPanel?.dispose();
+      statusPanel = null;
+      if (localRoot) {
+        delete localRoot.dataset.mcLocalFsRoot;
+        localRoot = null;
+      }
+    }
+    function localState(video) {
+      const found = candidate();
+      const fingerprint = found ? playerFingerprint(found) : "";
+      if (probe && (!found || probe.video !== found.video || probe.api !== found.api || probeSource !== fingerprint)) {
+        probe.dispose();
+        probe = null;
+      }
+      if (found && !probe) {
+        probe = attachPlayer(found, {
+          canRestoreAudio: () => !changing && bridge.role !== "prepared" && bridge.parentPresented && !sites2.isPrepared(found.video)
+        });
+        probeSource = fingerprint;
+      }
+      const own = found?.video === video, state = own ? probe.state() : null;
+      const transfer = own && !!enhancementRoot() && found.kind === "jw" && typeof found.api.load === "function";
+      const localPres = own && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role !== "prepared";
+      const provider = providerIdentity || transfer && pageWin.episode && {
+        id: String(pageWin.episode.id),
+        movieId: String(pageWin.episode.movieId),
+        server: pageWin.episode.server,
+        season: pageWin.episode.season_number
+      };
+      return {
+        nativeEnhanced: !!own && !!enhancementRoot(),
+        customCapable: !!own,
+        localPresentation: localPres,
+        playlist: transfer && state?.ready ? mediaPlaylist(found.api.getPlaylistItem?.()) : null,
+        provider,
+        changing,
+        tracks: own ? playerTracks(found) : {},
+        adBreaks: own && state?.ready && !state.ad ? readPlayerAdBreaks(found) : [],
+        ...state ? { ad: state.ad, initializable: state.initializable === true, load: state.load, ...probe.audio() } : {}
+      };
+    }
+    function commandTrack(video, group, id) {
+      const found = candidate(), state = localState(video);
+      return !changing && state.customCapable && !state.ad && !video.error && video.readyState >= 1 && found?.video === video && selectPlayerTrack(found, group, id);
+    }
+    function playAudible(video) {
+      const state = localState(video);
+      return !changing && state.customCapable && !state.ad && probe?.video === video && probe.command("play-audible");
+    }
+    function initializePlayAudible(video) {
+      const state = localState(video);
+      return !changing && state.customCapable && !state.ad && bridge.role !== "prepared" && !sites2.isPrepared(video) && probe?.video === video && probe.command("initialize-play-audible");
+    }
+    function setMute(video, value) {
+      const state = localState(video);
+      return !changing && state.customCapable && !state.ad && probe?.video === video && probe.command("mute", value);
+    }
+    function restoreAudio(video, value) {
+      const state = localState(video);
+      return !changing && state.customCapable && !state.ad && bridge.role !== "prepared" && !sites2.isPrepared(video) && probe?.video === video && probe.command("restore-audio", value);
+    }
+    function enhanceLocal(video) {
+      guard();
+      const found = candidate();
+      if (localPresentation() && found?.video === video && bridge.parentContext && bridge.parentPresented && bridge.role !== "prepared") {
+        const root = presentationRoot(found);
+        if (root) {
+          if (localRoot && localRoot !== root) delete localRoot.dataset.mcLocalFsRoot;
+          localRoot = root;
+          if (root.dataset.mcLocalFsRoot !== "1") root.dataset.mcLocalFsRoot = "1";
+          if (!localFullscreen)
+            localFullscreen = fullscreenController(window, { onChange: () => mounted?.ui.update() });
+          const style = document.querySelector("[data-mc-local-fullscreen]") || document.createElement("style");
+          if (!style.isConnected) {
+            style.dataset.mcLocalFullscreen = "1";
+            style.textContent = '#rp-player:fullscreen{width:100vw!important;height:100vh!important;margin:0!important;background:#000}#rp-player:fullscreen>.main-player,#rp-player:fullscreen>.main-player>#player{width:100%!important;height:100%!important;position:absolute!important;inset:0!important}[data-mc-local-fs-root="1"]:fullscreen{width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;background:#000!important}[data-mc-local-fs-root="1"]:fullscreen video{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important}[data-mc-local-fs-root="1"].jwplayer:fullscreen .jw-wrapper,[data-mc-local-fs-root="1"].jwplayer:fullscreen .jw-media{width:100%!important;height:100%!important;position:absolute!important;inset:0!important}';
+            document.documentElement.append(style);
+          }
+          update(video, root, bridge.parentContext);
+          const state = mounted?.player.state();
+          if (state && !state.ready && !state.initializable) {
+            if (!statusPanel)
+              statusPanel = loadingPanel(window, root, {
+                onRetry: () => {
+                  const current2 = candidate();
+                  if (!current2 || current2.video.closest(".jw-flag-ads,[data-ad]")) return;
+                  if (current2.kind === "jw") {
+                    const item = mediaPlaylist(current2.api.getPlaylistItem?.());
+                    if (item) {
+                      current2.api.setMute(false);
+                      current2.api.load(item);
+                      current2.api.play(true)?.catch?.(() => {
+                      });
+                    }
+                  } else {
+                    current2.video.load?.();
+                    current2.video.play?.()?.catch?.(() => {
+                    });
+                  }
+                }
+              });
+            if (state.failed) statusPanel.fail();
+            statusPanel.update(state.load);
+          } else {
+            statusPanel?.dispose();
+            statusPanel = null;
+          }
+          return true;
+        }
+      }
+      clearLocalPresentation();
+      return !!enhancementRoot() && found?.video === video;
+    }
+    function replaceMedia(video, value, signal) {
+      const found = candidate(), provider = value?.provider, playlist = mediaPlaylist(value?.playlist);
+      const original = providerIdentity || pageWin.episode && { movieId: String(pageWin.episode.movieId), season: pageWin.episode.season_number };
+      if (!persistentProvider() || found?.video !== video || !playlist || !provider || !/^[1-9]\d*$/.test(provider.id) || provider.movieId !== original?.movieId || provider.season !== original?.season || !sites2.translationKey(provider.server))
+        return Promise.reject(new Error("Kh\xF4ng x\xE1c minh \u0111\u01B0\u1EE3c t\u1EADp m\u1EDBi"));
+      if (!resumeAlias) {
+        try {
+          const descriptor = Object.getOwnPropertyDescriptor(pageWin, "localStorage"), target = pageWin.localStorage;
+          if (!descriptor?.configurable || !/^[1-9]\d*$/.test(String(pageWin.episode?.id)))
+            throw new Error("Kh\xF4ng th\u1EC3 gi\u1EEF \u0111\u1ECBnh danh ti\u1EBFn \u0111\u1ED9");
+          const initial = "PlayerPosition-" + pageWin.episode.id, active = () => providerIdentity ? "PlayerPosition-" + providerIdentity.id : initial;
+          const get = (key) => String(key) === initial ? changing ? null : target.getItem(active()) : target.getItem(key);
+          const set = (key, text2) => {
+            if (String(key) !== initial) target.setItem(key, text2);
+            else if (!changing) target.setItem(active(), text2);
+          };
+          const remove = (key) => {
+            if (String(key) !== initial) target.removeItem(key);
+            else if (!changing) target.removeItem(active());
+          };
+          const proxy = new Proxy(target, {
+            get(object, key) {
+              if (key === "getItem") return get;
+              if (key === "setItem") return set;
+              if (key === "removeItem") return remove;
+              if (key === initial) return get(key);
+              const result = Reflect.get(object, key, object);
+              return typeof result === "function" ? result.bind(object) : result;
+            },
+            set(object, key, text2) {
+              if (key === initial) {
+                set(key, text2);
+                return true;
+              }
+              return Reflect.set(object, key, text2, object);
+            },
+            deleteProperty(object, key) {
+              if (key === initial) {
+                remove(key);
+                return true;
+              }
+              return Reflect.deleteProperty(object, key);
+            }
+          });
+          const getter = () => proxy;
+          Object.defineProperty(pageWin, "localStorage", { ...descriptor, get: getter });
+          resumeAlias = { descriptor, getter };
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      }
+      const wasPaused = found.video.paused === true;
+      preservePause = value.paused === true;
+      if (!persistent)
+        persistent = persistentMediaSession(window, {
+          candidate,
+          onPending: (value2) => {
+            changing = value2;
+          },
+          onIdentity: (identity) => {
+            providerIdentity = identity;
+          }
+        });
+      const root = enhancementRoot(), panel = loadingPanel(window, root, {});
+      return persistent.replace(playlist, {
+        signal,
+        identity: provider,
+        position: value.position,
+        paused: value.paused,
+        muted: value.muted,
+        volume: value.volume
+      }).catch((error) => {
+        preservePause = wasPaused || signal?.aborted === true;
+        throw error;
+      }).finally(() => panel.dispose());
+    }
+    let nativeStyle = null;
+    function hideNativeControls() {
+      const css = !nativeStyle && sites2.adapter().nativePlayer?.css;
+      if (!css) return;
+      nativeStyle = document.createElement("style");
+      nativeStyle.textContent = css;
+      document.head.append(nativeStyle);
+    }
+    function update(media, root, page) {
+      if (disposed) return false;
+      hideNativeControls();
+      guard();
+      prepareFrames();
+      const local = !media?.frame && candidate(), remote = media?.frame && media.state?.customCapable === true;
+      if (remote && media.state.localPresentation === true) {
+        detach();
+        media.frame.dataset.mcDisplay = "custom";
+        const record = waiting.get(media.frame);
+        record?.panel?.dispose();
+        if (record) record.panel = null;
+        return true;
+      }
+      if (!root?.isConnected || !media || !(remote || local?.video === media)) {
+        detach();
+        return false;
+      }
+      const signature = remote ? [media.session?.token, media.frame.src, media.state.mediaId].join("|") : playerFingerprint(local);
+      if (mounted && (mounted.media !== media || mounted.root !== root || mounted.signature !== signature || !mounted.ui.shell.isConnected || local && (mounted.player.api !== local.api || mounted.player.nativeRoot !== local.root)))
+        detach();
+      if (!mounted) {
+        let player;
+        if (remote) {
+          const current2 = () => media.isConnected && media.state?.customCapable === true && bridge.getFrame(media.frame) === media && signature === [media.session?.token, media.frame.src, media.state.mediaId].join("|");
+          const state = () => {
+            const value = media.state || {}, ad = value.ad === true, duration = media.duration, time = media.currentTime;
+            const ready = current2() && !ad && !value.error && Number.isFinite(duration) && duration > 0 && Number.isFinite(time) && media.readyState >= 1;
+            const initializable = current2() && !ad && !value.error && !ready && value.initializable === true;
+            return {
+              kind: "remote",
+              failed: !!value.error,
+              initializable,
+              ready,
+              ad,
+              time,
+              duration,
+              rate: media.playbackRate,
+              paused: media.paused,
+              ended: media.ended,
+              played: value.played === true,
+              load: validLoadMetrics(value.load) ? value.load : null
+            };
+          };
+          const command = (action, value) => {
+            const currentState = state();
+            if (action === "initialize-play-audible")
+              return currentState.initializable ? media.command("initialize-play-audible") : false;
+            if (!currentState.ready) return false;
+            switch (action) {
+              case "seek":
+                if (!Number.isFinite(value)) return false;
+                media.currentTime = Math.max(0, Math.min(value, media.duration - 0.25));
+                break;
+              case "rate":
+                if (!Number.isFinite(value) || value < 0.25 || value > 4) return false;
+                media.playbackRate = value;
+                break;
+              case "mute":
+                if (typeof value !== "boolean") return false;
+                media.muted = value;
+                break;
+              case "play":
+                media.play();
+                break;
+              case "play-audible":
+                return media.command("play-audible");
+              case "restore-audio":
+                return media.command("restore-audio", value);
+              case "pause":
+                media.pause();
+                break;
+              default:
+                return false;
+            }
+            return true;
+          };
+          player = {
+            root,
+            video: media,
+            state,
+            command,
+            audio: () => ({ muted: media.muted, volume: media.volume }),
+            bounds: () => root.getBoundingClientRect(),
+            fingerprint: () => [media.session?.token, media.frame.src, media.state.mediaId].join("|"),
+            adBreaks: () => Array.isArray(media.state?.adBreaks) ? media.state.adBreaks : [],
+            tracks: () => media.state?.tracks || {},
+            selectTrack(group, id) {
+              if (!state().ready || !["quality", "audio", "captions"].includes(group) || !Number.isInteger(id) || !media.state?.tracks?.[group]?.some((item) => item.id === id))
+                return false;
+              media.command("track-" + group, id);
+              return true;
+            }
+          };
+        } else {
+          localState(local.video);
+          player = attachPlayer(local, {
+            monitorLoad: false,
+            canRestoreAudio: () => !changing && bridge.role !== "prepared" && bridge.parentPresented && !sites2.isPrepared(local.video)
+          });
+          player.nativeRoot = local.root;
+          player.root = root;
+          const mediaState = player.state;
+          player.state = () => {
+            const value = {
+              ...mediaState(),
+              load: probe?.video === local.video && probe.api === local.api ? probe.state().load : null
+            };
+            return changing ? { ...value, ready: false, initializable: false } : value;
+          };
+        }
+        const ui = customPlayerControls(window, player, {
+          autoPlay: true,
+          nextTimeoutMs: localPresentation() || remote && media.state.nativeEnhanced ? 45e3 : void 0,
+          canAutoPlay: () => !changing && !preservePause,
+          audioPreferences,
+          canRestoreAudio: () => !changing && bridge.role !== "prepared" && bridge.parentPresented && !sites2.isPrepared(media) && media.state?.role !== "prepared",
+          introSeconds: () => localPresentation() ? bridge.parentContext?.introSeconds ?? 90 : hooks.introSeconds(),
+          onIntro: () => localPresentation() ? bridge.requestIntro() : hooks.onIntro(),
+          onNext: () => localPresentation() ? bridge.requestNext() : Promise.resolve(hooks.onNext()).then(
+            (ok) => ok === true || ok === "navigating" ? "navigating" : ok === "error" ? "error" : "missing"
+          ),
+          isFullscreen: () => localPresentation() ? document.fullscreenElement === root : hooks.isFullscreen(),
+          onFullscreen: () => localPresentation() ? localFullscreen.toggle(root) : hooks.onFullscreen()
+        });
+        mounted = { media, root, signature, player, ui };
+      }
+      mounted.ui.setContext({
+        url: page.url,
+        film: page.film,
+        slug: page.slug,
+        episodeID: page.episodeKey,
+        lane: page.language,
+        server: localPresentation() ? page.server : hooks.serverKey(),
+        next: page.next
+      });
+      if (remote) {
+        const record = waiting.get(media.frame), currentState = mounted.player.state(), ready = (currentState.ready || currentState.initializable) && !mounted.ui.shell.hidden;
+        if (ready) {
+          media.frame.dataset.mcDisplay = "custom";
+          record?.panel?.dispose();
+          if (record) record.panel = null;
+        } else {
+          if (media.frame.dataset.mcDisplay === "custom") record?.reset();
+          if (currentState.failed) record?.panel?.fail();
+          record?.panel?.update(currentState.load);
+        }
+      }
+      return true;
+    }
+    return {
+      guard,
+      enhanceLocal,
+      clearLocal: clearLocalPresentation,
+      localPresentation,
+      replaceMedia,
+      get nativeRoot() {
+        return enhancementRoot();
+      },
+      localState,
+      commandTrack,
+      playAudible,
+      initializePlayAudible,
+      setMute,
+      restoreAudio,
+      update,
+      get active() {
+        return !!mounted;
+      },
+      refresh() {
+        mounted?.ui.update();
+      },
+      dispose() {
+        disposed = true;
+        clearLocalPresentation();
+        persistent?.dispose();
+        localFullscreen?.dispose();
+        probe?.dispose();
+        probe = null;
+        observer?.disconnect();
+        rootObserver?.disconnect();
+        for (const [frame, record] of waiting) {
+          record.panel?.dispose();
+          frame.removeEventListener("load", record.reset);
+          frame.removeEventListener("error", record.error);
+        }
+        waiting.clear();
+        guardOff?.();
+        document.querySelector("[data-mc-custom-guard]")?.remove();
+        document.querySelector("[data-mc-local-fullscreen]")?.remove();
+        delete document.documentElement.dataset.mcCustomOwner;
+      }
+    };
   }
+
+  // motchill/lib/episode-machine.js
+  function createMotchillEpisodeMachine(hooks, options = {}) {
+    const timeoutMs = options.timeoutMs ?? 2e4;
+    const noticeMs = options.noticeMs ?? 8e3;
+    const now = options.now || Date.now;
+    let generation = 0;
+    let context = "";
+    let next = null;
+    let nextKey = "";
+    let prepared = null;
+    let warming = null;
+    let switching = null;
+    let attemptedAuto = false;
+    let attemptedEnd = false;
+    let warmAttempted = false;
+    let controller = new AbortController();
+    let state = { phase: "idle", message: "", reason: "" };
+    const disposed = /* @__PURE__ */ new WeakSet();
+    const abortError = () => Object.assign(new Error("T\xE1c v\u1EE5 \u0111\xE3 \u0111\u01B0\u1EE3c thay th\u1EBF"), { name: "AbortError" });
+    const report = (phase, message = "", reason = "") => {
+      state = { phase, message, reason };
+      hooks.onState?.(state);
+    };
+    function discard(candidate) {
+      if (!candidate || typeof candidate !== "object" || disposed.has(candidate)) return;
+      disposed.add(candidate);
+      try {
+        hooks.discard?.(candidate);
+      } catch (_) {
+      }
+    }
+    async function limited(work, parentSignal, cleanup, limitMs = timeoutMs) {
+      const operation = new AbortController();
+      let deadline;
+      let stop;
+      let result;
+      const interrupted = new Promise((_, reject) => {
+        stop = () => {
+          operation.abort();
+          reject(abortError());
+        };
+        parentSignal.addEventListener("abort", stop, { once: true });
+        deadline = setTimeout(() => {
+          operation.abort();
+          reject(Object.assign(new Error("Ngu\u1ED3n ph\xE1t ch\u01B0a s\u1EB5n s\xE0ng"), { name: "TimeoutError" }));
+        }, limitMs);
+        if (parentSignal.aborted) stop();
+      });
+      const task = Promise.resolve().then(() => {
+        if (operation.signal.aborted) throw abortError();
+        return work(operation.signal);
+      }).then((value) => {
+        if (operation.signal.aborted) {
+          cleanup?.(value);
+          throw abortError();
+        }
+        result = value;
+        return value;
+      });
+      try {
+        return await Promise.race([task, interrupted]);
+      } finally {
+        clearTimeout(deadline);
+        parentSignal.removeEventListener("abort", stop);
+        if (parentSignal.aborted && result) cleanup?.(result);
+      }
+    }
+    function reset(key, target) {
+      const explicitResume = ["server", "translation"].includes(target?.intent);
+      const targetKey = target ? JSON.stringify([
+        target.url || "",
+        target.server || "",
+        target.serverKey || "",
+        target.language || "",
+        target.episodeKey || "",
+        explicitResume,
+        explicitResume ? target.resume?.position : null,
+        explicitResume ? target.resume?.duration : null,
+        !!target.historySelection
+      ]) : "";
+      if (context === key && nextKey === targetKey) return;
+      generation++;
+      controller.abort();
+      controller = new AbortController();
+      discard(prepared);
+      context = key;
+      next = target || null;
+      nextKey = targetKey;
+      prepared = null;
+      warming = null;
+      switching = null;
+      attemptedAuto = false;
+      attemptedEnd = false;
+      warmAttempted = false;
+      report("idle");
+    }
+    function usable(candidate) {
+      return candidate && (!candidate.expiresAt || candidate.expiresAt > now() + 3e4);
+    }
+    function warmup() {
+      if (!next) return Promise.resolve(null);
+      if (usable(prepared)) return Promise.resolve(prepared);
+      if (warming) return warming;
+      discard(prepared);
+      prepared = null;
+      const epoch = generation;
+      const target = next;
+      const signal = controller.signal;
+      warmAttempted = true;
+      if (!switching) report("preparing", "\u0110ang chu\u1EA9n b\u1ECB t\u1EADp ti\u1EBFp theo\u2026");
+      const task = limited((s) => hooks.prepare(target, { signal: s, fresh: false }), signal, discard).then((candidate) => {
+        if (epoch !== generation || signal.aborted) {
+          discard(candidate);
+          return null;
+        }
+        prepared = candidate;
+        if (!switching) report("ready", "T\u1EADp ti\u1EBFp theo \u0111\xE3 \u0111\u01B0\u1EE3c chu\u1EA9n b\u1ECB");
+        return candidate;
+      }).catch((error) => {
+        if (epoch === generation && error.name !== "AbortError" && !switching) report("idle");
+        return null;
+      }).finally(() => {
+        if (epoch === generation) warming = null;
+      });
+      warming = task;
+      return task;
+    }
+    function go(reason = "manual") {
+      if (!next) return Promise.resolve(false);
+      if (switching) return switching;
+      const epoch = generation;
+      const target = next;
+      const signal = controller.signal;
+      if (prepared && !usable(prepared)) {
+        discard(prepared);
+        prepared = null;
+      }
+      report("switching", "\u0110ang chuy\u1EC3n t\u1EADp\u2026", reason);
+      const notice = setTimeout(() => {
+        if (epoch === generation && switching) report("switching", "\u0110ang t\u1EA3i t\u1EADp m\u1EDBi, vui l\xF2ng ch\u1EDD\u2026", reason);
+      }, noticeMs);
+      const task = (async () => {
+        let candidate = null, lastCandidate = null;
+        try {
+          candidate = usable(prepared) ? prepared : warming ? await warming : null;
+          if (candidate) lastCandidate = candidate;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            if (signal.aborted || epoch !== generation) throw abortError();
+            let committing = false;
+            try {
+              if (!usable(candidate)) {
+                discard(candidate);
+                candidate = await limited(
+                  (s) => hooks.prepare(target, { signal: s, fresh: attempt > 0 }),
+                  signal,
+                  discard
+                );
+              }
+              lastCandidate = candidate;
+              const result = await limited((s) => hooks.activate(candidate, target, { signal: s }), signal);
+              if (signal.aborted || epoch !== generation) throw abortError();
+              const deferred = options.activateInCommit === true && result?.deferred === "persistent";
+              if (!deferred && (!result?.playing || result?.startedAt !== 0))
+                throw new Error("T\u1EADp m\u1EDBi ch\u01B0a x\xE1c nh\u1EADn ph\xE1t t\u1EEB \u0111\u1EA7u");
+              committing = true;
+              const committed = await limited(
+                (s) => hooks.commit?.(candidate, target, result, {
+                  signal: s,
+                  isCurrent: () => epoch === generation && !s.aborted
+                }),
+                signal,
+                void 0,
+                options.commitTimeoutMs ?? timeoutMs
+              );
+              if (deferred && committed?.confirmed !== true) throw new Error("Ch\u01B0a x\xE1c nh\u1EADn ngu\u1ED3n trong phi\xEAn ph\xE1t");
+              if (signal.aborted || epoch !== generation) throw abortError();
+              prepared = null;
+              report("playing", "\u0110\xE3 chuy\u1EC3n t\u1EADp", reason);
+              return true;
+            } catch (error) {
+              if (signal.aborted || error.name === "AbortError") throw error;
+              discard(candidate);
+              candidate = null;
+              prepared = null;
+              if (committing) throw error;
+              if (attempt) throw error;
+              report("refreshing", "\u0110ang l\u1EA5y l\u1EA1i ngu\u1ED3n ph\xE1t m\u1EDBi\u2026", reason);
+            }
+          }
+        } catch (error) {
+          if (epoch === generation && error.name !== "AbortError") {
+            hooks.rollback?.(candidate || lastCandidate);
+            report("error", "Kh\xF4ng chuy\u1EC3n \u0111\u01B0\u1EE3c t\u1EADp. Th\u1EED l\u1EA1i ho\u1EB7c quay v\u1EC1 t\u1EADp hi\u1EC7n t\u1EA1i.", reason);
+          }
+          discard(candidate);
+          return false;
+        } finally {
+          clearTimeout(notice);
+          if (epoch === generation) switching = null;
+        }
+      })();
+      switching = task;
+      return task;
+    }
+    function tick(media, key, target, tickOptions = {}) {
+      reset(key, target);
+      if (!next || !media || media.ad || media.prepared || switching || state.phase === "playing") return;
+      const duration = Number(media.duration);
+      const time = Number(media.currentTime);
+      const remaining = duration - time;
+      const valid = Number.isFinite(duration) && duration >= 600 && Number.isFinite(time) && time > 0 && remaining >= 0;
+      const autoThreshold = Number.isFinite(tickOptions.autoNextRemaining) ? tickOptions.autoNextRemaining : null;
+      const warmThreshold = Math.max(240, autoThreshold + 120);
+      if (valid && remaining <= warmThreshold && !warmAttempted && state.phase !== "error") warmup();
+      if (media.ended && !attemptedEnd) {
+        attemptedEnd = true;
+        go("ended");
+      } else if (autoThreshold !== null && tickOptions.autoNextEnabled !== false && valid && !media.paused && remaining <= autoThreshold && time >= 30 && !attemptedAuto && state.phase !== "error") {
+        attemptedAuto = true;
+        go("auto");
+      }
+    }
+    return {
+      reset,
+      warmup,
+      go,
+      tick,
+      cancel: () => reset("", null),
+      get state() {
+        return state;
+      },
+      get busy() {
+        return !!switching;
+      },
+      get prepared() {
+        return prepared;
+      }
+    };
+  }
+
+  // motchill/lib/episode-switch/support.js
+  var REFRESH_INTERVAL = 100;
+  function waitFor(check, signal) {
+    return new Promise((resolve, reject) => {
+      let timer = null, settled = false;
+      const finish = (settle, value) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(timer);
+        signal?.removeEventListener("abort", abort);
+        settle(value);
+      };
+      const abort = () => finish(reject, Object.assign(new Error("\u0110\xE3 h\u1EE7y t\u1EA3i t\u1EADp"), { name: "AbortError" }));
+      const tick = () => {
+        if (settled) return;
+        if (signal?.aborted) return abort();
+        try {
+          const value = check();
+          if (value) finish(resolve, value);
+        } catch (error) {
+          finish(reject, error);
+        }
+      };
+      signal?.addEventListener("abort", abort, { once: true });
+      timer = setInterval(tick, REFRESH_INTERVAL);
+      tick();
+    });
+  }
+  var continuesEpisode = (target) => ["server", "translation"].includes(target.intent);
+  function resumePosition(target, duration) {
+    const { resume } = target;
+    if (!continuesEpisode(target) || !(resume?.position > 0) || !Number.isFinite(resume.duration)) return 0;
+    if (Math.abs(duration - resume.duration) > Math.max(30, duration * 0.03)) return 0;
+    return Math.min(resume.position, Math.max(0, duration - 1));
+  }
+  var pressed = /* @__PURE__ */ new WeakMap();
+  var PRESS_INTERVAL = 2e3;
+  function pressPlay(adapter, doc) {
+    const button = adapter.playButton && doc?.querySelector(adapter.playButton);
+    if (!button || Date.now() - (pressed.get(button) || 0) < PRESS_INTERVAL) return;
+    pressed.set(button, Date.now());
+    button.click();
+  }
+  var MAX_PAGE_SIZE = 25e5;
+  async function readEpisodeSource({ sites: sites2, players }, request, isPlayable) {
+    const { url: url2, episode, preferredServer, fresh, signal } = request;
+    if (!sites2.fetch) return null;
+    try {
+      const response = await sites2.fetch(url2.href, { credentials: "same-origin", signal });
+      const html = response.ok ? await response.text() : "";
+      if (!html || html.length > MAX_PAGE_SIZE) return null;
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const page = sites2.read(doc, url2.href);
+      if (!page || !sites2.sameEpisode(episode, page)) return null;
+      const choices = players.serverChoices(doc, page.family);
+      let server = preferredServer ? choices.find((choice) => choice.key === preferredServer) : choices.find((choice) => choice.selected) || choices[0];
+      if (server && !server.source) server = choices.find(isPlayable) || server;
+      if (fresh) server = choices.find((choice) => isPlayable(choice) && choice.key !== server?.key) || server;
+      return server && isPlayable(server) ? { doc, page, server } : null;
+    } catch (error) {
+      if (error?.name === "AbortError") throw error;
+      return null;
+    }
+  }
+  function commitInPlace(player, { doc, page, server }, target) {
+    player.players.serverChoices(doc, page.family).find((choice) => choice.key === server.key)?.node.classList.add("btn-success");
+    player.switchedInPlace = true;
+    player.adoptEpisode({ page: { ...page, url: target.url }, server: server.key, sourceDoc: doc });
+  }
+
+  // motchill/lib/episode-switch/jw-playlist.js
+  var ERROR_GRACE = 1e3;
+  var isPlaylist = ({ kind, source = "" }) => /^https:\/\//i.test(source) && (kind === "m3u8" || /\.m3u8(?:[?#]|$)/i.test(source));
+  var quietly = (action, fallback) => {
+    try {
+      action();
+    } catch (_) {
+      fallback?.();
+    }
+  };
+  function pagePlayer(media) {
+    const id = media?.closest?.(".jwplayer")?.id;
+    const page = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+    try {
+      const api = id && typeof page.jwplayer === "function" ? page.jwplayer(id) : null;
+      return typeof api?.load === "function" ? api : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  async function prepareJwPlaylist(player, request) {
+    const jw = !player.currentFrame && !player.media?.frame && pagePlayer(player.media);
+    const source = jw && await readEpisodeSource(player, request, isPlaylist);
+    if (!source) return null;
+    const { target } = request;
+    const { source: file, subtitle } = source.server;
+    const validate = () => {
+      if (!player.shell?.isConnected || !player.media?.isConnected) throw new Error("Khung ph\xE1t tr\u1EF1c ti\u1EBFp \u0111\xE3 thay \u0111\u1ED5i");
+    };
+    return {
+      replacesSource: true,
+      validate,
+      async activate(signal, before) {
+        const { media } = player;
+        const sourceOf = () => media.currentSrc || media.src || "";
+        const previous = sourceOf();
+        const startedAt = Date.now();
+        const tracks = subtitle && [{ file: subtitle, label: "Ti\u1EBFng Vi\u1EC7t", kind: "captions", default: true }];
+        quietly(() => jw.off("error"));
+        jw.load([tracks ? { file, tracks } : { file }]);
+        quietly(() => {
+          jw.setMute?.(true);
+          jw.play?.(true)?.catch?.(() => {
+          });
+        });
+        await waitFor(() => {
+          validate();
+          if (Date.now() - startedAt > ERROR_GRACE && jw.getState?.() === "error")
+            throw new Error("Server c\u1EE7a t\u1EADp m\u1EDBi b\u1ECB l\u1ED7i");
+          const replaced = !previous || sourceOf() && sourceOf() !== previous || media.currentTime < 5;
+          const ready = media.readyState >= 2 && Number.isFinite(media.duration) && media.duration > 0;
+          return replaced && ready && jw.getPlaylistItem?.()?.file === file;
+        }, signal);
+        const position = resumePosition(target, media.duration);
+        quietly(
+          () => jw.seek?.(position),
+          () => media.currentTime = position
+        );
+        quietly(
+          () => jw.setMute?.(before.muted),
+          () => media.muted = before.muted
+        );
+        if (continuesEpisode(target) && before.paused)
+          quietly(
+            () => jw.pause?.(true),
+            () => media.pause()
+          );
+        else
+          quietly(
+            () => jw.play?.(true)?.catch?.(() => {
+            }),
+            () => media.play()?.catch?.(() => {
+            })
+          );
+        return { playing: true, startedAt: 0, resumedTo: position };
+      },
+      commit: () => commitInPlace(player, source, target)
+    };
+  }
+
+  // motchill/lib/episode-switch/managed-page.js
+  function createHiddenFrame(src) {
+    const frame = document.createElement("iframe");
+    Object.assign(frame.dataset, { mcManaged: "episode", mcRole: "prepared", mcStartZero: "1" });
+    frame.className = "mc-prepared";
+    frame.title = "Chu\u1EA9n b\u1ECB t\u1EADp ti\u1EBFp theo";
+    frame.allow = "autoplay; fullscreen; picture-in-picture";
+    frame.allowFullscreen = true;
+    frame.src = src;
+    return frame;
+  }
+  async function prepareManagedPage(player, request) {
+    const { sites: sites2, bridge, players } = player;
+    if (sites2.adapter().needsPageLoad) return null;
+    const { target, url: url2, episode, preferredServer, signal } = request;
+    const frame = createHiddenFrame(url2.href);
+    player.stage.append(frame);
+    let committed = false, remote = null, page = null, server = null;
+    const childDocument = () => {
+      try {
+        return frame.contentDocument;
+      } catch (_) {
+        return null;
+      }
+    };
+    const isPreferredServer = (doc, media) => !preferredServer || !doc || players.chosenServer(doc, sites2.detect(doc, target.url), media)?.key === preferredServer;
+    const provesServer = (media) => !server?.source || players.sourceProven(server, media);
+    function applyServer(doc, state) {
+      if (!doc || doc.readyState === "loading") return;
+      const choices = players.serverChoices(doc, sites2.detect(doc, target.url));
+      if (!choices.length) return;
+      const choice = choices.find(({ key }) => key === preferredServer);
+      if (!choice) throw new Error("T\u1EADp m\u1EDBi ch\u01B0a c\xF3 server \u0111ang ch\u1ECDn");
+      const { source = "", kind = "", selected, node } = choice;
+      if (selected) {
+        server = { source, kind, switchedFrom: null };
+        return;
+      }
+      if (!state?.mediaId && !source) return;
+      server = { source, kind, switchedFrom: state?.mediaId || "" };
+      node.click();
+    }
+    const stillOldServer = (state) => server && server.switchedFrom !== null && !server.source && (!server.switchedFrom || state?.mediaId === server.switchedFrom);
+    function readyEpisode() {
+      bridge.poll();
+      const candidate = bridge.getFrame(frame);
+      const state = candidate?.state;
+      const doc = childDocument();
+      if (!candidate) pressPlay(sites2.adapter(), doc);
+      if (preferredServer && !server) applyServer(doc, state);
+      if (preferredServer && !server) return false;
+      if (!provesServer(candidate) || stillOldServer(state)) return false;
+      if (state?.error) throw new Error("Ngu\u1ED3n ph\xE1t b\u1ECB l\u1ED7i");
+      if (!state?.managed || !state.page || !state.duration || state.readyState < 2 || state.ad) return false;
+      if (!sites2.sameEpisode(episode, state.page)) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB kh\xF4ng kh\u1EDBp phim/t\u1EADp/b\u1EA3n d\u1ECBch");
+      if (!isPreferredServer(doc, candidate)) return false;
+      remote = candidate;
+      page = state.page;
+      remote.muted = true;
+      remote.pause();
+      return true;
+    }
+    function validate() {
+      const current2 = frame.isConnected && bridge.getFrame(frame);
+      const state = current2?.state;
+      if (!current2 || current2 !== remote || !state?.managed || !state.page || !sites2.sameEpisode(page, state.page))
+        throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB \u0111\xE3 \u0111\u1ED5i phim/t\u1EADp ho\u1EB7c k\u1EBFt n\u1ED1i");
+      if (state.error || state.ad) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB \u0111\xE3 l\u1ED7i ho\u1EB7c \u0111\u1ED5i sang qu\u1EA3ng c\xE1o");
+      if (!provesServer(current2)) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB kh\xF4ng c\xF2n \u0111\xFAng server \u0111\xE3 ch\u1ECDn");
+      if (!isPreferredServer(childDocument(), current2)) throw new Error("Server chu\u1EA9n b\u1ECB \u0111\xE3 thay \u0111\u1ED5i");
+      return state;
+    }
+    try {
+      await waitFor(readyEpisode, signal);
+    } catch (error) {
+      frame.remove();
+      throw error;
+    }
+    return {
+      validate,
+      async activate(activeSignal) {
+        bridge.setRole(frame, "current");
+        remote.command("start-zero");
+        await waitFor(() => {
+          bridge.poll();
+          const state = validate();
+          return state.startedAtZero && !state.paused && !state.ad;
+        }, activeSignal);
+        const position = resumePosition(target, remote.duration);
+        if (position) {
+          remote.currentTime = position;
+          await waitFor(() => {
+            bridge.poll();
+            const state = validate();
+            return Math.abs(state.position - position) < 3 && !state.paused;
+          }, activeSignal);
+        }
+        return { playing: true, startedAt: 0, resumedTo: position };
+      },
+      commit(before) {
+        document.dispatchEvent(new Event("mc-before-server-change"));
+        before.media?.pause?.();
+        committed = true;
+        frame.dataset.mcPage = JSON.stringify(page);
+        frame.dataset.mcRole = "current";
+        frame.classList.remove("mc-prepared");
+        bridge.setRole(frame, "current");
+        const previous = player.showFrame(frame);
+        player.media = remote;
+        remote.muted = before.muted;
+        if (continuesEpisode(target) && before.paused) remote.pause();
+        player.adoptEpisode({
+          page: { ...page, url: target.url },
+          server: preferredServer,
+          sourceDoc: childDocument() || document
+        });
+        previous?.remove();
+      },
+      discard() {
+        if (committed) return;
+        try {
+          remote.muted = true;
+          remote.pause();
+        } catch (_) {
+        }
+        frame.remove();
+      }
+    };
+  }
+
+  // motchill/lib/episode-switch/player-frame.js
+  var START_MARK_LIFETIME = 4e3;
+  function keepStartMark(frame) {
+    setTimeout(() => {
+      delete frame.dataset.mcStartZero;
+    }, START_MARK_LIFETIME);
+  }
+  async function preparePlayerFrame(player, request) {
+    const { sites: sites2, bridge } = player;
+    const selector = sites2.adapter().embedFrame;
+    const frame = !player.currentFrame && player.media?.frame;
+    if (!selector || !frame?.matches?.(selector)) return null;
+    const isPlayer = ({ kind, source: source2 }) => kind === "embed" && !!source2 && sites2.knownEmbedPage(source2);
+    const source = await readEpisodeSource(player, request, isPlayer);
+    if (!source) return null;
+    const { target } = request;
+    return {
+      replacesSource: true,
+      validate() {
+        if (!player.shell?.isConnected || !frame.isConnected) throw new Error("Khung ph\xE1t tr\u1EF1c ti\u1EBFp \u0111\xE3 thay \u0111\u1ED5i");
+      },
+      async activate(signal, before) {
+        const previousMedia = player.media?.state?.mediaId;
+        frame.dataset.mcStartZero = "1";
+        frame.src = source.server.source;
+        const media = await waitFor(() => {
+          bridge.poll();
+          const remote = bridge.getFrame(frame);
+          if (!remote || previousMedia && remote.state.mediaId === previousMedia) return null;
+          if (remote.state.error) throw new Error("Server c\u1EE7a t\u1EADp m\u1EDBi b\u1ECB l\u1ED7i");
+          if (remote.state.ad) return null;
+          if (remote.duration > 0) return remote;
+          if (remote.state.initializable) remote.command("initialize-play-audible");
+          return null;
+        }, signal);
+        player.media = media;
+        const position = resumePosition(target, media.duration);
+        if (position) media.currentTime = position;
+        media.muted = before.muted;
+        if (continuesEpisode(target) && before.paused) media.pause();
+        else media.play();
+        return { playing: true, startedAt: 0, resumedTo: position };
+      },
+      commit() {
+        keepStartMark(frame);
+        commitInPlace(player, source, target);
+      }
+    };
+  }
+
+  // motchill/lib/episode-switch/site-link.js
+  async function prepareSiteLink(player, { target, url: url2, episode }) {
+    const { sites: sites2, bridge } = player;
+    const { spaEpisodeLinks, episodeLinks } = sites2.adapter();
+    if (!spaEpisodeLinks || player.currentFrame || continuesEpisode(target)) return null;
+    const link = [...document.querySelectorAll(episodeLinks)].find(
+      (a) => !a.closest(".mh-continue") && sites2.url(a.getAttribute("href"))?.href === url2.href
+    );
+    if (!link) return null;
+    const previous = player.media?.frame?.src || sites2.playerFrames()[0]?.src || "";
+    const currentRemote = () => {
+      const frame = sites2.playerFrames()[0];
+      return frame && bridge.getFrame(frame);
+    };
+    const resumePlayback = (remote, before) => {
+      remote.muted = before.muted;
+      if (!before.paused) remote.play()?.catch?.(() => {
+      });
+    };
+    return {
+      validate() {
+        if (!player.shell?.isConnected || !link.isConnected) throw new Error("Khung ph\xE1t ho\u1EB7c n\xFAt t\u1EADp \u0111\xE3 thay \u0111\u1ED5i");
+      },
+      async activate(signal, before) {
+        const oldFrame = sites2.playerFrames()[0];
+        if (oldFrame) oldFrame.dataset.mcStartZero = "1";
+        const previousMedia = player.media?.state?.mediaId;
+        link.click();
+        await waitFor(() => {
+          bridge.poll();
+          const page = sites2.read();
+          if (!page || !sites2.sameEpisode(episode, page)) return false;
+          const remote = currentRemote();
+          if (previousMedia && remote?.state?.mediaId === previousMedia) return false;
+          const replaced = !previous || remote?.frame.src && remote.frame.src !== previous;
+          if (!remote) pressPlay(sites2.adapter(), document);
+          if (!remote || !replaced || remote.state?.error || remote.state?.ad) return false;
+          if (remote.readyState >= 1 && Number.isFinite(remote.duration) && remote.duration > 0) {
+            resumePlayback(remote, before);
+            return true;
+          }
+          if (remote.state?.initializable) remote.command("initialize-play-audible");
+          return false;
+        }, signal);
+        return { playing: true, startedAt: 0, resumedTo: 0 };
+      },
+      commit(before) {
+        const remote = currentRemote();
+        if (remote) {
+          player.media = remote;
+          resumePlayback(remote, before);
+          keepStartMark(remote.frame);
+        }
+        player.adoptEpisode({ page: sites2.read() || { ...player.page, url: target.url } });
+      }
+    };
+  }
+
+  // motchill/lib/episode-switch/index.js
+  var STRATEGIES = [prepareJwPlaylist, preparePlayerFrame, prepareSiteLink, prepareManagedPage];
+  function createEpisodeSwitch(player) {
+    const { sites: sites2, players } = player;
+    let before = null;
+    function describe(target, { signal, fresh }) {
+      const url2 = sites2.url(target.url);
+      if (!url2 || url2.origin !== location.origin || !sites2.route(url2.href))
+        throw new Error("Kh\xF4ng c\xF3 \u0111\u01B0\u1EDDng d\u1EABn t\u1EADp h\u1EE3p l\u1EC7 tr\xEAn web n\xE0y");
+      if (!player.shell?.isConnected) throw new Error("Khung ph\xE1t \u0111\xE3 thay \u0111\u1ED5i");
+      if (fresh) url2.searchParams.set("_mc_refresh", String(Date.now()));
+      const { page } = player;
+      const changesLanguage = target.language && page.language && target.language !== page.language;
+      const doc = player.document;
+      const currentServer = () => player.selectedServer || players.chosenServer(doc, sites2.detect(doc, page.url), player.media)?.key || "";
+      return {
+        target,
+        url: url2,
+        episode: { ...page, ...target },
+        preferredServer: target.serverKey || (changesLanguage ? "" : currentServer()),
+        fresh,
+        signal
+      };
+    }
+    return {
+      async prepare(target, options) {
+        const request = describe(target, options);
+        for (const prepare of STRATEGIES) {
+          const candidate = await prepare(player, request);
+          if (candidate) return Object.assign(candidate, { target, committed: false });
+        }
+        throw new Error("Trang n\xE0y ch\u1EC9 chuy\u1EC3n t\u1EADp \u0111\u01B0\u1EE3c b\u1EB1ng c\xE1ch t\u1EA3i trang m\u1EDBi");
+      },
+      activate(candidate, _target, { signal }) {
+        candidate.validate();
+        const { media } = player;
+        before || (before = { media, muted: !!media?.muted, paused: media?.paused !== false });
+        return candidate.activate(signal, before);
+      },
+      commit(candidate, _target, _result, { signal, isCurrent }) {
+        if (signal.aborted || !isCurrent()) throw Object.assign(new Error("T\xE1c v\u1EE5 \u0111\xE3 thay \u0111\u1ED5i"), { name: "AbortError" });
+        candidate.validate();
+        candidate.committed = true;
+        candidate.commit(before);
+        before = null;
+      },
+      /** @returns true when the page is being left for the target episode. */
+      rollback(candidate) {
+        const old = before;
+        before = null;
+        if (candidate?.replacesSource || candidate?.committed) {
+          location.assign(candidate.target.url);
+          return true;
+        }
+        if (old?.media) {
+          old.media.muted = old.muted;
+          if (!old.paused) old.media.play()?.catch(() => {
+          });
+        }
+        return false;
+      },
+      discard: (candidate) => candidate.discard?.(),
+      forget() {
+        before = null;
+      }
+    };
+  }
+
+  // motchill/lib/gesture-layer.js
+  var DOUBLE_TAP = 300;
+  var HOLD_DELAY = 450;
+  var svg = (paths, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  var icons = {
+    back: svg('<path d="M11 7l-5 5 5 5"/><path d="M17 7l-5 5 5 5"/>'),
+    forward: svg('<path d="M7 7l5 5-5 5"/><path d="M13 7l5 5-5 5"/>'),
+    next: svg('<path d="M6 6l9 6-9 6z"/><path d="M18 6v12"/>'),
+    triangle: '<svg viewBox="0 0 10 12" width="9" height="12" aria-hidden="true"><path d="M0 0L10 6L0 12z" fill="currentColor"/></svg>'
+  };
+  function createGestureLayer({ tipHost, isLocked, onLockedTap }) {
+    let down = null, lastTap = null, timer = null, held = null, originalRate = 1, holdTip = null, tipTimer = null, lockedTapTimer = null;
+    function tell(text2, keep = false, options = {}) {
+      const host = tipHost();
+      if (!host) return;
+      let tip = host.querySelector(".mc-player-tip");
+      if (!tip) {
+        tip = document.createElement("div");
+        tip.className = "mc-player-ui mc-player-tip";
+        host.append(tip);
+      }
+      tip.className = "mc-player-ui mc-player-tip " + (options.kind || "");
+      tip.style.left = options.left || "50%";
+      tip.style.top = options.top || "50%";
+      tip.textContent = text2;
+      if (options.icon) tip.insertAdjacentHTML(options.before ? "afterbegin" : "beforeend", options.icon);
+      tip.hidden = false;
+      void tip.offsetWidth;
+      tip.classList.add("mc-tip-on");
+      clearTimeout(tipTimer);
+      if (!keep)
+        tipTimer = setTimeout(() => {
+          tip.hidden = true;
+        }, 700);
+      return tip;
+    }
+    function stopHold() {
+      clearTimeout(timer);
+      timer = null;
+      if (held) {
+        held.playbackRate = originalRate;
+        held = null;
+        if (holdTip?.classList.contains("mc-fast")) holdTip.hidden = true;
+        holdTip = null;
+      }
+    }
+    function cancel() {
+      down = null;
+      stopHold();
+    }
+    function wire(target, getMedia) {
+      if (target.dataset.mcGesturesBound) return;
+      target.dataset.mcGesturesBound = "1";
+      let blockFollow = false, gestureTarget = null, pressedButton = null;
+      const stop = (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      for (const event of ["touchstart", "touchend", "mousedown", "mouseup", "click", "dblclick"])
+        target.addEventListener(
+          event,
+          (e) => {
+            const button = e.target.closest?.(".mc-player-ui");
+            if (button && !blockFollow) {
+              if (e.type === "click" && e.detail > 0 && pressedButton !== button) stop(e);
+              return;
+            }
+            if (isLocked() || e.target.closest?.(".mc-gesture-surface") || blockFollow && (e.target === gestureTarget || gestureTarget?.contains?.(e.target)))
+              stop(e);
+          },
+          { capture: true, passive: false }
+        );
+      const control = (e) => e.target.closest?.(
+        "[data-rp-ui],button,a,input,select,textarea,.jw-controlbar,.jw-settings-menu,.jw-plugin,.jw-rightclick,.jw-info-overlay,.jw-shortcuts-tooltip,#controls,[data-plyr],.vjs-control-bar,.art-bottom,.art-controls,.art-progress,.art-control,.art-settings,.art-contextmenus,.mc-player-ui"
+      );
+      target.addEventListener(
+        "pointerdown",
+        (e) => {
+          const elapsed = lastTap ? Date.now() - lastTap.at : Infinity;
+          const repeat = lastTap?.target === target && elapsed >= 0 && elapsed <= DOUBLE_TAP;
+          if (e.button > 0 || e.isPrimary === false) return;
+          pressedButton = e.target.closest?.(".mc-player-ui");
+          if (pressedButton && !repeat) {
+            blockFollow = false;
+            return;
+          }
+          if (control(e) && !repeat && !isLocked()) {
+            blockFollow = false;
+            return;
+          }
+          gestureTarget = e.target;
+          stopHold();
+          const video = getMedia();
+          if (!video) return;
+          blockFollow = !!repeat || isLocked();
+          down = {
+            pointer: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            at: Date.now(),
+            target,
+            held: false,
+            repeat
+          };
+          if (blockFollow) stop(e);
+          if (repeat) return;
+          timer = setTimeout(() => {
+            if (!down || video.paused) return;
+            down.held = true;
+            held = video;
+            originalRate = video.playbackRate || 1;
+            blockFollow = true;
+            video.playbackRate = 2;
+            holdTip = tell("2x", true, {
+              kind: "mc-fast",
+              left: "50%",
+              top: "12%",
+              icon: '<span class="mc-chevrons">' + icons.triangle.repeat(3) + "</span>"
+            });
+          }, HOLD_DELAY);
+        },
+        true
+      );
+      target.addEventListener(
+        "pointerup",
+        (e) => {
+          if (!down || down.pointer !== e.pointerId || down.target !== target) return;
+          const press = down;
+          down = null;
+          stopHold();
+          if (press.held) {
+            stop(e);
+            lastTap = null;
+            return;
+          }
+          if (press.repeat) {
+            clearTimeout(lockedTapTimer);
+            const bounds = (e.target.closest?.(".mc-gesture-surface") || target).getBoundingClientRect();
+            const fraction = (e.clientX - bounds.left) / bounds.width;
+            const side = fraction < 0.4 ? -1 : fraction > 0.6 ? 1 : 0;
+            const video = getMedia();
+            if (side && video && Number.isFinite(video.duration)) {
+              video.currentTime = Math.max(0, Math.min(video.duration - 0.1, video.currentTime + side * 10));
+              tell("10s", false, {
+                kind: "mc-skip " + (side > 0 ? "mc-forward" : "mc-back"),
+                left: side > 0 ? "78%" : "22%",
+                top: "40%",
+                icon: side > 0 ? icons.forward : icons.back,
+                before: side < 0
+              });
+            }
+            stop(e);
+          } else {
+            if (isLocked()) {
+              stop(e);
+              clearTimeout(lockedTapTimer);
+              lockedTapTimer = setTimeout(onLockedTap, DOUBLE_TAP);
+            } else if (e.target.closest?.(".mc-gesture-surface")) getMedia()?.command?.("reveal-controls");
+          }
+          lastTap = { target, at: Date.now() };
+        },
+        true
+      );
+      target.addEventListener(
+        "pointercancel",
+        () => {
+          down = null;
+          stopHold();
+        },
+        true
+      );
+      target.addEventListener(
+        "dblclick",
+        (e) => {
+          if (!control(e)) stop(e);
+        },
+        true
+      );
+      target.addEventListener(
+        "contextmenu",
+        (e) => {
+          if (!control(e)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        },
+        true
+      );
+    }
+    for (const event of ["pointerup", "pointercancel"])
+      addEventListener(
+        event,
+        (e) => {
+          if (!down || e.pointerId !== down.pointer) return;
+          if (event === "pointerup" && down.target.contains(e.target)) return;
+          down = null;
+          lastTap = null;
+          stopHold();
+        },
+        true
+      );
+    addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) cancel();
+    });
+    return { wire, cancel, tell };
+  }
+
+  // motchill/lib/history-resume.js
+  function lookupMotchillHistoryProgress(target, options = {}) {
+    return new Promise((resolve) => {
+      const id = crypto.randomUUID();
+      let timer, settled = false, claimed = false;
+      const cancel = () => finish({ status: "cancelled" });
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        options.pending?.delete(cancel);
+        document.removeEventListener("mc-history-resume-response", response);
+        options.signal?.removeEventListener("abort", cancel);
+        resolve(result);
+      };
+      const received = (value) => {
+        if (value === null) return finish({ status: "missing" });
+        if (value && Number.isFinite(value.position) && value.position >= 0 && Number.isFinite(value.duration) && value.duration > 0 && value.position < value.duration) {
+          finish({ status: "found", value: { position: value.position, duration: value.duration } });
+        } else finish({ status: "error" });
+      };
+      const response = (event) => {
+        let result;
+        try {
+          result = JSON.parse(event.detail);
+        } catch (_) {
+          return;
+        }
+        if (result?.id !== id) return;
+        if (result.error) finish({ status: "error" });
+        else received(result.value);
+      };
+      document.addEventListener("mc-history-resume-response", response);
+      options.pending?.add(cancel);
+      options.signal?.addEventListener("abort", cancel, { once: true });
+      if (options.signal?.aborted) {
+        cancel();
+        return;
+      }
+      timer = setTimeout(() => {
+        const present = claimed || document.getElementById("mh-style") || document.readyState === "loading";
+        finish({ status: options.lookupProgress || present ? "timeout" : "unavailable" });
+      }, options.lookupTimeout ?? 800);
+      if (options.lookupProgress) {
+        try {
+          Promise.resolve(options.lookupProgress(target)).then(received, () => finish({ status: "error" }));
+        } catch (_) {
+          finish({ status: "error" });
+        }
+      } else
+        claimed = !document.dispatchEvent(
+          new CustomEvent("mc-history-resume-request", {
+            cancelable: true,
+            detail: JSON.stringify({ id, info: target })
+          })
+        );
+    });
+  }
+
+  // motchill/lib/outro-options.js
+  function outroOptions(preferences, info) {
+    const film = info && filmKeyFromContext({ film: info.film, slug: info.slug, url: info.url });
+    const remaining = film ? preferences.getOutroRemaining(film) : null;
+    if (remaining === null) return {};
+    return { autoNextRemaining: remaining, autoNextEnabled: preferences.get(film).autoSkipOutro };
+  }
+
+  // motchill/lib/next-provider-navigation.js
+  function createMotchillNextProviderNavigation(sites2, bridge, players, fullscreen, hooks = {}) {
+    let active = false, shell = null, currentMedia = null, identity = "", override = null, disposed = false, lastURL = "";
+    let buttonClasses = null;
+    let rollback = null, clicked = null, transferring = false, recovering = null;
+    const state = () => sites2.nextProviderState();
+    const page = () => sites2.read();
+    const skipPreferences = createSkipPreferences(window);
+    const key = () => {
+      const source = state();
+      return [
+        location.href,
+        source?.frame.src,
+        source?.episode.id,
+        source && bridge.getFrame(source.frame)?.state.mediaId
+      ].join("|");
+    };
+    const ready = (remote) => remote?.state?.customCapable === true && remote.state.nativeEnhanced === true && remote.readyState >= 2 && remote.duration > 0 && !remote.state.ad && !remote.state.error;
+    const current2 = (candidate) => candidate.frame.isConnected && candidate.frame.src === candidate.src && bridge.getFrame(candidate.frame) === candidate.remote && candidate.remote.state.customCapable === true && candidate.remote.state.nativeEnhanced === true && !candidate.remote.state.ad && !candidate.remote.state.error && !!candidate.mediaId && candidate.remote.state.mediaId === candidate.mediaId;
+    const wait = (check, signal) => new Promise((resolve, reject) => {
+      let timer;
+      const finish = (fn, value) => {
+        clearInterval(timer);
+        signal.removeEventListener("abort", abort);
+        fn(value);
+      };
+      const abort = () => finish(reject, Object.assign(new Error("\u0110\xE3 h\u1EE7y chuy\u1EC3n ngu\u1ED3n"), { name: "AbortError" }));
+      const tick = () => {
+        if (signal.aborted) return abort();
+        try {
+          bridge.poll();
+          const value = check();
+          if (value) finish(resolve, value);
+        } catch (error) {
+          finish(reject, error);
+        }
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      timer = setInterval(tick, 100);
+      tick();
+    });
+    function report(value) {
+      if (!clicked?.isConnected) return;
+      if (["switching", "refreshing"].includes(value.phase)) {
+        clicked.disabled = true;
+        clicked.textContent = "\u0110ang chuy\u1EC3n\u2026";
+      } else if (value.phase === "error") {
+        clicked.disabled = false;
+        clicked.textContent = "Ch\u01B0a \u0111\u1ED5i \u0111\u01B0\u1EE3c ngu\u1ED3n \xB7 Th\u1EED l\u1EA1i";
+      } else {
+        clicked.disabled = false;
+        clicked.textContent = clicked.dataset.mcNativeLabel || "";
+      }
+    }
+    const machine = createMotchillEpisodeMachine(
+      {
+        onState: report,
+        async prepare(target, { signal }) {
+          const original = state(), sourcePage = page(), route = sites2.route(target.url, "nextjs"), targetURL = sites2.url(target.url);
+          if (!original || !sourcePage || !shell?.isConnected || targetURL?.origin !== location.origin || route?.slug !== sourcePage.slug)
+            throw new Error("\u0110\u01B0\u1EDDng d\u1EABn t\u1EADp kh\xF4ng h\u1EE3p l\u1EC7");
+          const choices = original.data.movie.episodes.filter(
+            (ep) => ep && ep.slug === route.episode && ep.type === "m3u8"
+          );
+          let server = target.server || original.episode.server;
+          if (target.serverKey) {
+            const choice = players.serverChoices().find((item) => item.key === target.serverKey);
+            if (!choice) throw new Error("Kh\xF4ng t\xECm th\u1EA5y server");
+            server = choice.label;
+          }
+          if (target.language && sites2.translationKey(server) !== target.language) {
+            const matches2 = [
+              ...new Set(
+                choices.filter((ep) => sites2.translationKey(ep.server) === target.language).map((ep) => ep.server)
+              )
+            ];
+            if (matches2.length !== 1) throw new Error("H\xE3y ch\u1ECDn \u0111\xFAng server cho b\u1EA3n d\u1ECBch");
+            server = matches2[0];
+          }
+          const matches = choices.filter((ep) => ep.server === server);
+          if (matches.length !== 1) throw new Error("Ch\u01B0a c\xF3 t\u1EADp tr\xEAn server \u0111ang ch\u1ECDn");
+          const episode = matches[0], src = new URL("/embed/" + episode.id, original.source).href;
+          if (!sites2.knownEmbedPage(src)) throw new Error("Ngu\u1ED3n nh\xFAng ch\u01B0a c\u1EA5p quy\u1EC1n");
+          if (target.intent === "server" && !target.historySelection && sites2.translationKey(server) !== sourcePage.language) {
+            document.dispatchEvent(new Event("mc-before-server-change"));
+            const before = key(), media = currentMedia, mediaId = media?.state?.mediaId;
+            const stored = await lookupMotchillHistoryProgress(
+              {
+                ...sourcePage,
+                ...target,
+                server,
+                language: sites2.translationKey(server),
+                episodeKey: sites2.episodeKey(route.episode)
+              },
+              { signal }
+            );
+            if (signal.aborted || key() !== before || currentMedia !== media || media?.state?.mediaId !== mediaId || state()?.episode.id !== original.episode.id)
+              throw new Error("Ngu\u1ED3n \u0111\xE3 \u0111\u1ED5i trong l\xFAc \u0111\u1ECDc l\u1ECBch s\u1EED");
+            if (!["found", "missing", "unavailable"].includes(stored.status))
+              throw new Error("Ch\u01B0a \u0111\u1ECDc \u0111\u01B0\u1EE3c l\u1ECBch s\u1EED b\u1EA3n d\u1ECBch. H\xE3y th\u1EED l\u1EA1i");
+            if (stored.status === "found") target.resume = stored.value;
+          }
+          const frame = document.createElement("iframe");
+          frame.className = original.frame.className + " mc-native-prepared";
+          frame.title = "Chu\u1EA9n b\u1ECB ngu\u1ED3n phim";
+          frame.dataset.mcManaged = "provider";
+          frame.dataset.mcRole = "prepared";
+          frame.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
+          frame.allowFullscreen = true;
+          frame.referrerPolicy = original.frame.referrerPolicy || "strict-origin-when-cross-origin";
+          frame.src = src;
+          shell.append(frame);
+          const candidate = { frame, src, episode, target, sourceKey: key(), remote: null, activated: false };
+          const abort = () => {
+            if (!candidate.activated) frame.remove();
+          };
+          signal.addEventListener("abort", abort, { once: true });
+          try {
+            await wait(() => {
+              if (key() !== candidate.sourceKey) throw new Error("Trang \u0111\xE3 \u0111\u1ED5i ngu\u1ED3n");
+              const remote = bridge.getFrame(frame);
+              if (remote?.state?.error) throw new Error("Ngu\u1ED3n t\u1EADp b\u1ECB l\u1ED7i");
+              if (!ready(remote) || remote.state.role !== "prepared") return false;
+              candidate.remote = remote;
+              candidate.mediaId = remote.state.mediaId;
+              remote.muted = true;
+              remote.pause();
+              return true;
+            }, signal);
+            return candidate;
+          } catch (error) {
+            frame.remove();
+            throw error;
+          } finally {
+            signal.removeEventListener("abort", abort);
+          }
+        },
+        async activate(candidate, _target, { signal }) {
+          if (!current2(candidate) || key() !== candidate.sourceKey) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB \u0111\xE3 \u0111\u1ED5i");
+          const persistent = !!(currentMedia?.state.localPresentation && currentMedia?.state.nativeEnhanced && currentMedia?.state.playlist);
+          rollback = {
+            media: currentMedia,
+            muted: !!currentMedia?.muted,
+            paused: !!currentMedia && currentMedia.paused !== false,
+            persistent
+          };
+          if (persistent) return { deferred: "persistent" };
+          bridge.setRole(candidate.frame, "current");
+          candidate.remote.command("start-zero");
+          await wait(() => {
+            if (!current2(candidate)) throw new Error("Ngu\u1ED3n kh\xF4ng c\xF2n s\u1EB5n s\xE0ng");
+            return candidate.remote.state.startedAtZero && !candidate.remote.paused;
+          }, signal);
+          const resume = candidate.target.resume;
+          if (resume && ["server", "translation"].includes(candidate.target.intent) && Number.isFinite(resume.position) && resume.position >= 0 && Number.isFinite(resume.duration) && Math.abs(resume.duration - candidate.remote.duration) <= Math.max(30, candidate.remote.duration * 0.03)) {
+            const position = Math.min(resume.position, candidate.remote.duration - 1);
+            candidate.remote.currentTime = position;
+            await wait(() => {
+              if (!current2(candidate)) throw new Error("Ngu\u1ED3n \u0111\xE3 thay \u0111\u1ED5i");
+              return Math.abs(candidate.remote.currentTime - position) < 3;
+            }, signal);
+          }
+          return { playing: true, startedAt: 0 };
+        },
+        async commit(candidate, target, result, operation) {
+          if (operation.signal.aborted || !operation.isCurrent() || !current2(candidate) || key() !== candidate.sourceKey)
+            throw new Error("T\xE1c v\u1EE5 kh\xF4ng c\xF2n hi\u1EC7n h\xE0nh");
+          const old = state()?.frame;
+          if (!old) throw new Error("Khung c\u0169 \u0111\xE3 \u0111\u1ED5i");
+          if (result?.deferred === "persistent") {
+            const original = currentMedia, previousFile = original?.state.playlist?.file, provider = candidate.remote.state.provider, playlist = candidate.remote.state.playlist;
+            if (!original?.state.localPresentation || !original.state.nativeEnhanced || !previousFile || !playlist || !provider || provider.movieId !== original.state.provider?.movieId || provider.season !== original.state.provider?.season || provider.id !== String(candidate.episode.id) || provider.server !== candidate.episode.server)
+              throw new Error("Ngu\u1ED3n kh\xF4ng c\xF9ng phim/m\xF9a/server");
+            document.dispatchEvent(new Event("mc-before-server-change"));
+            transferring = true;
+            old.dataset.mcManaged = "provider";
+            bridge.setRole(old, "current");
+            old.dataset.mcRole = "prepared";
+            const resume = target.resume, compatible = resume && ["server", "translation"].includes(target.intent) && Number.isFinite(resume.position) && Number.isFinite(resume.duration) && Math.abs(resume.duration - candidate.remote.duration) <= Math.max(30, candidate.remote.duration * 0.03);
+            try {
+              await original.replaceMedia(
+                {
+                  playlist,
+                  provider,
+                  position: compatible ? resume.position : 0,
+                  paused: ["server", "translation"].includes(target.intent) && !!rollback?.paused,
+                  muted: rollback?.muted ?? false,
+                  volume: Number.isFinite(original.volume) ? original.volume : 1
+                },
+                operation.signal
+              );
+              if (operation.signal.aborted || !operation.isCurrent() || old.src !== original.session.src)
+                throw Object.assign(new Error("\u0110\xE3 h\u1EE7y chuy\u1EC3n t\u1EADp"), { name: "AbortError" });
+              const route = sites2.route(target.url, "nextjs");
+              old.dataset.mcProviderSource = old.src;
+              old.dataset.mcProviderPath = route.path;
+              old.dataset.mcProviderId = String(candidate.episode.id);
+              old.dataset.mcProviderFile = playlist.file;
+              History.prototype[target.pop ? "replaceState" : "pushState"].call(
+                history,
+                { ...history.state, mcNativeEpisode: true },
+                "",
+                target.url
+              );
+              old.dataset.mcRole = "current";
+              old.dataset.mcStartZero = target.historySelection ? "0" : "1";
+              currentMedia = original;
+              candidate.remote.pause();
+              candidate.remote.muted = true;
+              candidate.frame.remove();
+              candidate.activated = true;
+              try {
+                sessionStorage.setItem("active-server-" + state().data.movie.slug, candidate.episode.server);
+                sessionStorage.setItem("active-server-type", "m3u8");
+              } catch {
+              }
+              const info2 = page();
+              document.title = info2.title + " \xB7 " + info2.episode;
+              document.dispatchEvent(new CustomEvent("mc-episode-changed", { detail: info2 }));
+              syncButtons();
+              rollback = null;
+              override = null;
+              identity = key();
+              lastURL = location.href;
+              bridge.poll();
+              hooks.poll?.(currentMedia, identity);
+              return { confirmed: true };
+            } catch (error) {
+              recovering = { frame: old, remote: original, file: previousFile };
+              if (original.state.playlist?.file === previousFile && !original.state.changing) {
+                old.dataset.mcRole = "current";
+                recovering = null;
+              }
+              throw error;
+            } finally {
+              transferring = false;
+            }
+          }
+          document.dispatchEvent(new Event("mc-before-server-change"));
+          rollback?.media?.pause();
+          bridge.setRole(old, "prepared");
+          old.dataset.mcRole = "prepared";
+          old.hidden = true;
+          old.style.display = "none";
+          candidate.frame.classList.remove("mc-native-prepared");
+          candidate.frame.dataset.mcRole = "current";
+          candidate.frame.dataset.mcStartZero = target.historySelection ? "0" : "1";
+          candidate.frame.title = "Tr\xECnh ph\xE1t phim";
+          candidate.activated = true;
+          bridge.setRole(candidate.frame, "current");
+          currentMedia = candidate.remote;
+          currentMedia.muted = rollback?.muted ?? false;
+          if (["server", "translation"].includes(target.intent) && rollback?.paused) currentMedia.pause();
+          History.prototype[target.pop ? "replaceState" : "pushState"].call(
+            history,
+            { ...history.state, mcNativeEpisode: true },
+            "",
+            target.url
+          );
+          if (old.dataset.mcManaged === "provider") old.remove();
+          else {
+            old.dataset.mcManaged = "provider";
+            old.dataset.mcNativeRetired = "1";
+          }
+          try {
+            sessionStorage.setItem("active-server-" + state().data.movie.slug, candidate.episode.server);
+            sessionStorage.setItem("active-server-type", "m3u8");
+          } catch {
+          }
+          const info = page();
+          document.title = info.title + " \xB7 " + info.episode;
+          document.dispatchEvent(new CustomEvent("mc-episode-changed", { detail: info }));
+          syncButtons();
+          rollback = null;
+          override = null;
+          identity = key();
+          lastURL = location.href;
+          bridge.poll();
+          hooks.poll?.(currentMedia, identity);
+        },
+        // A persistent child owns its rollback, including Pause/audio. Parent
+        // commands here could unmute or resume an unconfirmed intermediate source.
+        rollback() {
+          if (rollback?.media && !rollback.persistent) {
+            rollback.media.muted = rollback.muted;
+            if (!rollback.paused) rollback.media.play()?.catch(() => {
+            });
+          }
+          rollback = null;
+        },
+        discard(candidate) {
+          if (!candidate.activated) {
+            try {
+              if (candidate.remote) {
+                candidate.remote.muted = true;
+                candidate.remote.pause();
+              }
+            } catch {
+            }
+            candidate.frame.remove();
+          }
+        }
+      },
+      { commitTimeoutMs: 45e3, activateInCommit: true }
+    );
+    const style = document.createElement("style");
+    style.dataset.mcNativeNavigation = "1";
+    style.textContent = ".mc-native-prepared{position:fixed!important;left:-10000px!important;top:0!important;width:640px!important;height:360px!important;opacity:0!important;pointer-events:none!important}.player-frame-stable:fullscreen{width:100vw!important;height:100vh!important;padding:0!important;background:#000}";
+    function syncButtons() {
+      const current3 = state(), nodes = sites2.nextProviderButtons();
+      if (!current3 || !nodes.length) return;
+      const label = (node) => node.dataset.mcNativeLabel || node.textContent.trim();
+      if (!buttonClasses) {
+        const selected = nodes.find((node) => label(node) === current3.episode.server), other = nodes.filter((node) => label(node) !== current3.episode.server);
+        if (selected && other.length && other.every((node) => node.className === other[0].className) && selected.className !== other[0].className)
+          buttonClasses = { active: selected.className, idle: other[0].className };
+      }
+      for (const node of nodes) {
+        const selected = label(node) === current3.episode.server;
+        node.setAttribute("aria-pressed", String(selected));
+        if (buttonClasses) node.className = selected ? buttonClasses.active : buttonClasses.idle;
+      }
+    }
+    function poll() {
+      if (transferring) return true;
+      if (recovering) {
+        const { frame, remote, file } = recovering;
+        if (!frame.isConnected || frame.src !== remote.session.src) recovering = null;
+        else if (remote.state.playlist?.file === file && !remote.state.changing) {
+          frame.dataset.mcRole = "current";
+          recovering = null;
+        }
+      }
+      const source = state();
+      if (!source) {
+        if (active) {
+          machine.cancel();
+          identity = "";
+          active = false;
+        }
+        return false;
+      }
+      active = true;
+      shell = source.frame.parentElement;
+      if (!style.isConnected) (document.head || document.documentElement).append(style);
+      const newKey = key();
+      const sameEpisode2 = identity && identity.split("|").slice(0, 3).join("|") === newKey.split("|").slice(0, 3).join("|");
+      const keepError = !!sameEpisode2 && machine.state.phase === "error";
+      if (identity && identity !== newKey && !keepError) {
+        machine.cancel();
+        override = null;
+      }
+      if (!keepError) identity = newKey;
+      lastURL = location.href;
+      syncButtons();
+      currentMedia = bridge.getFrame(source.frame) || null;
+      if (currentMedia) hooks.poll?.(currentMedia, newKey);
+      if (!machine.busy && (!keepError || currentMedia?.ended)) {
+        const info = page(), target = override || info?.next;
+        machine.tick(
+          {
+            currentTime: currentMedia?.currentTime,
+            duration: currentMedia?.duration,
+            paused: currentMedia?.paused !== false,
+            ended: currentMedia?.ended,
+            ad: currentMedia?.state.ad
+          },
+          keepError ? identity : newKey,
+          target,
+          outroOptions(skipPreferences, info)
+        );
+      }
+      return true;
+    }
+    async function transitionTo(target, reason = "manual") {
+      if (!state() || machine.busy) return false;
+      override = { ...target, intent: target.intent || reason };
+      machine.reset(key(), override);
+      const success = await machine.go(reason);
+      override = null;
+      return success;
+    }
+    function goNext(reason = "manual") {
+      if (!machine.busy) clicked = null;
+      const info = page();
+      return info?.next ? transitionTo(info.next, reason) : Promise.resolve(false);
+    }
+    function toggleFullscreen() {
+      return shell ? fullscreen.toggle(shell) : Promise.resolve("unavailable");
+    }
+    document.addEventListener(
+      "click",
+      (event) => {
+        const source = state();
+        if (!source || !active) return;
+        const button = sites2.nextProviderButtons().find((node) => node === event.target || node.contains(event.target));
+        if (button) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const server = button.dataset.mcNativeLabel || button.textContent.trim();
+          if (server === source.episode.server || machine.busy) return;
+          clicked = button;
+          button.dataset.mcNativeLabel = server;
+          const historySelection = button.dataset.mcHistoryResume === "1";
+          transitionTo(
+            {
+              ...page(),
+              server,
+              historySelection,
+              resume: historySelection ? null : { position: currentMedia?.currentTime, duration: currentMedia?.duration },
+              language: sites2.translationKey(server),
+              intent: "server"
+            },
+            "server"
+          );
+          return;
+        }
+        const link = event.target.closest?.("a[href]");
+        if (!link || link.closest(".mh-continue") || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0 || link.target === "_blank")
+          return;
+        const target = sites2.url(link.href), route = target && sites2.route(target.href, "nextjs"), info = page();
+        if (target?.origin !== location.origin || route?.slug !== info.slug || route.episode === source.episode.slug)
+          return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        transitionTo({ url: target.href, server: source.episode.server, language: info.language }, "manual");
+      },
+      true
+    );
+    addEventListener(
+      "message",
+      (event) => {
+        if (active && ["NEXT_EPISODE", "CHANGE_EPISODE"].includes(event.data?.type)) {
+          event.stopImmediatePropagation();
+        }
+      },
+      true
+    );
+    addEventListener(
+      "popstate",
+      (event) => {
+        if (!active || !lastURL) return;
+        const destination = location.href, before = sites2.route(lastURL, "nextjs"), after = sites2.route(destination, "nextjs");
+        if (!before || !after || before.slug !== after.slug) return;
+        event.stopImmediatePropagation();
+        machine.cancel();
+        override = null;
+        History.prototype.replaceState.call(history, history.state, "", lastURL);
+        const current3 = state();
+        if (current3)
+          transitionTo(
+            {
+              url: destination,
+              server: current3.episode.server,
+              language: sites2.translationKey(current3.episode.server),
+              pop: true
+            },
+            "pop"
+          );
+      },
+      true
+    );
+    addEventListener("pagehide", (event) => {
+      machine.cancel();
+      if (!event.persisted) {
+        disposed = true;
+        style.remove();
+      }
+    });
+    return {
+      poll,
+      goNext,
+      transitionTo,
+      toggleFullscreen,
+      machine,
+      get active() {
+        return active && !disposed;
+      },
+      get shell() {
+        return shell;
+      },
+      get media() {
+        return currentMedia;
+      }
+    };
+  }
+
+  // motchill/lib/outer-controls.js
+  function syncOuterControls({ sites: sites2, players }, doc, page, { keepHandlers }) {
+    const childFamily = sites2.detect(doc, page.url);
+    const source = players.serverContainer(doc, childFamily);
+    const outer = players.serverContainer(document);
+    if (source && outer && source !== outer) {
+      outer.dataset.mcServerContainer = childFamily;
+      const originals = players.serverChoices(document, childFamily), used = /* @__PURE__ */ new Set();
+      let previous = null;
+      for (const choice of players.serverChoices(doc, childFamily)) {
+        const original = originals.find((item) => !used.has(item) && item.key === choice.key) || originals.find((item) => !used.has(item) && item.label === choice.label);
+        const node = (original?.label === choice.label ? original.node : choice.node).cloneNode(true);
+        for (const el of [node, ...node.querySelectorAll("*")]) {
+          for (const attr of [...el.attributes])
+            if (/^on/i.test(attr.name) && !(keepHandlers && el === node && original?.node.getAttribute(attr.name) === attr.value))
+              el.removeAttribute(attr.name);
+        }
+        node.className = choice.node.className;
+        for (const attr of [...choice.node.attributes])
+          if (attr.name.startsWith("data-")) node.setAttribute(attr.name, attr.value);
+        node.dataset.mcServerKey = choice.key;
+        node.setAttribute("aria-pressed", String(choice.selected));
+        if (choice.node.hasAttribute("aria-selected")) node.setAttribute("aria-selected", String(choice.selected));
+        if (original) {
+          used.add(original);
+          original.node.replaceWith(node);
+        } else if (previous) previous.after(node);
+        else outer.append(node);
+        previous = node;
+      }
+      for (const item of originals) if (!used.has(item)) item.node.remove();
+    }
+    const selector = sites2.adapter(childFamily).episodeLinks;
+    if (selector) {
+      const selectedRoute = sites2.route(page.url, childFamily);
+      const original = [...document.querySelectorAll(selector)].filter((a) => !a.closest(".mh-continue"));
+      for (const link of original) {
+        const parsed = sites2.route(link.href, childFamily);
+        if (parsed && sites2.sameFilm(page, parsed))
+          link.classList.toggle("current", !!selectedRoute && parsed.episode === selectedRoute.episode);
+      }
+    }
+    document.dispatchEvent(new CustomEvent("mc-player-controls-updated", { detail: page }));
+  }
+
+  // motchill/lib/sites/core/url.js
   function url(value, base = location.href) {
-    if (value == null || String(value).trim() === '') return null;
-    try { const result = new URL(value, base); return /^https?:$/.test(result.protocol) ? result : null; }
-    catch (e) { return null; }
+    if (value == null || String(value).trim() === "") return null;
+    try {
+      const result = new URL(value, base);
+      return /^https?:$/.test(result.protocol) ? result : null;
+    } catch (e) {
+      return null;
+    }
   }
-  let authorizedParentOrigin = '';
-  const trustedParent = (value) => {
-    const parsed = url(value);
-    return parsed && !parsed.username && !parsed.password
-      && (isMotchill(parsed.hostname) || embedHosts.has(parsed.hostname)) ? parsed.origin : '';
-  };
-  // Live NEXT chain: fcloud.live/cinema/... -> player.phimapi.com/player/...
-  // sets referrerpolicy="no-referrer". Only these observed player routes may
-  // wait for parent authorization; a top-level external player stays disabled.
+
+  // motchill/lib/sites/core/hosts.js
+  var shards = (prefix, suffix, count = 30) => Array.from({ length: count }, (_, i) => `${prefix}${i + 1}.${suffix}`);
+  var EMBED_PROVIDERS = [
+    { hosts: ["fcloud.live"], path: /^\/cinema\//, match: ["https://fcloud.live/cinema/*"] },
+    { hosts: ["player.phimapi.com"], path: /^\/player\/?$/, match: ["https://player.phimapi.com/player/*"] },
+    { hosts: ["maztoycdn.xyz"], path: /^\/watch\//, match: ["https://maztoycdn.xyz/watch/*"] },
+    { hosts: ["player.cbplay.cc"], path: /^\/embed\//, match: ["https://player.cbplay.cc/embed/*"] },
+    { hosts: ["player.cloudbeta.win"], path: /^\/embed\//, match: ["https://player.cloudbeta.win/embed/*"] },
+    { hosts: ["cdn.loadvid.com"], path: /^\/videos\/play\//, match: ["https://cdn.loadvid.com/videos/play/*"] },
+    { hosts: ["embed13.streamc.xyz"], path: /^\/.+/, match: ["https://embed13.streamc.xyz/*"] },
+    // Stream Panel R25 (JW). Shard numbers rotate per film.
+    {
+      hosts: ["embed.streamc.xyz", ...shards("embed", "streamc.xyz")],
+      path: /^\/embed\.php$/,
+      match: ["https://*.streamc.xyz/embed.php*"]
+    },
+    // VSMOV (JW + origin.js). motchillbi.biz used 23 different shards on 2026-12-22.
+    {
+      hosts: [...shards("v", "streamvsmov.com"), ...shards("s", "streamvsmov.com")],
+      path: /^\/video\//,
+      match: ["https://*.streamvsmov.com/video/*"]
+    },
+    // Relay of motchillhd.io; holds the chosen server in #embed-frame.
+    { hosts: ["api.phimhay.lat"], path: /^\/player\/?$/, match: ["https://api.phimhay.lat/player*"] },
+    { hosts: ["playembed.vip"], path: /^\/player\//, match: ["https://playembed.vip/player/*"] },
+    // JW player of motchillhh.net.
+    { hosts: ["vn2data.com"], path: /^\/play\//, match: ["https://vn2data.com/play/*"] },
+    // Only a real player route counts: this origin also serves unrelated pages.
+    {
+      hosts: ["api.clubc.live"],
+      path: /^\/embed\/[1-9]\d*\/?$/,
+      match: ["https://api.clubc.live/embed/*"],
+      playerRoutesOnly: true
+    }
+  ];
+  var providerFor = (hostname) => EMBED_PROVIDERS.find((provider) => provider.hosts.includes(hostname));
+  var embedHosts = new Set(EMBED_PROVIDERS.flatMap((provider) => provider.hosts));
+  var isMotchill = (host) => /(^|\.)[^.]*motchill[^.]*\./i.test(host);
   function knownEmbedPage(value = location.href) {
     const parsed = url(value);
     if (!parsed || parsed.username || parsed.password) return false;
-    const paths = {
-      'fcloud.live': /^\/cinema\//, 'player.phimapi.com': /^\/player\/?$/,
-      'maztoycdn.xyz': /^\/watch\//, 'player.cbplay.cc': /^\/embed\//, 'player.cloudbeta.win': /^\/embed\//,
-      'cdn.loadvid.com': /^\/videos\/play\//, 'embed13.streamc.xyz': /^\/.+/,
-      'embed.streamc.xyz': /^\/embed\.php$/, 'embed1.streamc.xyz': /^\/embed\.php$/, 'embed12.streamc.xyz': /^\/embed\.php$/, 'embed2.streamc.xyz': /^\/embed\.php$/,
-      'embed11.streamc.xyz': /^\/embed\.php$/, 'embed10.streamc.xyz': /^\/embed\.php$/, 'embed14.streamc.xyz': /^\/embed\.php$/, 'embed15.streamc.xyz': /^\/embed\.php$/, 'embed18.streamc.xyz': /^\/embed\.php$/,
-      'v2.streamvsmov.com': /^\/video\//, 'v3.streamvsmov.com': /^\/video\//, 'v4.streamvsmov.com': /^\/video\//, 'v6.streamvsmov.com': /^\/video\//,
-      'v8.streamvsmov.com': /^\/video\//, 'v9.streamvsmov.com': /^\/video\//, 'v10.streamvsmov.com': /^\/video\//, 'v11.streamvsmov.com': /^\/video\//,
-      'v12.streamvsmov.com': /^\/video\//, 'v13.streamvsmov.com': /^\/video\//, 'v14.streamvsmov.com': /^\/video\//, 'v15.streamvsmov.com': /^\/video\//,
-      'api.clubc.live': /^\/embed\/[1-9]\d*\/?$/,
-    };
-    return !!paths[parsed.hostname]?.test(parsed.pathname);
+    return !!providerFor(parsed.hostname)?.path.test(parsed.pathname);
+  }
+  function isPlayerSource(target) {
+    if (isMotchill(target.hostname)) return true;
+    const provider = providerFor(target.hostname);
+    return !!provider && (!provider.playerRoutesOnly || knownEmbedPage(target.href));
+  }
+  function trustedParentOrigin(value) {
+    const parsed = url(value);
+    if (!parsed || parsed.username || parsed.password) return "";
+    return isMotchill(parsed.hostname) || embedHosts.has(parsed.hostname) ? parsed.origin : "";
   }
   function mediaSourceMatches(actual, expected) {
     const source = url(actual), target = url(expected);
     if (!source || !target || source.username || source.password || target.username || target.password) return false;
     if (source.href === target.href) return true;
-    // Signed first-party Motchill embeds (e.g. a.motchill.rip/embed/4/239784?ts=...&sig=...)
-    // rotate their HMAC timestamp query; identity is origin + /embed/<sv>/<id>.
-    if (source.origin === target.origin && source.pathname === target.pathname
-      && isMotchill(source.hostname) && /^\/embed\/\d+\/\d+\/?$/.test(source.pathname)) return true;
-    // Captured fcloud -> phimapi wrapper declares the exact m3u8 in one `url`
-    // parameter while JW exposes a blob currentSrc. No generic query decoding,
-    // substring checks, repeated params or unrelated player hosts are evidence.
-    if (source.origin !== 'https://player.phimapi.com' || !/^\/player\/?$/.test(source.pathname)
-      || source.searchParams.getAll('url').length !== 1) return false;
-    const declared = url(source.searchParams.get('url'));
+    if (source.origin === target.origin && source.pathname === target.pathname && isMotchill(source.hostname) && /^\/embed\/\d+\/\d+\/?$/.test(source.pathname))
+      return true;
+    if (source.origin !== "https://player.phimapi.com" || !/^\/player\/?$/.test(source.pathname) || source.searchParams.getAll("url").length !== 1)
+      return false;
+    const declared = url(source.searchParams.get("url"));
     return !!declared && !declared.username && !declared.password && declared.href === target.href;
   }
-  function parentOrigin() { return authorizedParentOrigin || trustedParent(document.referrer); }
-  function allowedContext() {
-    if (isMotchill(location.hostname)) return true;
-    return window.top !== window && embedHosts.has(location.hostname) && !!parentOrigin();
+
+  // motchill/lib/sites/core/dom.js
+  var ROLE_ATTR = "data-mc-role";
+  var ROLES = Object.freeze({ CURRENT: "current", PREPARED: "prepared" });
+  var text = (node) => node ? node.textContent.trim() : "";
+  function isPrepared(el) {
+    if (!el) return false;
+    if (el.state?.prepared || el.state?.role === ROLES.PREPARED) return true;
+    const node = el.frame || el;
+    return !!(typeof node.closest === "function" && node.closest(`[${ROLE_ATTR}="${ROLES.PREPARED}"]`));
   }
-  function runWhenAllowed(start) {
-    const tag = 'motchill-context-v1';
-    let started = false, pending = '', retry = null;
-    const begin = () => {
-      if (started) return;
-      started = true; clearInterval(retry); pending = '';
-      start();
-    };
-    // This responder is dormant until this very document has been authorized.
-    // An arbitrary window or a changed/non-player iframe cannot authorize a child.
-    window.addEventListener('message', (event) => {
-      const data = event.data;
-      if (!data || data.tag !== tag || typeof data.token !== 'string' || !/^[a-f0-9-]{16,100}$/.test(data.token)) return;
-      if (data.type === 'ready' && allowedContext()) {
-        const frame = [...document.querySelectorAll('iframe[src]')].find((node) => node.contentWindow === event.source);
-        const target = frame && url(frame.getAttribute('src'));
-        if (!frame?.isConnected || !target || !knownEmbedPage(target.href) || target.origin !== event.origin) return;
-        frame.contentWindow.postMessage({ tag, type: 'hello', token: data.token }, target.origin);
-      } else if (data.type === 'hello' && !started && pending && data.token === pending
-        && window.top !== window && event.source === window.parent && !document.referrer
-        && knownEmbedPage() && trustedParent(event.origin)) {
-        authorizedParentOrigin = event.origin;
-        begin();
+  function visible(el) {
+    if (!el?.isConnected || el.closest('[hidden],[aria-hidden="true"]')) return false;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+    }
+    return true;
+  }
+  function findVideo(doc = document) {
+    return [
+      ...doc.querySelectorAll(
+        "#player video,#jwplayer video,.jwplayer video,#player-wrapper video,#dooplay_player_response video,video"
+      )
+    ].find(
+      (v) => visible(v) && !isPrepared(v) && !v.closest(
+        '.jw-flag-ads,[data-ad],.ads-banner,.apx-trailer-player,#fake_jwplayer,[id*="trailer"],#tvc-container,#tvc-video'
+      ) && !/\/wp-content\/ADS\//i.test(v.currentSrc || v.src || v.getAttribute("src") || "")
+    ) || null;
+  }
+  function playerFrames(doc = document, pageUrl = location.href) {
+    return [
+      ...doc.querySelectorAll(
+        "#player iframe,#videoFrame,#embed-frame,#player-wrapper iframe,#dooplay_player_response iframe,#embed-player,.player-ratio iframe,.watch-player-viewport iframe,iframe.watch-player-embed,main iframe,iframe[allowfullscreen]"
+      )
+    ].filter((el) => {
+      const target = url(el.getAttribute("src"), pageUrl);
+      return visible(el) && !isPrepared(el) && target && isPlayerSource(target) && !el.closest(".ads-banner,.apx-trailer-player");
+    });
+  }
+
+  // motchill/lib/sites/core/text.js
+  var normalize = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  var translationKey = (value) => {
+    const languages = [
+      ...new Set(
+        (normalize(value).match(/thuyet-minh|long-tieng|vietsub|phu-de/g) || []).map(
+          (key) => key === "phu-de" ? "vietsub" : key
+        )
+      )
+    ];
+    return languages.length === 1 ? languages[0] : "";
+  };
+  var cleanOriginal = (value) => String(value || "").replace(/\s+/g, " ").replace(/\s*\(\s*(?:19|20)\d{2}\s*\)\s*$/, "").trim();
+  var extractTitleYear = (...values) => {
+    for (const v of values) {
+      const m = String(v || "").match(/\(\s*(19\d{2}|20\d{2})\s*\)/);
+      if (m) return m[1];
+    }
+    return "";
+  };
+  var extractSeason = (...values) => {
+    const joined = normalize(values.filter(Boolean).join(" "));
+    return joined.match(/(?:^|-)(?:phan|season|part)-(\d{1,3})(?:-|$)/)?.[1] || "";
+  };
+  var safeDecode = (value) => {
+    try {
+      return decodeURIComponent(value);
+    } catch (_) {
+      return value;
+    }
+  };
+  function episodeKey(value) {
+    const normalized = normalize(value);
+    if (/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?(?:full|full-hd|hoan-tat|movie)(?:-(?:sv|src)-.*|-\d{4,})?$/.test(
+      normalized
+    ))
+      return "full";
+    const match = normalized.match(/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?0*(\d+)(?:-(?:sv|src)-.*|-\d{4,})?$/);
+    return match ? "ep:" + Number(match[1]) : "special:" + normalized;
+  }
+  function filmSlug(value) {
+    return normalize(value).replace(/-(?:thuyet-minh|long-tieng|vietsub)$/, "").replace(/-\d{10}(?:\d{3})?$/, "");
+  }
+
+  // motchill/lib/sites/core/servers.js
+  var SELECTED_CLASSES = ["btn-success", "btn-active", "active", "is-active", "on"];
+  var isMarkedSelected = (node) => node.getAttribute("aria-selected") === "true" || node.getAttribute("aria-pressed") === "true" || SELECTED_CLASSES.some((name) => node.classList.contains(name));
+  var serverLabel = (node) => node.getAttribute("data-apx-translation-kind") || node.getAttribute("data-apx-server-label") || text(node.querySelector(".title")) || text(node);
+  function labelledServers(doc, selector, { accepts = () => true, labelOf = serverLabel, sourceOf = () => "" } = {}) {
+    return [...doc.querySelectorAll(selector || ":not(*)")].filter((node) => !node.closest(".mc-translations")).map((node) => {
+      const label = labelOf(node);
+      return { node, label, language: translationKey(label) };
+    }).filter((entry) => entry.language && accepts(entry.label)).map((entry) => ({ ...entry, selected: isMarkedSelected(entry.node), source: sourceOf(entry.label) }));
+  }
+  function translationServers(adapter, doc = document, pageUrl) {
+    const resolvedUrl = pageUrl || url(doc.URL)?.href || url(doc.location?.href)?.href || location.href;
+    return adapter.servers.translations ? adapter.servers.translations(doc, resolvedUrl) : labelledServers(doc, adapter.servers.buttons);
+  }
+  function currentServerLanguage(adapter, doc, pageUrl) {
+    const choices = translationServers(adapter, doc, pageUrl);
+    const selected = choices.filter((entry) => entry.selected);
+    if (selected.length === 1) return selected[0].language;
+    return choices.length === 1 ? choices[0].language : "";
+  }
+
+  // motchill/lib/player-servers.js
+  function createPlayerServers(sites2) {
+    const pageUrlOf = (doc) => sites2.url(doc.location?.href)?.href || location.href;
+    const buttonLabel = (node) => String(
+      node.dataset.mcNativeLabel || node.getAttribute("data-apx-server-label") || node.querySelector(".title")?.textContent || node.textContent || ""
+    ).replace(/\s+/g, " ").trim();
+    function serverChoices(doc = document, siteId, media) {
+      const rules = sites2.adapter(siteId, doc).servers;
+      const native = rules.nodes ? rules.nodes(doc) : [...doc.querySelectorAll(rules.buttons || ":not(*)")];
+      const nodes = /* @__PURE__ */ new Set([...native, ...doc.querySelectorAll("[data-mc-server-key]")]);
+      const pageUrl = pageUrlOf(doc);
+      const mediaSources = [media?.state?.mediaId, media?.currentSrc, media?.src, media?.frame?.src].filter(Boolean);
+      const choices = [];
+      for (const node of nodes) {
+        const label = rules.label?.(node) || buttonLabel(node);
+        if (!label || node.closest(".mc-translations") || rules.accepts && !rules.accepts(label, node, doc)) continue;
+        const kind = node.dataset.type || node.dataset.apxProvider || rules.kind?.(doc) || "";
+        const declared = node.dataset.link || node.dataset.src || rules.source?.(node, label, doc, pageUrl) || "";
+        const source = sites2.url(declared, pageUrl)?.href;
+        choices.push({
+          // data-id/data-post chứa ID tập nên không được dùng để đối chiếu tập sau.
+          key: node.dataset.mcServerKey || [sites2.normalize(label), node.dataset.source || "", kind, node.dataset.srv || ""].join("|"),
+          label,
+          node,
+          source,
+          subtitle: node.dataset.subtitle ? sites2.url(node.dataset.subtitle, pageUrl)?.href || "" : "",
+          kind,
+          selected: rules.selected?.(node, doc) ?? isMarkedSelected(node),
+          weakSelected: node.classList.contains("current"),
+          matchesMedia: !!source && mediaSources.includes(source)
+        });
       }
-    });
-    if (allowedContext()) { begin(); return; }
-    if (window.top === window || document.referrer || !knownEmbedPage()) return;
-    pending = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join('-');
-    const ask = () => window.parent.postMessage({ tag, type: 'ready', token: pending }, '*');
-    retry = setInterval(ask, 1000); ask();
+      return choices;
+    }
+    function chosenServer(doc = document, siteId, media) {
+      const choices = serverChoices(doc, siteId, media);
+      for (const evidence of ["selected", "matchesMedia", "weakSelected"]) {
+        const matches = choices.filter((choice) => choice[evidence]);
+        if (matches.length === 1) return matches[0];
+      }
+      return choices.length === 1 ? choices[0] : null;
+    }
+    function serverContainer2(doc = document, siteId) {
+      const rules = sites2.adapter(siteId, doc).servers;
+      if (rules.container) return rules.container(doc);
+      const nodes = serverChoices(doc, siteId).map((choice) => choice.node);
+      for (const selector of rules.containers?.split(",") || []) {
+        const candidate2 = doc.querySelector(selector);
+        if (candidate2 && nodes.some((node) => candidate2.contains(node))) return candidate2;
+      }
+      let candidate = nodes[0]?.parentElement;
+      while (candidate && !nodes.every((node) => candidate.contains(node))) candidate = candidate.parentElement;
+      return candidate && !/^(BODY|HTML|MAIN)$/.test(candidate.tagName) ? candidate : null;
+    }
+    function selectServer(key, doc = document, siteId, force = false) {
+      const choice = serverChoices(doc, siteId).find((item) => item.key === key);
+      if (!choice) return null;
+      if (force || !choice.selected) choice.node.click();
+      return choice;
+    }
+    const canLock = (doc = document, siteId) => sites2.adapter(siteId, doc).lockable && !!doc.querySelector(".jwplayer video");
+    function sourceProven(choice, media) {
+      if (!choice?.source || !media) return false;
+      const frames = [
+        media.frame?.src,
+        ...Array.isArray(media.state?.sourceFrames) ? media.state.sourceFrames : []
+      ].filter(Boolean);
+      if (/^(?:m3u8|hls|mp4)$/i.test(choice.kind || "") && frames.some((value) => {
+        const frame = sites2.url(value);
+        return frame && (sites2.embedHosts.has(frame.hostname) || sites2.isMotchill(frame.hostname) && /^\/embed\//.test(frame.pathname));
+      }))
+        return false;
+      const actual = [media.state?.mediaSource, media.state?.mediaId, media.currentSrc, media.src, ...frames].filter(
+        Boolean
+      );
+      return actual.some((value) => sites2.mediaSourceMatches(value, choice.source));
+    }
+    return { serverChoices, chosenServer, serverContainer: serverContainer2, selectServer, canLock, sourceProven };
   }
-  function detect(doc = document, pageUrl = location.href) {
-    const path = url(pageUrl)?.pathname || '';
-    // Chỉ đọc pathname của asset: host có thể đổi hoặc chuyển sang CDN.
-    // Host/query chứa tên framework không phải bằng chứng source.
-    const sources = [...doc.querySelectorAll('script[src],link[href]')]
-      .map((el) => url(el.getAttribute('src') || el.getAttribute('href'), pageUrl)?.pathname || '').join('\n');
-    const episodeLinks = [...doc.querySelectorAll('.list-episode a[href]')]
-      .map((el) => url(el.getAttribute('href'), pageUrl)?.pathname || '');
-    // Dẫn chứng live 2026-11-12: https://motchill.garden/intro/quan-an-dem-nhung-cau-chuyen-o-tokyo-phan-3/
-    if (/\/plugins\/apiphim\/|\/themes\/xemphim\//.test(sources) || doc.querySelector('.apx-site-header')) return families.APIPHIM;
-    // Dẫn chứng live: https://motchillkd.net/phim-le/allen/ (theme motchill2, DooPlay).
-    // https://motchillsc.mom/ + /phim-bo/… + /tap-phim/…-tap-1 (2026-11-21): the same DooPlay 2.5
-    // under a renamed theme folder. Theme folder names are deployment choices; the
-    // contract is DooPlay's own enqueue handle on its own asset path (pathname only).
-    const dooAsset = [...doc.querySelectorAll('link#dooplay-css[href],script#dt_main_ajax-js[src]')].some((el) => {
-      const asset = url(el.getAttribute('href') || el.getAttribute('src'), pageUrl)?.pathname || '';
-      return el.id === 'dooplay-css' ? /\/themes\/[^/]+\/assets\/css\/front\.style\.min\.css$/.test(asset)
-        : /\/themes\/[^/]+\/assets\/js\/front\.ajax\.min\.js$/.test(asset);
-    });
-    if (/\/themes\/motchill2\//.test(sources) || dooAsset || doc.querySelector('.dooplay_player,#dooplay_player_response')) return families.DOO;
-    // Dẫn chứng live: https://motchillv.fun/phim/thuong-cong-chua/tap-1 (Yii + MyUI).
-    if (/\/themes\/motchill\/.*yii\.js/.test(sources) || doc.querySelector('.myui-header__top')) return families.MYUI;
-    // Dẫn chứng live 2026-11-21: https://motchillfv.help/ + /phim/100-ngay-lua-doi/ + /xem-phim/100-ngay-lua-doi-tap-1/?sv=vietsub-1 (theme chibiflix).
-    if (/\/themes\/chibiflix\//.test(sources) || doc.body?.classList.contains('wp-theme-chibiflix')) return families.CHIBIFLIX;
-    // Dẫn chứng live: https://motchille.com.mx/phim/thuong-cong-chua-1792794601/k-tap-01
-    // Domain cũ trong README: https://motchilln.fm/, https://motchillt.app/ (hiện lỗi DNS).
-    const nextRuntime = /\/_next\//.test(sources) || !!doc.querySelector('#__NEXT_DATA__');
-    // https://motchill68.tv/ + /xem-phim/thuong-cong-chua?tap=1 (2026-11-13).
-    // Durable application shell; the same framework has a different episode schema/route.
-    if (nextRuntime && doc.querySelector('#site-root.site-with-catfish')) return families.NEXT_REVIVE;
-    // Next.js dùng cho nhiều website. Kết hợp runtime với nhận dạng ứng dụng,
-    // layout phim hoặc schema RSC mà adapter thực sự đọc; không dùng domain.
-    const nextApp = [...doc.querySelectorAll('meta[name="application-name"],meta[property="og:site_name"]')]
-      .some((el) => /^motchill/i.test(normalize(el.getAttribute('content'))));
-    const nextLayout = doc.querySelector('main#main-content') && [...doc.querySelectorAll('a[href]')]
-      .some((el) => /^\/phim\/[^/]+(?:\/[^/]+)?\/?$/.test(url(el.getAttribute('href'), pageUrl)?.pathname || ''));
-    if (nextRuntime && (nextApp || nextLayout || nextData(doc, pageUrl)
-      .some((data) => data.movie?.slug && (Array.isArray(data.episodeVariants) || Array.isArray(data.serverEpisodes))))) return families.NEXT;
-    // Dẫn chứng lưu trong source/README: https://motchillsa.com/xem-phim/thuong-cong-chua/tap-01-sv-0/
-    // Domain đã ngừng DNS khi khảo sát 2026-11-12; giữ adapter hồi quy, không ghi là test live.
-    if (/^\/xem-phim\/[^/]+\/[^/]+\/?$/.test(path)
-      && episodeLinks.some((entry) => /^\/xem-phim\/[^/]+\/[^/]+\/?$/.test(entry))) return families.CLASSIC;
-    // Dẫn chứng live: https://motchillcu.mx/phim/thuong-cong-chua/tap-1-sv-0
-    // Cùng source: https://motchillt.si/, https://motchillr.biz/, https://motchillnn.com/ (MotchillTV).
-    if (/\/themes\/ophim-theme-motchill[^/]*\//.test(sources)
-      || (/\/themes\/motchill\//.test(sources) && (doc.querySelector('.streaming-server,#player-video,.list-episode,.list-films') || episodeLinks.some((entry) => /^\/[^/]+\/tap-[^/]+\/?$/i.test(entry))))
-      || (doc.querySelector('.tip-change-server,.server-episode-block,.phoneContent')
-        && episodeLinks.some((entry) => /^\/(?:phim\/)?[^/]+\/[^/]+\/?$/.test(entry)))) return families.OPHIM;
-    // Wrapper là kiểu nhúng, không phải một framework. Chỉ nhận iframe trang Motchill,
-    // không coi iframe quảng cáo/YouTube/trình phát m3u8 là bản web gốc.
-    if ([...doc.querySelectorAll('iframe[src]')].some((el) => {
-      const target = url(el.getAttribute('src'), pageUrl);
-      return target && isMotchill(target.hostname) && /\/(?:xem-phim|phim|play)\//.test(target.pathname);
-    })) return families.WRAPPER;
-    return families.UNKNOWN;
-  }
-  function adapter(family, doc = document, pageUrl = location.href) {
-    const resolved = family || detect(doc, pageUrl);
-    switch (resolved) {
-      // Mỗi case có URL dẫn chứng ở detector phía trên; thêm family mới tại đây.
-      case families.CLASSIC: return ophimAdapter(resolved, doc, pageUrl); // motchillsa.com (source cũ)
-      case families.OPHIM: return ophimAdapter(resolved, doc, pageUrl); // motchillcu.mx, motchillt.si
-      case families.NEXT: return nextAdapter(doc, pageUrl); // motchille.com.mx
-      case families.NEXT_REVIVE: return reviveAdapter(doc, pageUrl); // motchill68.tv; route/schema, never hostname
-      case families.APIPHIM: return apiPhimAdapter(doc, pageUrl); // motchill.garden
-      case families.DOO: return dooAdapter(doc, pageUrl); // motchillkd.net, motchillsc.mom
-      case families.MYUI: return myuiAdapter(doc, pageUrl); // motchillv.fun
-      case families.CHIBIFLIX: return chibiflixAdapter(doc, pageUrl); // motchillfv.help
-      case families.WRAPPER: return baseAdapter(resolved, [{ selector: 'main', position: 'prepend' }, { selector: 'body', position: 'prepend' }], '', doc, pageUrl); // iframe Motchill được xác minh
-      default: return baseAdapter(families.UNKNOWN, [{ selector: 'main', position: 'prepend' }, { selector: 'body', position: 'prepend' }], '', doc, pageUrl); // Không đoán source chưa biết
+
+  // motchill/lib/player-styles.js
+  var PLAYER_CSS = `
+.mc-shell{position:relative!important;isolation:isolate;background:#000;min-height:180px;aspect-ratio:16/9;width:100%;overflow:hidden;box-sizing:border-box!important}
+.mc-shell:fullscreen{width:100vw!important;height:100vh!important;min-height:0!important;max-width:none!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;aspect-ratio:auto!important;box-sizing:border-box!important}
+.mc-shell:fullscreen::before,.mc-shell:fullscreen::after{display:none!important;content:none!important;padding:0!important}
+.mc-shell:not(.mc-shell-page)>.mc-media-host,.mc-player-stage>iframe[data-mc-managed]{width:100%!important;height:100%!important;position:absolute!important;inset:0!important;border:0!important}
+.mc-shell video{max-width:100%;max-height:100%}
+.mc-shell,.jwplayer,#player-wrap,.plyr,.video-js,.art-video-player{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.jwplayer .jw-display-icon-rewind,.jwplayer .jw-display-icon-next{display:none!important}
+.mc-player-stage{position:absolute;inset:0;pointer-events:none}
+.mc-player-stage>iframe:not(.mc-prepared),.mc-player-stage>button,.mc-player-stage>.mc-gesture-surface{pointer-events:auto}
+.mc-player-stage>.mc-prepared{position:fixed!important;left:-10000px!important;top:0!important;width:640px!important;height:360px!important;opacity:0!important;pointer-events:none!important}
+.mc-shell.mc-shell-page{isolation:auto;background:transparent;min-height:0;aspect-ratio:auto;overflow:visible}
+.mc-shell-page>.mc-player-stage{inset:auto}
+.mc-shell-page:fullscreen{background:#000}
+.mc-shell-page:fullscreen>.mc-player-stage,.mc-shell-page:fullscreen>.mc-media-host{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important}
+.mc-shell-page:fullscreen>:not(.mc-player-stage):not(.mc-media-host):not(script):not(style){display:none!important}
+.mc-player-ui{position:absolute!important;z-index:2147483000!important;color:#fff!important;font:500 14px sans-serif!important}
+button.mc-player-ui{border:.5px solid rgba(255,255,255,.28)!important;border-radius:999px!important;background:rgba(255,255,255,.12)!important;backdrop-filter:blur(10px) saturate(140%);-webkit-backdrop-filter:blur(10px) saturate(140%);padding:6px 14px!important;cursor:pointer!important;touch-action:manipulation}
+.mc-next-action{right:16px;bottom:64px;display:flex;align-items:center;gap:6px;white-space:nowrap;animation:mc-pop-in .25s ease-out}
+button.mc-player-lock{left:48px;top:50%;width:48px;height:48px;padding:0!important;display:flex;align-items:center;justify-content:center;border-radius:50%!important;transform:translateY(-50%);opacity:0;pointer-events:none;transition:opacity .2s}
+.mc-player-lock svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button.mc-player-lock{background:rgba(0,0,0,.3)!important;border:.5px solid rgba(255,255,255,.35)!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+.mc-player-lock.mc-lock-visible{opacity:1;pointer-events:auto}
+.mc-locked .jw-controls,.mc-locked .jw-controlbar,.mc-locked .jw-settings-menu,.mc-locked .jw-icon-display{display:none!important}
+.mc-locked .mc-gesture-surface{inset:0!important}
+.mc-player-status{left:12px;right:12px;top:58px;padding:8px;background:#151515dd;border-radius:6px;pointer-events:none}
+.mc-player-retry{left:12px;top:112px}.mc-player-back{left:110px;top:112px}
+.mc-player-tip{transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.12);backdrop-filter:blur(10px) saturate(140%);-webkit-backdrop-filter:blur(10px) saturate(140%);border:.5px solid rgba(255,255,255,.28);white-space:nowrap;pointer-events:none;transition:opacity .2s}
+.mc-player-tip.mc-skip.mc-tip-on{animation:mc-pop .25s ease-out}
+.mc-player-tip.mc-forward.mc-tip-on svg{animation:mc-nudge-right .35s ease-out}
+.mc-player-tip.mc-back.mc-tip-on svg{animation:mc-nudge-left .35s ease-out}
+.mc-chevrons{display:flex}.mc-chevrons svg{margin-left:-1px;opacity:.3;animation:mc-run 1s ease-in-out infinite}
+.mc-chevrons svg:nth-child(2){animation-delay:.15s}.mc-chevrons svg:nth-child(3){animation-delay:.3s}
+@keyframes mc-pop-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes mc-pop{from{transform:translate(-50%,-50%) scale(.85)}60%{transform:translate(-50%,-50%) scale(1.04)}to{transform:translate(-50%,-50%) scale(1)}}
+@keyframes mc-nudge-right{from{transform:translateX(-4px);opacity:.3}to{transform:none;opacity:1}}@keyframes mc-nudge-left{from{transform:translateX(4px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes mc-run{0%,100%{opacity:.3;transform:translateX(0)}35%{opacity:1;transform:translateX(2px)}}
+.mc-gesture-surface{position:absolute;inset:48px 0 62px;z-index:2147482999;touch-action:manipulation;background:transparent}
+.mc-player-ui[hidden],.mc-gesture-surface[hidden]{display:none!important}
+.mc-player-stage[data-mc-custom="1"]>.mc-next-action,.mc-player-stage[data-mc-custom="1"]>.mc-player-lock,.mc-player-stage[data-mc-custom="1"]>.mc-gesture-surface{display:none!important}
+html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important}
+.mc-managed-path{display:block!important;position:static!important;padding:0!important;margin:0!important;width:100%!important;height:100%!important;min-height:0!important;max-width:none!important}
+.mc-managed-path>:not(.mc-managed-path):not(.mc-managed-target):not(script):not(style){display:none!important}
+.mc-managed-target{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;z-index:100!important}
+`;
+
+  // motchill/lib/prepare-media.js
+  var warmups = /* @__PURE__ */ new WeakMap();
+  function prepareMedia(video) {
+    if (!video || video.closest(".jw-flag-ads,[data-ad]")) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.preload = "auto";
+    if (video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0) {
+      if (!video.paused) video.pause();
+      return;
+    }
+    const root = video.closest(".jwplayer");
+    const pageWin = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+    let player, jwReady = false;
+    try {
+      if (root?.id && typeof pageWin.jwplayer === "function") player = pageWin.jwplayer(root.id);
+      jwReady = player && typeof player.getState === "function" && player.getState() && typeof player.setMute === "function" && typeof player.play === "function";
+    } catch (_) {
+    }
+    if (!jwReady && !(video.currentSrc || video.src || video.querySelector("source[src]"))) {
+      const overlayBtn = video.closest("#player-wrap")?.querySelector("#play-overlay:not(.hidden) #play-btn, #play-overlay:not(.hidden)");
+      if (!overlayBtn) return;
+    }
+    const identity = video.currentSrc || video.src || root?.id || video.id || "";
+    const previous = warmups.get(video);
+    if (previous?.identity === identity && (previous.attempts >= 3 || Date.now() - previous.at < 2e3)) return;
+    const attempts = previous?.identity === identity ? previous.attempts + 1 : 1;
+    warmups.set(video, { identity, attempts, at: Date.now() });
+    try {
+      if (jwReady) {
+        player.setMute(true);
+        player.play(true)?.catch?.(() => {
+        });
+      } else {
+        const overlayBtn = video.closest("#player-wrap")?.querySelector("#play-overlay:not(.hidden) #play-btn, #play-overlay:not(.hidden)");
+        if (overlayBtn && !(video.currentSrc || video.src)) overlayBtn.click();
+        video.play()?.catch?.(() => {
+        });
+      }
+    } catch (_) {
     }
   }
-  function baseAdapter(id, homeSteps, episodes, doc = document, pageUrl = location.href) {
-    const home = homeSteps.map((s) => s.selector).join(',');
-    return { id, home, homeSteps, episodes, gestures: false, seamlessNext: false,
-      read: (d = doc, u = pageUrl) => readPage(id, episodes, d, u),
-      detail: (d = doc, u = pageUrl) => readDetail(id, episodes, d, u),
-      catalog: (d = doc, u = pageUrl) => readCatalog(id, d, u),
-      video: (d = doc) => findVideo(d),
-      frames: (d = doc, u = pageUrl) => playerFrames(d, u),
-    };
-  }
-/* adapter:ophim.js */
-  function ophimAdapter(id, doc, pageUrl) {
-    return { ...baseAdapter(id, [
-      { selector: '.list-films', position: 'before' },
-      { selector: '.film-moi', position: 'before' },
-      { selector: '#content', position: 'prepend' },
-      { selector: 'main', position: 'prepend' },
-      { selector: 'body', position: 'prepend' },
-    ], '.list-episode a[href]', doc, pageUrl),
-      gestures: true, seamlessNext: id === families.CLASSIC,
+
+  // motchill/lib/screen-lock.js
+  var ICON_VISIBLE = 2500;
+  var BODY = '<rect x="5" y="11" width="14" height="10" rx="2"/>';
+  var LOCKED = BODY + '<path d="M8 11V7a4 4 0 0 1 8 0v4"/>';
+  var UNLOCKED = BODY + '<path d="M8 11V7a4 4 0 0 1 7.5-2"/>';
+  function createScreenLock({ getShell, getDocument, isIdle }) {
+    let button = null, locked = false, painted = "", iconTimer = null;
+    function isIconVisible(shell) {
+      if (locked) return shell.classList.contains("mc-show-lock");
+      const jw = shell.matches(".jwplayer") ? shell : getDocument().querySelector(".jwplayer");
+      return !!jw && (!jw.classList.contains("jw-flag-user-inactive") || jw.classList.contains("jw-state-paused"));
+    }
+    function update() {
+      const shell = getShell();
+      if (!button || !shell || isIdle() && button.hidden) return;
+      const visible2 = isIconVisible(shell);
+      const state = `${visible2}|${locked}`;
+      if (state === painted) return;
+      painted = state;
+      button.classList.toggle("mc-lock-visible", visible2);
+      button.setAttribute("aria-label", locked ? "M\u1EDF kh\xF3a m\xE0n h\xECnh" : "Kh\xF3a m\xE0n h\xECnh");
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${locked ? LOCKED : UNLOCKED}</svg>`;
+    }
+    function hideIcon() {
+      clearTimeout(iconTimer);
+      getShell()?.classList.remove("mc-show-lock");
+      update();
+    }
+    function showIcon() {
+      getShell()?.classList.add("mc-show-lock");
+      update();
+      clearTimeout(iconTimer);
+      iconTimer = setTimeout(hideIcon, ICON_VISIBLE);
+    }
+    return {
+      get locked() {
+        return locked;
+      },
+      update,
+      toggleIcon: () => getShell()?.classList.contains("mc-show-lock") ? hideIcon() : showIcon(),
+      toggle() {
+        locked = !locked;
+        getShell()?.classList.toggle("mc-locked", locked);
+        if (locked) showIcon();
+        else hideIcon();
+      },
+      /** Unlocks and hides the button, e.g. when fullscreen ends. */
+      release() {
+        locked = false;
+        getShell()?.classList.remove("mc-locked");
+        if (button) button.hidden = true;
+      },
+      attach(node) {
+        button = node;
+        button.hidden = true;
+        painted = "";
+      },
+      setAvailable(available) {
+        if (!available && locked) {
+          locked = false;
+          getShell()?.classList.remove("mc-locked");
+        }
+        if (button && button.hidden === available) button.hidden = !available;
+        update();
+      }
     };
   }
 
-
-/* adapter:nextjs.js */
-  function nextAdapter(doc, pageUrl) {
-    // Khảo sát next-home-current.html: header fixed top-0 z-50; nội dung nằm trong main#main-content > div.pt-11 > .container.
-    return baseAdapter(families.NEXT, [
-      { selector: 'main#main-content > div > .container', position: 'prepend' },
-      { selector: 'main#main-content > div[class*="pt-"]', position: 'prepend' },
-      { selector: 'main#main-content', position: 'prepend' },
-      { selector: 'main', position: 'prepend' },
-      { selector: 'body', position: 'prepend' },
-    ], 'a[href*="/phim/"]', doc, pageUrl);
+  // motchill/lib/video-bridge.js
+  function createMotchillVideoBridge(sites2, channel, options = {}) {
+    const nonce = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
+    const parentOrigin = sites2.parentOrigin();
+    const trustedOrigin = (origin) => {
+      const parsed = sites2.url(origin);
+      return parsed && (sites2.isMotchill(parsed.hostname) || sites2.embedHosts.has(parsed.hostname));
+    };
+    const sourceFrames = (values) => [
+      ...new Set(
+        (Array.isArray(values) ? values : []).slice(0, 8).filter((value) => typeof value === "string" && value.length <= 8192 && /^https?:\/\//i.test(value)).map((value) => sites2.url(value)).filter((value) => value && !value.username && !value.password && trustedOrigin(value.origin)).map((value) => value.href)
+      )
+    ].slice(0, 8);
+    const mediaSource = (value) => {
+      if (typeof value !== "string" || value.length > 8192 || !/^https?:\/\//i.test(value)) return "";
+      const parsed = sites2.url(value);
+      return parsed && !parsed.username && !parsed.password ? parsed.href : "";
+    };
+    function localMediaSource(video) {
+      const native = mediaSource(video.currentSrc || video.src);
+      if (native) return native;
+      const root = video.closest(".jwplayer");
+      const pageWin = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+      if (!root?.id || !root.isConnected || typeof pageWin.jwplayer !== "function") return "";
+      try {
+        const player = pageWin.jwplayer(root.id);
+        if (player?.getContainer?.() !== root || typeof player.getPlaylistItem !== "function") return "";
+        const active = [...root.querySelectorAll("video")].filter(
+          (node) => sites2.visible(node) && !sites2.isPrepared(node) && !node.closest(".jw-flag-ads,[data-ad]")
+        );
+        if (active.length !== 1 || active[0] !== video) return "";
+        return mediaSource(player.getPlaylistItem()?.file);
+      } catch (_) {
+        return "";
+      }
+    }
+    const sessions = /* @__PURE__ */ new Map();
+    let upstream = null;
+    let remote = null;
+    let activeFrame = null;
+    let local = null;
+    let localOff = () => {
+    };
+    let role = "current";
+    let managed = false;
+    let roleFromParent = false;
+    let nativeGestures = false;
+    let lastStarted = false;
+    let startGeneration = 0;
+    let seekStartOff = () => {
+    };
+    let relayFrame = null;
+    let parentContext = null, parentFullscreen = false, parentPresented = window.top === window;
+    const nextRequests = /* @__PURE__ */ new Map();
+    const replacementRequests = /* @__PURE__ */ new Map();
+    let localReplacement = null;
+    const providerIdentity = (value) => value && typeof value.id === "string" && /^[1-9]\d*$/.test(value.id) && typeof value.movieId === "string" && /^[1-9]\d*$/.test(value.movieId) && Number.isSafeInteger(value.season) && value.season >= 1 && value.season <= 1e3 && typeof value.server === "string" && value.server.length < 200 && sites2.translationKey(value.server) ? { id: value.id, movieId: value.movieId, season: value.season, server: value.server } : null;
+    function readParentContext(value, origin) {
+      const target = sites2.url(value?.url), route = target && sites2.route(target.href, value?.family);
+      const originHost = sites2.url(origin)?.hostname || "";
+      const originMatches = !!target && (target.origin === origin || sites2.embedHosts.has(originHost));
+      const routeEp = route && sites2.episodeKey(route.episode);
+      const validEpisode = routeEp === value?.episodeKey || sites2.adapter(value?.family).fullIsFirstEpisode && routeEp === "ep:1" && value?.episodeKey === "full";
+      const validLanguage = value?.language === "" || !!sites2.translationKey(value?.language);
+      if (!target || !originMatches || !sites2.isMotchill(target.hostname) || !route || route.slug !== value.slug || !validEpisode || !validLanguage)
+        return null;
+      const result = Object.fromEntries(
+        ["url", "family", "slug", "film", "episode", "episodeKey", "language", "server"].map((key) => [
+          key,
+          String(value[key] || "").slice(0, 2048)
+        ])
+      );
+      if (Number.isFinite(value.introSeconds) && value.introSeconds >= 0 && value.introSeconds <= 300)
+        result.introSeconds = value.introSeconds;
+      const next = sites2.url(value.next?.url), nextRoute = next && sites2.route(next.href, result.family);
+      if (next?.origin === target.origin && nextRoute?.slug === route.slug && Number(sites2.episodeKey(nextRoute.episode).replace("ep:", "")) === Number(result.episodeKey.replace("ep:", "")) + 1)
+        result.next = { url: next.href };
+      return result;
+    }
+    const remotes = /* @__PURE__ */ new Map();
+    function frames() {
+      const ordinary = sites2.playerFrames();
+      if (!options.includePrepared) return ordinary;
+      const prepared = [
+        ...document.querySelectorAll('iframe[data-mc-managed="episode"],iframe[data-mc-managed="provider"]')
+      ].filter((frame) => {
+        const target = sites2.url(frame.src);
+        return frame.isConnected && target && (frame.dataset.mcManaged === "provider" ? sites2.knownEmbedPage(target.href) : target.origin === location.origin);
+      });
+      return [.../* @__PURE__ */ new Set([...ordinary, ...prepared])];
+    }
+    function documentRole() {
+      if (roleFromParent) return role;
+      try {
+        if (window.frameElement?.dataset.mcManaged === "episode") {
+          managed = true;
+          return window.frameElement.dataset.mcRole || role;
+        }
+      } catch (_) {
+      }
+      return role;
+    }
+    function setRole(frame, value) {
+      const session = sessions.get(frame);
+      if (!session || !["prepared", "current"].includes(value)) return;
+      session.assignedRole = value;
+      frame.contentWindow?.postMessage(
+        {
+          tag: channel,
+          type: "role",
+          token: session.token,
+          role: value,
+          managed: true,
+          presented: parentPresented && !sites2.isPrepared(frame) && value === "current"
+        },
+        session.origin
+      );
+    }
+    function hello(frame, session) {
+      const currentRole = documentRole();
+      const ownContext = sites2.read();
+      const introSeconds = window.top === window ? options.introSeconds?.() : parentContext?.introSeconds ?? options.introSeconds?.();
+      const context = ownContext ? { ...ownContext, introSeconds } : parentContext;
+      frame.contentWindow?.postMessage(
+        {
+          tag: channel,
+          type: "hello",
+          token: session.token,
+          managed: ["episode", "provider"].includes(frame.dataset.mcManaged) || managed,
+          role: session.assignedRole || frame.dataset.mcRole || currentRole,
+          presented: parentPresented && !sites2.isPrepared(frame),
+          context,
+          fullscreen: Boolean(document.fullscreenElement?.contains(frame) || parentFullscreen)
+        },
+        session.origin
+      );
+    }
+    function openSession(frame, origin) {
+      const previous = sessions.get(frame);
+      if (previous?.loaded) frame.removeEventListener("load", previous.loaded);
+      const session = { token: nonce(), origin, src: frame.src };
+      session.loaded = () => {
+        if (sessions.get(frame) !== session || !frame.isConnected || frame.src !== session.src) return;
+        session.token = nonce();
+        session.seenAt = 0;
+        remotes.delete(frame);
+        if (activeFrame === frame) {
+          activeFrame = null;
+          remote = null;
+        }
+        if (relayFrame === frame) relayFrame = null;
+        hello(frame, session);
+      };
+      sessions.set(frame, session);
+      frame.addEventListener("load", session.loaded);
+      return session;
+    }
+    function validRemote(frame) {
+      const receiver = remotes.get(frame);
+      const session = sessions.get(frame);
+      return receiver && receiver.session === session && frame.isConnected && frame.src === session.src && Date.now() - (session.seenAt || 0) <= 1e4 ? receiver : void 0;
+    }
+    function relayRemote() {
+      if (remote && validRemote(remote.frame)) return remote;
+      if (!managed) return null;
+      const wantedRole = documentRole();
+      const selected = frames().map(validRemote).find(
+        (receiver) => receiver && (receiver.state.role === wantedRole || receiver.frame.dataset.mcRole === wantedRole)
+      );
+      return selected || relayFrame && validRemote(relayFrame) || null;
+    }
+    class RemoteVideo extends EventTarget {
+      constructor(frame, session) {
+        super();
+        this.frame = frame;
+        this.session = session;
+        this.state = {};
+      }
+      get currentTime() {
+        return this.state.position || 0;
+      }
+      set currentTime(value) {
+        this.command("seek", value);
+      }
+      get duration() {
+        return this.state.duration || 0;
+      }
+      get readyState() {
+        return this.state.readyState ?? (this.duration > 0 ? 1 : 0);
+      }
+      get paused() {
+        return this.state.paused !== false;
+      }
+      get ended() {
+        return !!this.state.ended;
+      }
+      get playbackRate() {
+        return this.state.playbackRate || 1;
+      }
+      set playbackRate(value) {
+        this.command("rate", value);
+      }
+      get muted() {
+        return !!this.state.muted;
+      }
+      get volume() {
+        const value = this.state.volume;
+        return Number.isFinite(value) && value >= 0 && value <= 1 ? value : void 0;
+      }
+      set muted(value) {
+        this.command("mute", !!value);
+      }
+      get isConnected() {
+        return this.frame.isConnected && sites2.visible(this.frame) && this.frame.src === this.session.src;
+      }
+      closest() {
+        return null;
+      }
+      play() {
+        this.command("play");
+        return Promise.resolve();
+      }
+      pause() {
+        this.command("pause");
+      }
+      replaceMedia(value, signal) {
+        if (validRemote(this.frame) !== this || !this.state.localPresentation || !this.state.playlist || !value?.playlist || signal?.aborted)
+          return Promise.reject(new Error("Ngu\u1ED3n kh\xF4ng c\xF2n hi\u1EC7n h\xE0nh"));
+        const id = nonce(), mediaId = this.state.mediaId, token = this.session.token, frame = this.frame, origin = this.session.origin;
+        return new Promise((resolve, reject) => {
+          const finish = (fn, result) => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", cancel);
+            replacementRequests.delete(id);
+            fn(result);
+          };
+          const cancel = () => {
+            frame.contentWindow?.postMessage({ tag: channel, type: "cancel-replace", token, id }, origin);
+          };
+          const timer = setTimeout(() => {
+            cancel();
+            finish(reject, new Error("Ch\u01B0a x\xE1c nh\u1EADn \u0111\u1ED5i ngu\u1ED3n"));
+          }, 43e3);
+          replacementRequests.set(id, {
+            frame,
+            token,
+            resolve: (result) => finish(resolve, result),
+            reject: (error) => finish(reject, signal?.aborted ? Object.assign(error, { name: "AbortError" }) : error)
+          });
+          signal?.addEventListener("abort", cancel, { once: true });
+          frame.contentWindow.postMessage({ tag: channel, type: "replace-media", token, id, mediaId, value }, origin);
+        });
+      }
+      command(action, value) {
+        if (validRemote(this.frame) !== this) return false;
+        if (action === "start-zero") this.state = { ...this.state, startedAtZero: false, paused: true };
+        this.frame.contentWindow?.postMessage(
+          { tag: channel, type: "command", token: this.session.token, mediaId: this.state.mediaId, action, value },
+          this.session.origin
+        );
+        return true;
+      }
+    }
+    function state() {
+      const currentRole = documentRole();
+      const video = sites2.findVideo();
+      observeLocal(video);
+      if (video) {
+        const page = sites2.read();
+        return {
+          position: Number.isFinite(video.currentTime) ? video.currentTime : 0,
+          duration: Number.isFinite(video.duration) ? video.duration : 0,
+          paused: video.paused,
+          readyState: video.readyState,
+          playbackRate: video.playbackRate,
+          muted: video.muted,
+          volume: video.volume,
+          error: video.error ? { code: video.error.code } : null,
+          buffered: video.buffered?.length ? video.buffered.end(0) : 0,
+          startedAtZero: lastStarted,
+          managed,
+          role: currentRole,
+          nativeGestures,
+          ended: video.ended,
+          played: video.played?.length > 0,
+          ad: !!video.closest(".jw-flag-ads,[data-ad]"),
+          mediaId: video.currentSrc || video.src || "",
+          mediaSource: localMediaSource(video),
+          sourceFrames: [],
+          page,
+          direct: !!page && !!video.closest(".jwplayer") && sites2.adapter().directSource,
+          ...options.customState?.(video) || {}
+        };
+      }
+      if (local?.isConnected && local.closest(".jw-flag-ads,[data-ad]"))
+        return { position: 0, duration: 0, paused: true, ad: true, direct: false, page: null };
+      const selected = relayRemote();
+      return selected?.state ? {
+        ...selected.state,
+        sourceFrames: sourceFrames([selected.frame.src, ...sourceFrames(selected.state.sourceFrames)]),
+        page: sites2.read() || selected.state.page,
+        managed,
+        role: currentRole
+      } : null;
+    }
+    function sendState() {
+      if (!upstream) return;
+      const value = state();
+      window.parent.postMessage({ tag: channel, type: "state", token: upstream.token, value }, upstream.origin);
+    }
+    function requestFullscreen() {
+      if (documentRole() !== "current") return;
+      if (upstream)
+        window.parent.postMessage({ tag: channel, type: "fullscreen-toggle", token: upstream.token }, upstream.origin);
+      else document.dispatchEvent(new CustomEvent("mc-fullscreen-request"));
+    }
+    function requestNext() {
+      if (documentRole() !== "current") return false;
+      if (upstream) {
+        if (nextRequests.size) return false;
+        const id = nonce(), mediaId = state()?.mediaId;
+        if (!mediaId) return false;
+        return new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            nextRequests.delete(id);
+            resolve("timeout");
+          }, 45e3);
+          nextRequests.set(id, { resolve, timer, mediaId, token: upstream.token });
+          window.parent.postMessage(
+            { tag: channel, type: "next-episode", token: upstream.token, id, mediaId },
+            upstream.origin
+          );
+        });
+      }
+      return options.onNext?.() || false;
+    }
+    function requestIntro() {
+      const value = state();
+      if (documentRole() !== "current" || !upstream || !value?.mediaId || value.ad) return false;
+      window.parent.postMessage(
+        { tag: channel, type: "intro-episode", token: upstream.token, mediaId: value.mediaId },
+        upstream.origin
+      );
+      return true;
+    }
+    window.addEventListener("message", (event) => {
+      const data = event.data;
+      if (!data || data.tag !== channel || !trustedOrigin(event.origin)) return;
+      if (event.source === window.parent && window.parent !== window && parentOrigin === event.origin) {
+        if (data.type === "cancel-replace" && upstream?.token === data.token && localReplacement?.id === data.id) {
+          localReplacement.controller.abort();
+          return;
+        }
+        if (data.type === "replace-media" && upstream?.token === data.token) {
+          const video = sites2.findVideo(), value2 = data.value, provider = providerIdentity(value2?.provider), playlist = mediaPlaylist(value2?.playlist);
+          if (localReplacement || !options.replaceMedia || !video || video.closest(".jw-flag-ads,[data-ad]") || typeof data.mediaId !== "string" || !data.mediaId || data.mediaId !== (video.currentSrc || video.src || "") || typeof data.id !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.id) || !playlist || !provider || !Number.isFinite(value2.position) || value2.position < 0 || typeof value2.paused !== "boolean" || typeof value2.muted !== "boolean" || !Number.isFinite(value2.volume) || value2.volume < 0 || value2.volume > 1)
+            return;
+          const job = { id: data.id, token: data.token, controller: new AbortController() };
+          localReplacement = job;
+          Promise.resolve(
+            options.replaceMedia(
+              video,
+              {
+                playlist,
+                provider,
+                position: value2.position,
+                paused: value2.paused,
+                muted: value2.muted,
+                volume: value2.volume
+              },
+              job.controller.signal
+            )
+          ).then(
+            () => {
+              if (localReplacement === job && upstream?.token === job.token && !job.controller.signal.aborted) {
+                sendState();
+                window.parent.postMessage(
+                  { tag: channel, type: "replace-result", token: job.token, id: job.id, ok: true },
+                  upstream.origin
+                );
+              }
+            },
+            () => {
+              if (localReplacement === job && upstream?.token === job.token) {
+                sendState();
+                window.parent.postMessage(
+                  { tag: channel, type: "replace-result", token: job.token, id: job.id, ok: false },
+                  upstream.origin
+                );
+              }
+            }
+          ).finally(() => {
+            if (localReplacement === job) localReplacement = null;
+          });
+          return;
+        }
+        if (data.type === "next-result" && upstream?.token === data.token && typeof data.id === "string") {
+          const request = nextRequests.get(data.id);
+          if (request && request.token === data.token && data.mediaId === request.mediaId && (data.status === "navigating" || request.mediaId === state()?.mediaId) && ["navigating", "missing", "error"].includes(data.status)) {
+            clearTimeout(request.timer);
+            nextRequests.delete(data.id);
+            request.resolve(data.status);
+          }
+          return;
+        }
+        if (data.type === "hello" && typeof data.token === "string" && data.token.length < 100) {
+          if (upstream?.token !== data.token) localReplacement?.controller.abort();
+          upstream = { token: data.token, origin: event.origin };
+          parentContext = readParentContext(data.context, event.origin);
+          parentFullscreen = data.fullscreen === true;
+          parentPresented = data.presented !== false;
+          if (data.managed && ["prepared", "current"].includes(data.role)) {
+            managed = true;
+            role = data.role;
+            roleFromParent = true;
+            for (const frame2 of frames()) setRole(frame2, role);
+            document.dispatchEvent(new CustomEvent("mc-player-role", { detail: { role, managed } }));
+          }
+          options.onHello?.();
+          sendState();
+        }
+        if (data.type === "role" && upstream?.token === data.token && data.managed && ["prepared", "current"].includes(data.role)) {
+          managed = true;
+          role = data.role;
+          roleFromParent = true;
+          if (typeof data.presented === "boolean") parentPresented = data.presented;
+          for (const frame2 of frames()) setRole(frame2, role);
+          document.dispatchEvent(new CustomEvent("mc-player-role", { detail: { role, managed } }));
+        }
+        if (data.type === "command" && upstream?.token === data.token) {
+          if (data.action === "play-audible" && (typeof data.mediaId !== "string" || !data.mediaId || documentRole() === "prepared"))
+            return;
+          if (data.action === "initialize-play-audible" && documentRole() === "prepared") return;
+          if (data.action === "restore-audio" && (typeof data.mediaId !== "string" || !data.mediaId || documentRole() === "prepared" || typeof data.value?.muted !== "boolean" || !Number.isFinite(data.value?.volume) || data.value.volume < 0 || data.value.volume > 1))
+            return;
+          const video = sites2.findVideo();
+          observeLocal(video);
+          if (!video) {
+            const relay = relayRemote();
+            if (data.mediaId && data.mediaId !== relay?.state?.mediaId) return;
+            return relay?.command(data.action, data.value);
+          }
+          if (data.mediaId && data.mediaId !== (video.currentSrc || video.src || "")) return;
+          if (data.action === "initialize-play-audible") {
+            if (video.closest(".jw-flag-ads,[data-ad]") || video.error || video.readyState !== 0) return;
+            options.initializePlayAudible?.(video);
+            return;
+          }
+          if (data.action === "play-audible") {
+            if (video.closest(".jw-flag-ads,[data-ad]") || video.error || video.readyState < 1) return;
+            options.playAudible?.(video);
+            return;
+          }
+          if (data.action === "restore-audio") {
+            if (video.closest(".jw-flag-ads,[data-ad]") || video.error || video.readyState < 1) return;
+            options.restoreAudio?.(video, data.value);
+            return;
+          }
+          if (typeof data.action === "string" && data.action.startsWith("track-")) {
+            if (typeof data.mediaId !== "string" || !data.mediaId || data.mediaId !== (video.currentSrc || video.src || "") || video.closest(".jw-flag-ads,[data-ad]") || video.error || video.readyState < 1)
+              return;
+            options.selectTrack?.(video, data.action.slice(6), data.value);
+            return;
+          }
+          if (data.action === "seek" && Number.isFinite(data.value) && data.value >= 0 && data.value < video.duration) {
+            video.currentTime = data.value;
+          }
+          if (data.action === "play") video.play()?.catch(() => {
+          });
+          if (data.action === "pause") video.pause();
+          if (data.action === "reveal-controls") document.dispatchEvent(new CustomEvent("mc-reveal-controls"));
+          if (data.action === "mute" && typeof data.value === "boolean") {
+            if (!options.setMute?.(video, data.value)) video.muted = data.value;
+          }
+          if (data.action === "rate" && Number.isFinite(data.value) && data.value >= 0.25 && data.value <= 4)
+            video.playbackRate = data.value;
+          if (data.action === "start-zero") {
+            const operation = ++startGeneration;
+            lastStarted = false;
+            seekStartOff();
+            const enforceMute = () => {
+              if (operation === startGeneration && !parentPresented && !video.muted) video.muted = true;
+            };
+            video.muted = true;
+            let sought = false;
+            try {
+              const jwRoot = video.closest?.(".jwplayer");
+              const pageWin = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+              const jwApi = jwRoot?.id && typeof pageWin.jwplayer === "function" ? pageWin.jwplayer(jwRoot.id) : null;
+              if (jwApi && typeof jwApi.seek === "function") {
+                jwApi.setMute?.(true);
+                jwApi.seek(0);
+                sought = true;
+              }
+            } catch (_) {
+            }
+            if (!sought) video.currentTime = 0;
+            const source = video.currentSrc || video.src || "";
+            const start = () => {
+              if (operation !== startGeneration) return;
+              enforceMute();
+              if (video.currentTime > 0.5 || video.seeking) return;
+              video.removeEventListener("seeked", start);
+              video.removeEventListener("volumechange", enforceMute);
+              seekStartOff = () => {
+              };
+              Promise.resolve(video.play()).then(() => {
+                if (operation !== startGeneration || video !== local || !video.isConnected || source !== (video.currentSrc || video.src || "") || video.currentTime > 3 || video.paused)
+                  return;
+                enforceMute();
+                lastStarted = true;
+                sendState();
+              }).catch(() => {
+                if (operation === startGeneration) {
+                  lastStarted = false;
+                  sendState();
+                }
+              });
+            };
+            video.addEventListener("seeked", start);
+            video.addEventListener("volumechange", enforceMute);
+            seekStartOff = () => {
+              video.removeEventListener("seeked", start);
+              video.removeEventListener("volumechange", enforceMute);
+            };
+            start();
+          }
+        }
+        return;
+      }
+      const frame = frames().find((el) => el.contentWindow === event.source);
+      if (!frame || sites2.url(frame.src)?.origin !== event.origin) return;
+      let session = sessions.get(frame);
+      if (data.type === "intro-episode") {
+        const receiver2 = validRemote(frame);
+        if (!session || data.token !== session.token || session.src !== frame.src || session.origin !== event.origin || !receiver2?.state.localPresentation || receiver2.state.ad || receiver2.state.changing || frame.dataset.mcRole === "prepared" || receiver2.state.role === "prepared" || !data.mediaId || data.mediaId !== receiver2.state.mediaId || Date.now() - (session.lastIntro || 0) < 500)
+          return;
+        session.lastIntro = Date.now();
+        if (upstream) requestIntro();
+        else options.onIntro?.();
+        return;
+      }
+      if (data.type === "replace-result") {
+        const request = replacementRequests.get(data.id);
+        if (!request || request.frame !== frame || request.token !== data.token || session?.token !== data.token || session.src !== frame.src || session.origin !== event.origin)
+          return;
+        if (data.ok === true) request.resolve(true);
+        else request.reject(new Error("Kh\xF4ng \u0111\u1ED5i \u0111\u01B0\u1EE3c ngu\u1ED3n trong phi\xEAn"));
+        return;
+      }
+      if (data.type === "next-episode") {
+        const receiver2 = validRemote(frame);
+        if (!session || data.token !== session.token || session.src !== frame.src || session.origin !== event.origin || !(receiver2?.state?.nativeEnhanced || receiver2?.state?.localPresentation) || !receiver2.state.customCapable || receiver2.state.ad || frame.dataset.mcRole === "prepared" || receiver2.state.role === "prepared" || !data.mediaId || data.mediaId !== receiver2.state.mediaId || typeof data.id !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.id) || session.nextPending)
+          return;
+        const currentSession = session;
+        session.nextPending = true;
+        Promise.resolve(upstream ? requestNext() : options.onNext?.()).then((ok) => {
+          if (validRemote(frame) !== receiver2 || sessions.get(frame) !== currentSession || receiver2.state.mediaId !== data.mediaId && ok !== true && ok !== "navigating")
+            return;
+          const status = ok === true || ok === "navigating" ? "navigating" : ok === "error" || ok === "timeout" ? "error" : "missing";
+          frame.contentWindow.postMessage(
+            { tag: channel, type: "next-result", token: session.token, id: data.id, mediaId: data.mediaId, status },
+            session.origin
+          );
+        }).catch(() => {
+          if (validRemote(frame) === receiver2 && sessions.get(frame) === currentSession)
+            frame.contentWindow.postMessage(
+              {
+                tag: channel,
+                type: "next-result",
+                token: session.token,
+                id: data.id,
+                mediaId: data.mediaId,
+                status: "error"
+              },
+              session.origin
+            );
+        }).finally(() => {
+          currentSession.nextPending = false;
+        });
+        return;
+      }
+      if (data.type === "fullscreen-toggle") {
+        const receiver2 = validRemote(frame);
+        if (!session || session.token !== data.token || session.origin !== event.origin || session.src !== frame.src || !receiver2 || frame.dataset.mcRole === "prepared" || receiver2.state.role === "prepared")
+          return;
+        requestFullscreen();
+        return;
+      }
+      if (data.type === "ready") {
+        remotes.delete(frame);
+        if (relayFrame === frame) relayFrame = null;
+        if (activeFrame === frame) {
+          activeFrame = null;
+          remote = null;
+        }
+        session = openSession(frame, event.origin);
+        hello(frame, session);
+        return;
+      }
+      if (data.type !== "state" || !session || session.token !== data.token || session.origin !== event.origin || session.src !== frame.src)
+        return;
+      let value = data.value;
+      if (value === null) {
+        remotes.delete(frame);
+        if (frame === activeFrame) {
+          remote = null;
+          activeFrame = null;
+        }
+        return;
+      }
+      if (!value || !Number.isFinite(value.position) || !Number.isFinite(value.duration) || value.position < 0 || value.duration < 0 || value.position > value.duration + 1)
+        return;
+      const load2 = validLoadMetrics(value.load) ? Object.fromEntries(
+        ["ahead", "status", "bytesPerSecond", "online", "bufferPolicy"].map((key) => [key, value.load[key]])
+      ) : null;
+      value = { ...value, load: load2 };
+      const tracks = {};
+      for (const group of ["quality", "audio", "captions"]) {
+        const items = value.tracks?.[group];
+        if (Array.isArray(items) && items.length <= 100 && items.every(
+          (item) => item && Number.isInteger(item.id) && item.id >= 0 && item.id < 100 && typeof item.label === "string" && item.label.length <= 100 && typeof item.active === "boolean"
+        ))
+          tracks[group] = items.map(({ id, label, active }) => ({ id, label, active }));
+      }
+      const adBreaks = Array.isArray(value.adBreaks) && value.adBreaks.length <= 20 ? value.adBreaks.filter(
+        (b) => b && Number.isFinite(b.start) && Number.isFinite(b.end) && b.start >= 0 && b.end > b.start && Number.isFinite(b.duration) && b.duration > 0 && b.source === "hls"
+      ).map(({ start, end, duration, source }) => ({ start, end, duration, source })) : [];
+      value = {
+        ...value,
+        mediaSource: mediaSource(value.mediaSource),
+        nativeEnhanced: value.nativeEnhanced === true,
+        customCapable: value.customCapable === true,
+        initializable: value.initializable === true,
+        played: value.played === true,
+        tracks,
+        adBreaks,
+        localPresentation: value.localPresentation === true,
+        playlist: channel === "motchill-player-controls-v2" ? mediaPlaylist(value.playlist) : null,
+        provider: providerIdentity(value.provider),
+        changing: value.changing === true
+      };
+      if (sites2.embedHosts.has(sites2.url(frame.src).hostname))
+        value = {
+          ...value,
+          page: null,
+          direct: false,
+          sourceFrames: sourceFrames(value.sourceFrames).filter((value2) => sites2.knownEmbedPage(value2))
+        };
+      else value = { ...value, sourceFrames: sourceFrames(value.sourceFrames) };
+      session.seenAt = Date.now();
+      let receiver = remotes.get(frame);
+      if (!receiver || receiver.session !== session) {
+        receiver = new RemoteVideo(frame, session);
+        remotes.set(frame, receiver);
+      }
+      const previous = receiver.state;
+      const changedMedia = previous.mediaId && value.mediaId && previous.mediaId !== value.mediaId;
+      if (changedMedia || previous.ad !== value.ad && (previous.ad || value.ad))
+        receiver.dispatchEvent(new Event("emptied"));
+      receiver.state = value;
+      relayFrame = frame;
+      const prepared = frame.dataset.mcRole === "prepared" || value.role === "prepared";
+      if (!prepared) {
+        activeFrame = frame;
+        remote = receiver;
+      } else if (frame === activeFrame) {
+        activeFrame = null;
+        remote = null;
+      }
+      if ((!previous.duration || changedMedia || previous.ad && !value.ad) && value.duration)
+        receiver.dispatchEvent(new Event("loadedmetadata"));
+      receiver.dispatchEvent(new Event("timeupdate"));
+      if (!previous.paused && value.paused) receiver.dispatchEvent(new Event("pause"));
+      if (value.ended && !previous.ended) receiver.dispatchEvent(new Event("ended"));
+      sendState();
+    });
+    function observeLocal(video) {
+      if (!video || video === local) return;
+      localOff();
+      local = video;
+      lastStarted = false;
+      startGeneration++;
+      seekStartOff();
+      seekStartOff = () => {
+      };
+      const invalidateStart = () => {
+        if (video !== local) return;
+        startGeneration++;
+        lastStarted = false;
+        seekStartOff();
+        seekStartOff = () => {
+        };
+        sendState();
+      };
+      const events = ["loadedmetadata", "timeupdate", "pause", "ended", "playing", "error", "ratechange"];
+      video.addEventListener("loadstart", invalidateStart);
+      video.addEventListener("emptied", invalidateStart);
+      for (const type of events) video.addEventListener(type, sendState);
+      localOff = () => {
+        video.removeEventListener("loadstart", invalidateStart);
+        video.removeEventListener("emptied", invalidateStart);
+        for (const type of events) video.removeEventListener(type, sendState);
+      };
+    }
+    function poll() {
+      const currentFrames = frames();
+      for (const [frame, session] of sessions) {
+        if (!currentFrames.includes(frame) || frame.src !== session.src || Date.now() - (session.seenAt || Date.now()) > 1e4) {
+          frame.removeEventListener("load", session.loaded);
+          sessions.delete(frame);
+          remotes.delete(frame);
+        }
+      }
+      if (remote && (!currentFrames.includes(activeFrame) || !validRemote(activeFrame))) {
+        remote = null;
+        activeFrame = null;
+      }
+      for (const frame of currentFrames) {
+        if (!sessions.has(frame)) {
+          const target = sites2.url(frame.src);
+          const session = openSession(frame, target.origin);
+          hello(frame, session);
+        } else if (channel === "motchill-player-controls-v2") hello(frame, sessions.get(frame));
+      }
+      if (parentOrigin && window.parent !== window && trustedOrigin(parentOrigin) && !upstream)
+        window.parent.postMessage({ tag: channel, type: "ready" }, parentOrigin);
+      const video = sites2.findVideo();
+      observeLocal(video);
+      sendState();
+      return video || (remote?.isConnected ? remote : null);
+    }
+    return {
+      poll,
+      state,
+      setRole,
+      requestFullscreen,
+      requestNext,
+      requestIntro,
+      get parentContext() {
+        return parentContext;
+      },
+      get parentFullscreen() {
+        return parentFullscreen;
+      },
+      get parentPresented() {
+        return parentPresented;
+      },
+      getFrame: validRemote,
+      setNativeGestures(value) {
+        nativeGestures = value === true;
+      },
+      get role() {
+        return documentRole();
+      },
+      get managed() {
+        documentRole();
+        return managed;
+      },
+      get remote() {
+        return remote;
+      }
+    };
   }
-  // React Flight framing, data only (never evaluated): `<hexId>:<tag><payload>`.
-  // Text (T) and binary tags carry `<hexByteLength>,` and exactly that many
-  // UTF-8 BYTES with no trailing newline; every other row ends at '\n'. Live
-  // motchill68.tv: `22:T789,<JSON-LD with Vietnamese>9:[...episodes]`. String
-  // indices are UTF-16 units, so framing is done on bytes, never on split('\n').
-  const FLIGHT_LENGTH_TAGS = new Set([84, 65, 79, 111, 85, 83, 115, 76, 108, 71, 103, 77, 109, 86]);
+
+  // motchill/lib/player-controller.js
+  function createIntroSkipper(preferences, getPage) {
+    const introEnd = () => {
+      const page = getPage();
+      const film = page && filmKeyFromContext({ film: page.film, slug: page.slug, url: page.url });
+      return film && preferences.getIntroMark(film)?.end || 90;
+    };
+    function skip(video) {
+      if (!video || !Number.isFinite(video.duration)) return;
+      const target = Math.min(introEnd(), Math.max(0, video.duration - 0.5));
+      const id = video.closest?.(".jwplayer")?.id;
+      const page = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+      try {
+        const jw = id && typeof page.jwplayer === "function" ? page.jwplayer(id) : null;
+        if (typeof jw?.seek === "function") {
+          jw.seek(target);
+          return;
+        }
+      } catch (_) {
+      }
+      video.currentTime = target;
+    }
+    return { introEnd, skip };
+  }
+  var PLAYER_PATH = /^\/(?:embed\/[^/]+\/[^/]+|embed\/[a-f\d]{24}$|tp\/?$|api\/player\.html$)/;
+  var AD_RELAY_PATH = /\/(?:tvc-embed|embed-tvc)\.html$/i;
+  var FILM_PAGE_PATH = /^\/(?:$|(?:xem-phim|tap-phim|phim-le|phim|play)\/)/;
+  function isEmbeddedPlayer(sites2) {
+    if (window.top === window) return false;
+    if (sites2.embedHosts.has(location.hostname)) return true;
+    const parent = sites2.url(document.referrer);
+    const holdsPlayer = PLAYER_PATH.test(location.pathname) && !!document.querySelector("video,.jwplayer") || AD_RELAY_PATH.test(location.pathname) && !!document.querySelector("#movie-container > iframe#movie-frame");
+    return holdsPlayer && sites2.isMotchill(location.hostname) && !!parent && sites2.isMotchill(parent.hostname) && FILM_PAGE_PATH.test(parent.pathname);
+  }
+  function startMotchillPlayerController(sites2) {
+    const channel = "motchill-player-controls-v2";
+    let customUI = null, nativeNavigation = null;
+    const bridge = createMotchillVideoBridge(sites2, channel, {
+      includePrepared: true,
+      introSeconds: () => intro.introEnd(),
+      customState: (video) => customUI?.localState(video),
+      selectTrack: (video, group, id) => customUI?.commandTrack(video, group, id),
+      onIntro: () => {
+        if (media?.isConnected) intro.skip(media);
+      },
+      onHello: () => {
+        if (window.top !== window) childMode();
+      },
+      onNext: () => {
+        const hasNext = !!activePage()?.next;
+        return Promise.resolve(nativeNavigation?.active ? nativeNavigation.goNext() : goNext("manual")).then(
+          (ok) => ok ? "navigating" : hasNext ? "error" : "missing"
+        );
+      },
+      playAudible: (video) => customUI?.playAudible(video),
+      initializePlayAudible: (video) => customUI?.initializePlayAudible(video),
+      setMute: (video, value) => customUI?.setMute?.(video, value),
+      restoreAudio: (video, value) => customUI?.restoreAudio(video, value),
+      replaceMedia: (video, value, signal) => customUI?.replaceMedia(video, value, signal)
+    });
+    const players = createPlayerServers(sites2);
+    const skipPreferences = createSkipPreferences(window);
+    const supported = () => sites2.adapter().supported || isEmbeddedPlayer(sites2);
+    let shell = null, stage = null, baseHost = null, currentFrame = null, currentPage = null;
+    let media = null, action = null, status = null, retry = null, back = null;
+    let focusHost = null, lastActionAt = 0;
+    let selectedServerKey = "", selectionVersion = 0, transitionTarget = null, lastPageIdentity = "";
+    let retryAction = null;
+    let initialNodes = [];
+    const getDocument = () => {
+      try {
+        return currentFrame?.contentDocument || document;
+      } catch (_) {
+        return document;
+      }
+    };
+    const activePage = () => currentFrame ? bridge.getFrame(currentFrame)?.state?.page || currentPage : currentPage && currentPage.url === location.href ? currentPage : sites2.read() || bridge.state()?.page || bridge.parentContext;
+    const intro = createIntroSkipper(skipPreferences, activePage);
+    customUI = createMotchillCustomPlayer(sites2, bridge, {
+      onNativeIntro: (video) => intro.skip(video),
+      introSeconds: () => intro.introEnd(),
+      onIntro: () => intro.skip(media),
+      onNext: () => {
+        const hasNext = !!activePage()?.next;
+        return Promise.resolve(goNext("manual")).then((ok) => ok ? "navigating" : hasNext ? "error" : "missing");
+      },
+      serverKey: () => nativeNavigation?.active ? activePage()?.server : selectedServerKey,
+      isFullscreen: () => document.fullscreenElement === (nativeNavigation?.active ? nativeNavigation.shell : shell) && !!document.fullscreenElement,
+      onFullscreen: () => toggleFullscreen()
+    });
+    customUI?.guard();
+    const fullscreenManager = fullscreenController(window, { onChange: () => customUI?.refresh() });
+    const style = document.createElement("style");
+    style.dataset.mcPlayerStyle = "2";
+    style.textContent = PLAYER_CSS;
+    function ensureStyle() {
+      if (!style.isConnected) (document.head || document.documentElement).append(style);
+    }
+    const screenLock = createScreenLock({
+      getShell: () => shell,
+      getDocument,
+      isIdle: () => customUI?.active
+    });
+    const gestures = createGestureLayer({
+      // Child gestures run on the real player, without a parent shell/stage.
+      tipHost: () => shell ? stage : sites2.findVideo()?.closest(".jwplayer,#player-wrap,.plyr,.video-js,.art-video-player"),
+      isLocked: () => screenLock.locked,
+      onLockedTap: () => screenLock.toggleIcon()
+    });
+    document.addEventListener("fullscreenchange", () => {
+      customUI.refresh();
+      screenLock.release();
+      gestures.cancel();
+    });
+    let lastActionKey = "";
+    function childMode() {
+      customUI?.guard();
+      const local = sites2.findVideo();
+      if (customUI?.nativeRoot) {
+        if (local && bridge.role === "prepared") prepareMedia(local);
+        if (local) customUI.enhanceLocal(local);
+        else customUI.clearLocal?.();
+        bridge.setNativeGestures?.(false);
+        return;
+      }
+      const frame = bridge.remote?.frame || sites2.playerFrames()[0];
+      if (bridge.managed) {
+        if (local && bridge.role === "prepared") {
+          prepareMedia(local);
+        }
+        const nativeWrap = local?.matches("#video") && local.closest("#player-wrap")?.querySelector("#controls #fs-btn") ? local.closest("#player-wrap") : null;
+        const host = local?.closest(".jwplayer,.art-video-player") || nativeWrap || local || frame;
+        if (host && focusHost !== host) {
+          document.querySelectorAll(".mc-managed-target,.mc-managed-path").forEach((el) => el.classList.remove("mc-managed-target", "mc-managed-path"));
+          focusHost = host;
+          host.classList.add("mc-managed-target");
+          for (let node = host.parentElement; node; node = node.parentElement) node.classList.add("mc-managed-path");
+          document.documentElement.classList.add("mc-managed-page");
+        }
+      }
+      if (customUI?.localPresentation?.()) {
+        if (local && bridge.role === "prepared") prepareMedia(local);
+        if (local) customUI.enhanceLocal(local);
+        else customUI.clearLocal?.();
+        bridge.setNativeGestures?.(false);
+        return;
+      }
+      customUI?.clearLocal?.();
+      if (local && bridge.role !== "prepared") {
+        gestures.wire(
+          local.closest(".jwplayer,#player-wrap,.plyr,.video-js,.art-video-player") || local,
+          () => sites2.findVideo()
+        );
+        bridge.setNativeGestures?.(true);
+      } else bridge.setNativeGestures?.(false);
+    }
+    function button(label, className, click) {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "mc-player-ui " + className;
+      node.textContent = label;
+      node.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        click();
+      });
+      stage.append(node);
+      return node;
+    }
+    function toggleFullscreen() {
+      if (nativeNavigation?.active) return nativeNavigation.toggleFullscreen();
+      if (!shell?.isConnected) return Promise.resolve("unavailable");
+      if (fullscreenManager) return fullscreenManager.toggle(shell);
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      else shell.requestFullscreen?.().catch(() => gestures.tell("Tr\xECnh duy\u1EC7t ch\u01B0a cho ph\xE9p to\xE0n m\xE0n h\xECnh"));
+    }
+    function mount(video) {
+      const host = video?.frame || video?.closest?.(".jwplayer,.art-video-player") || video;
+      if (!host?.parentElement || host.closest(".mc-shell")) return;
+      if (host.matches?.(".jwplayer,.art-video-player") || host.tagName === "IFRAME" || host.querySelector?.("iframe")) {
+        const outerWrapper = host.matches?.(".jwplayer,.art-video-player") && host.parentElement && !/^(HTML|BODY|MAIN)$/.test(host.parentElement.tagName) && host.parentElement.matches?.(
+          "#player,#player-wrapper,#dooplay_player_response,.embed-responsive,.player-ratio,.player-box,.player-wrapper"
+        ) ? host.parentElement : null;
+        shell = outerWrapper || (host.matches?.(".jwplayer,.art-video-player") ? host : host.parentElement);
+        shell.classList.add("mc-shell");
+        baseHost = host === shell ? null : host;
+        const hasFlowContent = [...shell.children].some(
+          (node) => node !== host && !/^(SCRIPT|STYLE)$/.test(node.tagName) && !node.matches(".rp-watch-loading") && !["absolute", "fixed"].includes(getComputedStyle(node).position)
+        );
+        if (baseHost && (/^(HTML|BODY|MAIN)$/.test(shell.tagName) || hasFlowContent))
+          shell.classList.add("mc-shell-page");
+      } else {
+        shell = document.createElement("div");
+        shell.className = "mc-shell";
+        host.before(shell);
+        shell.append(host);
+        baseHost = host;
+      }
+      initialNodes = shell.classList.contains("mc-shell-page") ? [host] : [...shell.children].filter((node) => !/^(SCRIPT|STYLE)$/.test(node.tagName));
+      if (baseHost) baseHost.classList.add("mc-media-host");
+      stage = document.createElement("div");
+      stage.className = "mc-player-stage";
+      shell.append(stage);
+      lastActionKey = "";
+      positionStage();
+      action = button("T\u1EADp ti\u1EBFp theo", "mc-next-action", () => {
+        if (Date.now() - lastActionAt < 600 || action.hidden || action.disabled) return;
+        lastActionAt = Date.now();
+        if (action.dataset.action === "intro" && media) {
+          intro.skip(media);
+          gestures.tell("\u0110\xE3 b\u1ECF qua gi\u1EDBi thi\u1EC7u");
+        } else if (action.dataset.action === "next" && !action.hidden) goNext("manual");
+      });
+      action.hidden = true;
+      screenLock.attach(
+        button("", "mc-player-lock", () => {
+          gestures.cancel();
+          screenLock.toggle();
+        })
+      );
+      status = document.createElement("div");
+      status.className = "mc-player-ui mc-player-status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      status.hidden = true;
+      stage.append(status);
+      retry = button("Th\u1EED l\u1EA1i", "mc-player-retry", () => retryAction ? retryAction() : machine.go("manual"));
+      back = button("\u1EDE l\u1EA1i t\u1EADp n\xE0y", "mc-player-back", () => {
+        machine.cancel();
+        transitionTarget = null;
+        selectionVersion++;
+        restoringServer = null;
+        retryAction = null;
+        autoSuppressed = true;
+        showState({ phase: "idle" });
+      });
+      retry.hidden = back.hidden = true;
+      const surface = document.createElement("div");
+      surface.className = "mc-gesture-surface";
+      stage.append(surface);
+      gestures.wire(shell, () => media);
+      shell.addEventListener(
+        "click",
+        (e) => {
+          if (!e.target.closest?.(".jw-icon-fullscreen,.art-control-fullscreen")) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          toggleFullscreen();
+        },
+        true
+      );
+    }
+    function positionStage() {
+      if (!stage || !baseHost || !shell?.classList.contains("mc-shell-page") || document.fullscreenElement === shell)
+        return;
+      if (baseHost.hidden) return;
+      const mediaBox = baseHost.getBoundingClientRect(), shellBox = shell.getBoundingClientRect();
+      stage.style.left = mediaBox.left - shellBox.left + shell.scrollLeft - shell.clientLeft + "px";
+      stage.style.top = mediaBox.top - shellBox.top + shell.scrollTop - shell.clientTop + "px";
+      stage.style.width = mediaBox.width + "px";
+      stage.style.height = mediaBox.height + "px";
+    }
+    function showState(value) {
+      if (!status) return;
+      const waiting = ["switching", "refreshing"].includes(value.phase);
+      status.textContent = value.message || "";
+      status.hidden = customUI?.active && waiting || !waiting && value.phase !== "error";
+      retry.hidden = back.hidden = value.phase !== "error";
+      if (waiting) {
+        lastActionKey = "";
+        action.hidden = false;
+        action.disabled = true;
+        action.textContent = value.message;
+      } else action.disabled = false;
+    }
+    let autoSuppressed = false, switchedInPlace = false;
+    function contextKey(info = activePage()) {
+      return [info?.url, info?.language, selectedServerKey, selectionVersion].join("|");
+    }
+    function goNext(reason) {
+      if (nativeNavigation?.active) return nativeNavigation.goNext(reason);
+      if (!activePage()?.next) return Promise.resolve(false);
+      retryAction = null;
+      transitionTarget = null;
+      machine.reset(contextKey(), activePage().next);
+      return machine.go(reason);
+    }
+    function transitionTo(target, reason = "manual") {
+      if (nativeNavigation?.active) return nativeNavigation.transitionTo(target, reason);
+      if (!target?.url || machine.busy) return Promise.resolve(false);
+      retryAction = null;
+      selectionVersion++;
+      transitionTarget = target;
+      machine.reset(contextKey(), target);
+      return machine.go(reason);
+    }
+    function switchTarget(target, options = {}) {
+      return transitionTo(
+        {
+          ...target,
+          resume: options.resume || target.resume,
+          serverKey: options.serverKey || target.serverKey || "",
+          intent: options.reason || "translation"
+        },
+        options.reason || "translation"
+      );
+    }
+    function releaseNativeCompletion() {
+      sites2.adapter().stopAutoNext?.(document);
+      if (!switchedInPlace && !sites2.adapter().nativeCompletion) return;
+      const root = sites2.findVideo()?.closest(".jwplayer");
+      const pageWin = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+      try {
+        if (root?.id) pageWin.jwplayer(root.id).off("complete");
+      } catch (_) {
+      }
+    }
+    function hideAction() {
+      lastActionKey = "";
+      action.hidden = true;
+      action.dataset.action = "";
+      action.textContent = "";
+    }
+    const player = {
+      sites: sites2,
+      bridge,
+      players,
+      get media() {
+        return media;
+      },
+      set media(value) {
+        media = value;
+      },
+      get shell() {
+        return shell;
+      },
+      get stage() {
+        return stage;
+      },
+      get page() {
+        return activePage();
+      },
+      get document() {
+        return getDocument();
+      },
+      get currentFrame() {
+        return currentFrame;
+      },
+      get selectedServer() {
+        return selectedServerKey;
+      },
+      set switchedInPlace(value) {
+        switchedInPlace = value;
+      },
+      /** Shows a prepared iframe instead of the current player; returns the frame it replaced. */
+      showFrame(frame) {
+        const previous = currentFrame;
+        for (const retired of previous ? [previous] : initialNodes) {
+          retired.dataset.mcRole = "prepared";
+          if (retired === baseHost && shell.classList.contains("mc-shell-page")) {
+            retired.style.setProperty("visibility", "hidden", "important");
+            retired.style.setProperty("pointer-events", "none", "important");
+          } else {
+            retired.hidden = true;
+            retired.style.setProperty("display", "none", "important");
+          }
+        }
+        currentFrame = frame;
+        return previous;
+      },
+      /**
+       * Makes `page` the episode being watched. With `sourceDoc` the site did not
+       * navigate by itself, so its address, title and controls are updated here.
+       */
+      adoptEpisode({ page, server, sourceDoc }) {
+        currentPage = page;
+        if (server !== void 0) selectedServerKey = server;
+        hideAction();
+        if (sourceDoc) {
+          History.prototype.pushState.call(history, { ...history.state, mcEpisode: true }, "", page.url);
+          document.title = page.title + " \xB7 " + page.episode;
+        }
+        document.dispatchEvent(new CustomEvent("mc-episode-changed", { detail: page }));
+        if (sourceDoc) syncOuterControls(player, sourceDoc, page, { keepHandlers: !currentFrame });
+        transitionTarget = null;
+        autoSuppressed = false;
+        bridge.poll();
+      }
+    };
+    const episodeSwitch = createEpisodeSwitch(player);
+    let leaving = false;
+    const machine = createMotchillEpisodeMachine({
+      ...episodeSwitch,
+      rollback(candidate) {
+        leaving = episodeSwitch.rollback(candidate);
+      },
+      onState(state) {
+        showState(state);
+        if (state.phase === "idle") episodeSwitch.forget();
+        if (state.phase !== "error" || leaving) return;
+        const opensNext = ["ended", "manual", "auto"].includes(state.reason) && !transitionTarget;
+        const target = opensNext ? activePage()?.next : sites2.adapter().needsPageLoad && transitionTarget;
+        const url2 = target && sites2.url(target.url);
+        if (url2?.origin === location.origin && url2.href !== location.href) location.assign(url2.href);
+      }
+    });
+    function poll() {
+      if (!supported()) return;
+      ensureStyle();
+      const found = bridge.poll();
+      releaseNativeCompletion();
+      if (window.top !== window) {
+        childMode();
+        return;
+      }
+      if (nativeNavigation?.poll()) return;
+      if (shell && (!shell.isConnected || !stage?.isConnected || !shell.contains(stage) || !shell.classList.contains("mc-shell"))) {
+        machine.cancel();
+        gestures.cancel();
+        shell.classList.remove("mc-shell", "mc-shell-page", "mc-locked");
+        stage?.remove();
+        shell = null;
+        stage = null;
+        baseHost = null;
+        currentFrame = null;
+        currentPage = null;
+        selectedServerKey = "";
+        transitionTarget = null;
+      }
+      const selected = currentFrame ? bridge.getFrame(currentFrame) : found;
+      if (!selected || !activePage()) {
+        if (customUI) {
+          customUI.update(null, stage, null);
+          if (stage) stage.dataset.mcCustom = "0";
+        }
+        return;
+      }
+      if (media && media !== selected) gestures.cancel();
+      media = selected;
+      if (!shell) mount(media);
+      if (!shell) return;
+      positionStage();
+      if (customUI) {
+        const nextCustom = customUI.update(media, stage, activePage()) ? "1" : "0";
+        if (stage.dataset.mcCustom !== nextCustom) stage.dataset.mcCustom = nextCustom;
+      }
+      screenLock.setAvailable(
+        document.fullscreenElement === shell && players.canLock(getDocument(), sites2.detect(getDocument(), activePage()?.url))
+      );
+      const info = activePage();
+      const pageIdentity = [info.url, info.language].join("|");
+      if (lastPageIdentity && lastPageIdentity !== pageIdentity) autoSuppressed = false;
+      lastPageIdentity = pageIdentity;
+      const chosen = players.chosenServer(getDocument(), sites2.detect(getDocument(), info.url), media);
+      if (!restoringServer && chosen && chosen.key !== selectedServerKey) {
+        selectedServerKey = chosen.key;
+        autoSuppressed = false;
+      }
+      if (!currentFrame && !(media.frame || media)?.closest?.(".mc-shell")) {
+        const host = media.frame || media.closest?.(".jwplayer,.art-video-player") || media;
+        if (host?.isConnected && host !== shell) {
+          if (host.tagName === "IFRAME" || host.querySelector?.("iframe")) {
+            const oldShell = shell;
+            stage?.remove();
+            oldShell.classList.remove("mc-shell", "mc-shell-page");
+            shell = null;
+            stage = null;
+            mount(media);
+          } else {
+            initialNodes.forEach((node) => {
+              if (node.isConnected) node.remove();
+            });
+            shell.prepend(host);
+            baseHost = host;
+            host.classList.add("mc-media-host");
+            initialNodes = [host];
+          }
+        }
+      }
+      const key = contextKey(info);
+      const isAd = !!media.state?.ad || !!media.closest?.(".jw-flag-ads,[data-ad]");
+      const surface = stage?.querySelector(".mc-gesture-surface");
+      const gestureReady = !isAd && Number.isFinite(media.duration) && media.duration > 0 && media.readyState >= 1;
+      if (surface) {
+        const hideSurface = !gestureReady || !screenLock.locked && (!media.frame || media.state?.nativeGestures === true);
+        if (surface.hidden !== hideSurface) surface.hidden = hideSurface;
+      }
+      if (!gestureReady) {
+        gestures.cancel();
+      }
+      if (restoringServer) return;
+      machine.tick(
+        {
+          currentTime: media.currentTime,
+          duration: media.duration,
+          paused: media.paused || autoSuppressed,
+          ended: media.ended && !autoSuppressed,
+          ad: isAd
+        },
+        key,
+        transitionTarget || info.next,
+        outroOptions(skipPreferences, info)
+      );
+      if (!machine.busy && machine.state.phase !== "error") {
+        const left = media.duration - media.currentTime;
+        const nextVisible = !!info.next && Number.isFinite(media.duration) && media.duration > 0 && left <= 180 && left >= 0;
+        const introVisible = media.currentTime < intro.introEnd() - 5 && media.duration >= 600;
+        const shouldHide = isAd || !nextVisible && !introVisible;
+        const nextKind = nextVisible ? "next" : "intro";
+        const bar = shouldHide || customUI?.active ? null : media.closest?.(".jwplayer,.art-video-player")?.querySelector(".jw-controlbar,.art-bottom") || getDocument().querySelector(".jw-controlbar,.art-bottom");
+        const bottomPx = Math.max(64, bar ? bar.offsetHeight + 4 : 0) + "px";
+        const keyStr = `${shouldHide ? 1 : 0}|${nextKind}|${bottomPx}`;
+        if (keyStr !== lastActionKey) {
+          lastActionKey = keyStr;
+          action.hidden = shouldHide;
+          action.dataset.action = nextKind;
+          action.innerHTML = nextVisible ? "T\u1EADp ti\u1EBFp theo " + icons.next : "B\u1ECF qua gi\u1EDBi thi\u1EC7u " + icons.forward;
+          action.style.bottom = bottomPx;
+        }
+      }
+    }
+    let restoringServer = null;
+    const providerSignature = (value) => [value?.frame?.src || "", value?.state?.direct ? "direct" : "", ...value?.state?.sourceFrames || []].join("|");
+    document.addEventListener(
+      "click",
+      (e) => {
+        if (nativeNavigation?.active) return;
+        const mirror = e.target.closest?.("[data-mc-server-key]");
+        if (currentFrame && mirror) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+        const choice = mirror ? { key: mirror.dataset.mcServerKey } : players.serverChoices(document).find((item) => item.node === e.target || item.node.contains(e.target));
+        if (!choice || !media || !activePage()) return;
+        if (choice.node?.dataset.mcHistoryResume === "1" || e.target.closest?.('[data-mc-history-resume="1"]')) return;
+        const current2 = players.chosenServer(getDocument(), sites2.detect(getDocument(), activePage().url), media);
+        if (!retryAction && current2?.key === choice.key) return;
+        document.dispatchEvent(new Event("mc-before-server-change"));
+        const pageInfo = activePage();
+        const expected = mirror ? players.serverChoices(getDocument(), sites2.detect(getDocument(), pageInfo.url)).find((item) => item.key === choice.key) : choice;
+        const targetLang = sites2.translationKey(expected?.label || "");
+        const languageChanged = !!targetLang && !!pageInfo.language && targetLang !== pageInfo.language;
+        const pendingRestore = {
+          position: media.currentTime,
+          duration: media.duration,
+          paused: media.paused !== false,
+          until: Date.now() + 2e4,
+          key: choice.key,
+          expected,
+          provider: providerSignature(media),
+          previous: media.state?.mediaId || media.currentSrc || media.src || media,
+          lookupPending: languageChanged
+        };
+        restoringServer = pendingRestore;
+        if (pendingRestore.lookupPending) {
+          lookupMotchillHistoryProgress({ ...pageInfo, language: targetLang }).then((stored) => {
+            if (restoringServer !== pendingRestore) return;
+            if (stored?.status === "found" && stored.value) {
+              pendingRestore.position = stored.value.position;
+              pendingRestore.duration = stored.value.duration;
+            }
+            pendingRestore.lookupPending = false;
+          }).catch(() => {
+            if (restoringServer === pendingRestore) pendingRestore.lookupPending = false;
+          });
+        }
+        machine.cancel();
+        selectionVersion++;
+        transitionTarget = null;
+        autoSuppressed = false;
+        selectedServerKey = choice.key;
+        const serverButton = mirror || choice.node;
+        retryAction = () => serverButton?.isConnected && serverButton.click();
+        showState({ phase: "switching", message: "\u0110ang \u0111\u1ED5i server\u2026" });
+        if (currentFrame && mirror) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const selected = players.selectServer(
+            choice.key,
+            getDocument(),
+            sites2.detect(getDocument(), activePage().url),
+            true
+          );
+          if (!selected) {
+            restoringServer = null;
+            showState({ phase: "error", message: "Kh\xF4ng t\xECm th\u1EA5y server n\xE0y cho t\u1EADp \u0111ang xem." });
+          }
+        }
+      },
+      true
+    );
+    setInterval(() => {
+      if (!restoringServer || !media) return;
+      const pending = restoringServer;
+      const identity = media.state?.mediaId || media.currentSrc || media.src || media;
+      if (Date.now() > pending.until) {
+        restoringServer = null;
+        showState({ phase: "error", message: "Server ch\u01B0a s\u1EB5n s\xE0ng. H\xE3y th\u1EED ch\u1ECDn l\u1EA1i server." });
+        return;
+      }
+      if (pending.lookupPending) return;
+      if (identity === pending.previous && providerSignature(media) === pending.provider || media.readyState < 1 || !Number.isFinite(media.duration))
+        return;
+      const actualMedia = media.frame ? media : { state: bridge.state(), currentSrc: media.currentSrc, src: media.src };
+      if (pending.expected?.source && !players.sourceProven(pending.expected, actualMedia)) return;
+      if (Math.abs(media.duration - pending.duration) <= Math.max(30, pending.duration * 0.03))
+        media.currentTime = Math.min(pending.position, Math.max(0, media.duration - 1));
+      if (pending.paused) media.pause();
+      restoringServer = null;
+      retryAction = null;
+      showState({ phase: "idle" });
+      if (currentFrame) syncOuterControls(player, getDocument(), activePage(), { keepHandlers: false });
+    }, 250);
+    addEventListener("popstate", () => {
+      if (currentFrame || switchedInPlace) location.reload();
+    });
+    addEventListener("pagehide", (event) => {
+      machine.cancel();
+      gestures.cancel();
+      if (!event.persisted) {
+        customUI?.dispose();
+        fullscreenManager?.dispose();
+      }
+    });
+    const guardPreparedPlayback = (e) => {
+      if (window.top === window) return;
+      const isHiddenPrepared = bridge.managed && bridge.role === "prepared" || bridge.parentPresented === false;
+      if (!isHiddenPrepared) return;
+      const video = e?.target?.tagName === "VIDEO" ? e.target : sites2.findVideo();
+      if (!video) return;
+      if (!video.muted) video.muted = true;
+      if (bridge.role === "prepared" && video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0 && !video.paused)
+        video.pause();
+    };
+    for (const event of ["play", "playing", "volumechange", "loadedmetadata", "loadeddata", "canplay", "timeupdate"])
+      document.addEventListener(event, guardPreparedPlayback, true);
+    document.addEventListener("mc-player-role", (event) => {
+      guardPreparedPlayback(event);
+      if (customUI?.nativeRoot || customUI?.localPresentation?.()) {
+        const video = sites2.findVideo();
+        if (video) customUI.enhanceLocal(video);
+        else customUI.clearLocal?.();
+      }
+    });
+    document.addEventListener("mc-reveal-controls", () => {
+      const video = sites2.findVideo();
+      const host = video?.closest(".jwplayer,#player-wrap,.art-video-player") || video;
+      if (!host) return;
+      host.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+      host.classList.remove("jw-flag-user-inactive", "idle");
+      if (host.matches(".art-video-player")) {
+        host.classList.add("art-control-show");
+        host.classList.remove("art-hide-cursor");
+      }
+    });
+    document.addEventListener("mc-fullscreen-request", () => {
+      if (window.top === window) toggleFullscreen();
+    });
+    document.addEventListener(
+      "click",
+      (e) => {
+        if (window.top === window || !bridge.requestFullscreen || bridge.role === "prepared") return;
+        if (!e.target.closest?.(
+          '.jw-icon-fullscreen,[data-plyr="fullscreen"],.vjs-fullscreen-control,#player-wrap #controls #fs-btn,.art-control-fullscreen,#rp-player .item-max,#rp-player .item-min'
+        ))
+          return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        bridge.requestFullscreen();
+      },
+      true
+    );
+    if (window.top === window)
+      nativeNavigation = createMotchillNextProviderNavigation(sites2, bridge, players, fullscreenManager, {
+        poll: (value) => {
+          media = value;
+          customUI?.update(value, nativeNavigation.shell, activePage());
+        }
+      });
+    setInterval(poll, 250);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", poll, { once: true });
+    else poll();
+    return {
+      poll,
+      machine,
+      get activeMachine() {
+        return nativeNavigation?.active ? nativeNavigation.machine : machine;
+      },
+      bridge,
+      players,
+      transitionTo,
+      switchTarget,
+      goNext,
+      getDocument,
+      get page() {
+        return activePage();
+      },
+      get media() {
+        return nativeNavigation?.active ? nativeNavigation.media : media;
+      },
+      get shell() {
+        return nativeNavigation?.active ? nativeNavigation.shell : shell;
+      }
+    };
+  }
+
+  // motchill/lib/sites/core/adapter.js
+  var DEFAULTS = {
+    supported: true,
+    search: null,
+    historyInMenu: true,
+    episodeInQuery: false,
+    fullIsFirstEpisode: false,
+    episodeLinks: "",
+    servers: {},
+    playButton: "",
+    nativePlayer: null,
+    needsPageLoad: false,
+    lockable: false,
+    nativeCompletion: false,
+    embedFrame: "",
+    spaEpisodeLinks: false,
+    legacyPositionKey: "",
+    directSource: false,
+    wrapper: false,
+    ads: {},
+    watchRoute: () => null,
+    detailRoute: () => null
+  };
+  var FALLBACK_HOME = [
+    { selector: "main", position: "prepend" },
+    { selector: "body", position: "prepend" }
+  ];
+  function defineSite(spec) {
+    if (!spec.id || typeof spec.detect !== "function") throw new Error("A site adapter needs an id and detect()");
+    const home = [...spec.home || [], ...spec.homeFallback === false ? [] : FALLBACK_HOME];
+    return Object.freeze({ ...DEFAULTS, ...spec, home });
+  }
+  function address(value, base) {
+    const target = url(value, base);
+    if (target) target.pathname = target.pathname.replace(/\/{2,}/g, "/");
+    return target;
+  }
+  function watchRoute(adapter, value, base = location.href) {
+    const target = address(value, base);
+    return target ? adapter.watchRoute(target) || null : null;
+  }
+  function detailRoute(adapter, value, base = location.href) {
+    const target = address(value, base);
+    return target ? adapter.detailRoute(target) || null : null;
+  }
+  var pathRoute = (pattern) => (target) => {
+    const match = target.pathname.match(pattern);
+    return match ? { slug: match[1], episode: match[2], path: target.pathname } : null;
+  };
+  var pathDetail = (pattern, isWatch = false) => (target) => {
+    const match = target.pathname.match(pattern);
+    return match ? { slug: match[1], path: target.pathname, isWatch } : null;
+  };
+
+  // motchill/lib/sites/core/flight.js
+  var flightCache = /* @__PURE__ */ new WeakMap();
+  var FLIGHT_LENGTH_TAGS = /* @__PURE__ */ new Set([84, 65, 79, 111, 85, 83, 115, 76, 108, 71, 103, 77, 109, 86]);
   function utf8Encode(value, out) {
     for (let i = 0; i < value.length; i++) {
       let c = value.charCodeAt(i);
-      if (c >= 0xd800 && c < 0xdc00 && i + 1 < value.length) {
+      if (c >= 55296 && c < 56320 && i + 1 < value.length) {
         const low = value.charCodeAt(i + 1);
-        if (low >= 0xdc00 && low < 0xe000) { c = 0x10000 + ((c - 0xd800) << 10) + (low - 0xdc00); i++; }
+        if (low >= 56320 && low < 57344) {
+          c = 65536 + (c - 55296 << 10) + (low - 56320);
+          i++;
+        }
       }
-      if (c >= 0xd800 && c < 0xe000) c = 0xfffd; // lone surrogate, as TextEncoder
-      if (c < 0x80) out.push(c);
-      else if (c < 0x800) out.push(0xc0 | c >> 6, 0x80 | c & 63);
-      else if (c < 0x10000) out.push(0xe0 | c >> 12, 0x80 | c >> 6 & 63, 0x80 | c & 63);
-      else out.push(0xf0 | c >> 18, 0x80 | c >> 12 & 63, 0x80 | c >> 6 & 63, 0x80 | c & 63);
+      if (c >= 55296 && c < 57344) c = 65533;
+      if (c < 128) out.push(c);
+      else if (c < 2048) out.push(192 | c >> 6, 128 | c & 63);
+      else if (c < 65536) out.push(224 | c >> 12, 128 | c >> 6 & 63, 128 | c & 63);
+      else out.push(240 | c >> 18, 128 | c >> 12 & 63, 128 | c >> 6 & 63, 128 | c & 63);
     }
   }
   function utf8Decode(bytes, start, end) {
-    const cont = (i) => i < end && (bytes[i] & 0xc0) === 0x80;
-    let out = '', codes = [];
-    for (let i = start; i < end;) {
+    const cont = (i) => i < end && (bytes[i] & 192) === 128;
+    let out = "", codes = [];
+    for (let i = start; i < end; ) {
       const b = bytes[i];
-      let c = 0xfffd, size = 1;
-      if (b < 0x80) c = b;
-      else if (b >= 0xc2 && b < 0xe0 && cont(i + 1)) { c = (b & 31) << 6 | bytes[i + 1] & 63; size = 2; }
-      else if (b >= 0xe0 && b < 0xf0 && cont(i + 1) && cont(i + 2)) {
-        c = (b & 15) << 12 | (bytes[i + 1] & 63) << 6 | bytes[i + 2] & 63; size = 3;
-        if (c < 0x800 || c >= 0xd800 && c < 0xe000) c = 0xfffd;
-      } else if (b >= 0xf0 && b < 0xf5 && cont(i + 1) && cont(i + 2) && cont(i + 3)) {
-        c = (b & 7) << 18 | (bytes[i + 1] & 63) << 12 | (bytes[i + 2] & 63) << 6 | bytes[i + 3] & 63; size = 4;
-        if (c < 0x10000 || c > 0x10ffff) c = 0xfffd;
+      let c = 65533, size = 1;
+      if (b < 128) c = b;
+      else if (b >= 194 && b < 224 && cont(i + 1)) {
+        c = (b & 31) << 6 | bytes[i + 1] & 63;
+        size = 2;
+      } else if (b >= 224 && b < 240 && cont(i + 1) && cont(i + 2)) {
+        c = (b & 15) << 12 | (bytes[i + 1] & 63) << 6 | bytes[i + 2] & 63;
+        size = 3;
+        if (c < 2048 || c >= 55296 && c < 57344) c = 65533;
+      } else if (b >= 240 && b < 245 && cont(i + 1) && cont(i + 2) && cont(i + 3)) {
+        c = (b & 7) << 18 | (bytes[i + 1] & 63) << 12 | (bytes[i + 2] & 63) << 6 | bytes[i + 3] & 63;
+        size = 4;
+        if (c < 65536 || c > 1114111) c = 65533;
       }
-      codes.push(c); i += size;
-      if (codes.length >= 4096) { out += String.fromCodePoint(...codes); codes = []; }
+      codes.push(c);
+      i += size;
+      if (codes.length >= 4096) {
+        out += String.fromCodePoint(...codes);
+        codes = [];
+      }
     }
     return out + String.fromCodePoint(...codes);
   }
   function flightRows(bytes) {
-    const rows = new Map(), n = bytes.length;
+    const rows = /* @__PURE__ */ new Map(), n = bytes.length;
     const hex = (b) => b >= 48 && b <= 57 || b >= 97 && b <= 102 || b >= 65 && b <= 70;
-    const lineEnd = (from) => { let i = from; while (i < n && bytes[i] !== 10) i++; return i; };
+    const lineEnd = (from) => {
+      let i = from;
+      while (i < n && bytes[i] !== 10) i++;
+      return i;
+    };
     let pos = 0;
     while (pos < n) {
       let colon = pos;
       while (colon < n && colon - pos < 16 && hex(bytes[colon])) colon++;
-      if (colon === pos || bytes[colon] !== 58) { pos = lineEnd(pos) + 1; continue; }
+      if (colon === pos || bytes[colon] !== 58) {
+        pos = lineEnd(pos) + 1;
+        continue;
+      }
       const id = String.fromCharCode(...bytes.slice(pos, colon)), tag = bytes[colon + 1];
       if (FLIGHT_LENGTH_TAGS.has(tag)) {
         let cursor = colon + 2, length = 0;
-        while (cursor < n && cursor - colon - 2 < 8 && hex(bytes[cursor])) length = length * 16 + parseInt(String.fromCharCode(bytes[cursor++]), 16);
-        // Malformed header: resynchronise at the next newline like the old reader.
-        if (cursor === colon + 2 || bytes[cursor] !== 44) { pos = lineEnd(colon) + 1; continue; }
-        const start = cursor + 1, end = start + length;
-        // Incomplete record: the remaining bytes are its payload, never new rows.
-        if (end > n) break;
-        if (tag === 84) rows.set(id, utf8Decode(bytes, start, end));
-        pos = end; continue;
+        while (cursor < n && cursor - colon - 2 < 8 && hex(bytes[cursor]))
+          length = length * 16 + parseInt(String.fromCharCode(bytes[cursor++]), 16);
+        if (cursor === colon + 2 || bytes[cursor] !== 44) {
+          pos = lineEnd(colon) + 1;
+          continue;
+        }
+        const start = cursor + 1, end2 = start + length;
+        if (end2 > n) break;
+        if (tag === 84) rows.set(id, utf8Decode(bytes, start, end2));
+        pos = end2;
+        continue;
       }
       const end = lineEnd(colon + 1);
-      try { rows.set(id, JSON.parse(utf8Decode(bytes, colon + 1, end))); } catch { /* tagged/non-JSON Flight record */ }
+      try {
+        rows.set(id, JSON.parse(utf8Decode(bytes, colon + 1, end)));
+      } catch {
+      }
       pos = end + 1;
     }
     return rows;
   }
   function nextData(doc = document, pageUrl = location.href) {
-    const scripts = [...doc.querySelectorAll('script')].filter((s) => s.textContent.trim().startsWith('self.__next_f.push('));
+    const scripts = [...doc.querySelectorAll("script")].filter(
+      (s) => s.textContent.trim().startsWith("self.__next_f.push(")
+    );
     const parsedPage = url(pageUrl);
-    const path = parsedPage ? parsedPage.pathname + parsedPage.search : '';
-    const cacheKey = path + ':' + scripts.length + ':' + (scripts.at(-1)?.textContent.length || 0);
+    const path = parsedPage ? parsedPage.pathname + parsedPage.search : "";
+    const cacheKey = path + ":" + scripts.length + ":" + (scripts.at(-1)?.textContent.length || 0);
     const cached = flightCache.get(doc);
     if (cached?.key === cacheKey) return cached.pages;
     const pages = [], bytes = [];
     for (const script of scripts) {
       try {
-        const arg = script.textContent.trim().slice('self.__next_f.push('.length).replace(/\);?\s*$/, '');
+        const arg = script.textContent.trim().slice("self.__next_f.push(".length).replace(/\);?\s*$/, "");
         const entry = JSON.parse(arg);
-        // Next.js inline RSC: [1,text] and [3,base64 bytes] are parts of ONE byte
-        // stream; [0] bootstrap and [2] form state are not Flight rows.
-        if (!Array.isArray(entry) || typeof entry[1] !== 'string') continue;
+        if (!Array.isArray(entry) || typeof entry[1] !== "string") continue;
         if (entry[0] === 1) utf8Encode(entry[1], bytes);
-        else if (entry[0] === 3) { const binary = atob(entry[1]); for (let i = 0; i < binary.length; i++) bytes.push(binary.charCodeAt(i)); }
-      } catch (e) { /* script khác */ }
+        else if (entry[0] === 3) {
+          const binary = atob(entry[1]);
+          for (let i = 0; i < binary.length; i++) bytes.push(binary.charCodeAt(i));
+        }
+      } catch (e) {
+      }
     }
     const rows = flightRows(bytes);
-    // Flight references are data paths, never JavaScript. Resolve only existing
-    // own properties, with cycle/depth and work bounds for malformed streams.
-    let budget=100000;
-    const resolve=(value,depth=0,chain=new Set())=>{
-      if(depth>60 || --budget<0)return null;
-      if(typeof value==='string' && /^\$[a-f\d]+(?::[^:]+)*$/i.test(value)){
-        if(chain.has(value))return null;
-        const [id,...path]=value.slice(1).split(':');let target=rows.get(id);
-        for(const key of path){
-          if(key==='props' && Array.isArray(target) && target[0]==='$' && target.length===4){target=target[3];continue;}
-          if(['__proto__','prototype','constructor'].includes(key) || target==null || !Object.hasOwn(target,key))return null;target=target[key];
+    let budget = 1e5;
+    const resolve = (value, depth = 0, chain = /* @__PURE__ */ new Set()) => {
+      if (depth > 60 || --budget < 0) return null;
+      if (typeof value === "string" && /^\$[a-f\d]+(?::[^:]+)*$/i.test(value)) {
+        if (chain.has(value)) return null;
+        const [id, ...path2] = value.slice(1).split(":");
+        let target = rows.get(id);
+        for (const key of path2) {
+          if (key === "props" && Array.isArray(target) && target[0] === "$" && target.length === 4) {
+            target = target[3];
+            continue;
+          }
+          if (["__proto__", "prototype", "constructor"].includes(key) || target == null || !Object.hasOwn(target, key))
+            return null;
+          target = target[key];
         }
-        if(target===undefined)return value;
-        return resolve(target,depth+1,new Set([...chain,value]));
+        if (target === void 0) return value;
+        return resolve(target, depth + 1, /* @__PURE__ */ new Set([...chain, value]));
       }
-      if(Array.isArray(value))return value.map(item=>resolve(item,depth+1,chain));
-      if(value && typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,resolve(item,depth+1,chain)]));
+      if (Array.isArray(value)) return value.map((item) => resolve(item, depth + 1, chain));
+      if (value && typeof value === "object")
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolve(item, depth + 1, chain)]));
       return value;
     };
-    for(const raw of rows.values()){
-          try {
-            const value = resolve(raw);
-            const visit = (v, depth = 0) => {
-              if (!v || typeof v !== 'object' || depth > 40) return;
-              if (v.movie && typeof v.movie === 'object' && v.movie.slug
-                || typeof v.movieSlug === 'string' && Array.isArray(v.episodes)
-                || typeof v.slug === 'string' && (Array.isArray(v.episodes) || v.initialDigits != null && v.name)) pages.push(v);
-              Object.values(v).forEach((x) => visit(x, depth + 1));
-            };
-            visit(value);
-          } catch (e) { /* chunk text hoặc tham chiếu RSC */ }
+    for (const raw of rows.values()) {
+      try {
+        const value = resolve(raw);
+        const visit = (v, depth = 0) => {
+          if (!v || typeof v !== "object" || depth > 40) return;
+          if (v.movie && typeof v.movie === "object" && v.movie.slug || typeof v.movieSlug === "string" && Array.isArray(v.episodes) || typeof v.slug === "string" && (Array.isArray(v.episodes) || v.initialDigits != null && v.name))
+            pages.push(v);
+          Object.values(v).forEach((x) => visit(x, depth + 1));
+        };
+        visit(value);
+      } catch (e) {
+      }
     }
     flightCache.set(doc, { key: cacheKey, pages });
     return pages;
   }
-  function nextProviderState(doc=document,pageUrl=doc.URL || location.href){
-    const parsed=route(pageUrl,families.NEXT),data=parsed && nextData(doc,pageUrl).find(entry=>entry.movie?.slug===parsed.slug);
-    if(!Array.isArray(data?.movie?.episodes) || !data.movie.episodes.length)return null;
-    const frames=[...doc.querySelectorAll('.player-frame-stable iframe.player-frame-content')].filter(frame=>!isPrepared(frame));
-    if(frames.length!==1)return null;
-    const frame=frames[0],source=url(frame.getAttribute('src'),pageUrl);
-    // A persistent engine can change resource without navigating its iframe.
-    // The assignment is valid only for this exact document source AND route.
-    const assignment=frame.dataset.mcProviderSource===source?.href && frame.dataset.mcProviderPath===parsed.path ? frame.dataset.mcProviderId:null;
-    const id=assignment || source?.pathname.match(/^\/embed\/([1-9]\d*)\/?$/)?.[1];
-    if(!id || !knownEmbedPage(source.href))return null;
-    const matches=data.movie.episodes.filter(ep=>ep && String(ep.id)===id && ep.slug===parsed.episode && ep.type==='m3u8');
-    if(matches.length!==1 || !translationKey(matches[0].server))return null;
-    return {frame,data,episode:matches[0],source};
-  }
-  function nextProviderButtons(doc=document,pageUrl=doc.URL || location.href){
-    const state=nextProviderState(doc,pageUrl);if(!state)return [];
-    const labels=new Set(state.data.movie.episodes.filter(ep=>ep && ep.slug===state.episode.slug && ep.type==='m3u8').map(ep=>ep.server));
-    return [...doc.querySelectorAll('button')].filter(node=>!node.closest('.mc-translations,[data-rp-ui]') && labels.has(node.dataset.mcNativeLabel || text(node)));
-  }
 
-
-/* adapter:next-revive.js */
-  function reviveAdapter(doc, pageUrl) {
-    return { ...baseAdapter(families.NEXT_REVIVE, [
-      { selector: 'main#main-content .site-main-rails__center', position: 'prepend' },
-      { selector: 'main#main-content', position: 'prepend' },
-      { selector: 'main', position: 'prepend' },
-    ], 'a[href*="/xem-phim/"]', doc, pageUrl),
-    read: (d = doc, u = pageUrl) => readRevivePage(d, u),
-    detail: (d = doc, u = pageUrl) => readReviveDetail(d, u) };
-  }
-  function reviveServerNodes(doc = document) {
-    const mirror = doc.querySelector('[data-mc-server-container="next-revive"]');
-    if (mirror) return [...mirror.querySelectorAll('[data-mc-server-key]')];
-    const heading = [...doc.querySelectorAll('p')].find((node) => normalize(text(node)) === 'chon-server');
-    return heading ? [...heading.parentElement.querySelectorAll(':scope > div > button')] : [];
-  }
-  function reviveData(doc = document, pageUrl = location.href) {
-    const target = url(pageUrl);
-    const match = target?.pathname.match(/^\/(?:phim|xem-phim)\/([^/]+)\/?$/);
-    if (!match) return null;
-    const slug = safeDecode(match[1]);
-    const data = nextData(doc, pageUrl).filter((entry) => entry.slug === slug);
-    const identity = data.find((entry) => entry.name && entry.initialDigits != null) || {};
-    const episodes = data.find((entry) => Array.isArray(entry.episodes)) || {};
-    return { ...identity, ...episodes, slug, episodes: (episodes.episodes || []).filter((ep) => ep && typeof ep.slug === 'string' && typeof ep.server === 'string' && url(ep.link, pageUrl)) };
-  }
-  function reviveNumber(ep) {
-    // /xem-phim/su-thi-odyssey: initialDigits=1 and series=true even though
-    // every actual entry is tap-full-* / label Full. Trust the entry schema.
-    if (reviveFull(ep)) return 1;
-    const label = normalize(ep?.label);
-    return Number(label.match(/^(?:tap-)?0*(\d+)$/)?.[1] || normalize(ep?.slug).match(/^tap-0*(\d+)(?:-|$)/)?.[1]) || 0;
-  }
-  function reviveFull(ep) {
-    return normalize(ep?.label) === 'full' || /^tap-full(?:-|$)/.test(normalize(ep?.slug));
-  }
-  function reviveSelected(node) {
-    return node.getAttribute('aria-pressed') === 'true' || node.getAttribute('aria-selected') === 'true'
-      || node.classList.contains('text-[#39FF89]') || node.classList.contains('shadow-[0_0_8px_0_rgba(108,254,0,1)]');
-  }
-  function reviveSameEmbed(a, b, base) {
-    const ua = url(a, base), ub = url(b, base);
-    if (!ua || !ub) return false;
-    if (ua.href === ub.href) return true;
-    return ua.origin === ub.origin && ua.pathname === ub.pathname && /^\/embed\/\d+\/\d+\/?$/.test(ua.pathname);
-  }
-  function reviveLanguage(doc, data, number, pageUrl) {
-    const chosen = reviveServerNodes(doc).filter(reviveSelected);
-    if (chosen.length === 1) return translationKey(text(chosen[0]));
-    const frames = playerFrames(doc, pageUrl);
-    const exact = data.episodes.filter((ep) => reviveNumber(ep) === number && frames.some((frame) => reviveSameEmbed(frame.getAttribute('src'), ep.link, pageUrl)));
-    const matched = [...new Set(exact.map((ep) => translationKey(ep.server)).filter(Boolean))];
-    if (matched.length === 1) return matched[0];
-    // initialLane conflates Lồng Tiếng and Thuyết Minh in the observed source.
-    const initial = data.episodes.filter((ep) => reviveNumber(ep) === number && ep.lane === data.initialLane);
-    const initialLanguages = [...new Set(initial.map((ep) => translationKey(ep.server)).filter(Boolean))];
-    return initialLanguages.length === 1 ? initialLanguages[0] : '';
-  }
-  function reviveMeta(doc, pageUrl, data) {
-    const parsed = route(pageUrl, families.NEXT_REVIVE) || detailRoute(pageUrl, families.NEXT_REVIVE);
-    if (!parsed) return null;
-    const meta = extractMeta(families.NEXT_REVIVE, parsed.slug, doc, pageUrl);
-    return { ...meta, slug: parsed.slug, film: filmSlug(parsed.slug), family: families.NEXT_REVIVE,
-      title: data.name || data.movieTitle || meta.title,
-      originalTitle: cleanOriginal(data.origin || meta.originalTitle),
-      year: String(data.year || meta.year || extractTitleYear(text(doc.querySelector('h1')), doc.title) || ''),
-      poster: data.posterSrc || meta.poster,
-    };
-  }
-  function reviveEpisodeUrl(pageUrl, slug, number) {
-    const target = new URL('/xem-phim/' + encodeURIComponent(slug), url(pageUrl).origin);
-    target.searchParams.set('tap', String(number));
-    return target.href;
-  }
-  function readRevivePage(doc = document, pageUrl = location.href) {
-    const parsed = route(pageUrl, families.NEXT_REVIVE);
-    if (!parsed) return null;
-    const data = reviveData(doc, pageUrl);
-    const meta = reviveMeta(doc, pageUrl, data);
-    const number = Number(parsed.episode.slice(4));
-    const language = reviveLanguage(doc, data, number, pageUrl);
-    const current = data.episodes.find((ep) => reviveNumber(ep) === number && (!language || translationKey(ep.server) === language));
-    const full = reviveFull(current);
-    const next = !full && language && data.episodes.find((ep) => !reviveFull(ep) && reviveNumber(ep) === number + 1 && translationKey(ep.server) === language);
-    // A query may update before new RSC hydration. Do not assign old playback
-    // metadata to a new query while the initial props still name another episode.
-    const initial = Number(data.initialDigits);
-    const selectedEpisode = [...doc.querySelectorAll('a[aria-current="page"],button[aria-current="page"],a[href*="/xem-phim/"]')].find((el) => {
-      const isSelected = el.getAttribute('aria-current') === 'page' || el.classList.contains('bg-[#C58560]');
-      return isSelected && reviveNumber({ label: text(el) }) > 0;
-    });
-    const visibleNumber = selectedEpisode ? reviveNumber({ label: text(selectedEpisode) }) : initial;
-    if (visibleNumber && visibleNumber !== number && !playerFrames(doc, pageUrl).some((frame) => data.episodes.some((ep) => reviveNumber(ep) === number && reviveSameEmbed(frame.getAttribute('src'), ep.link, pageUrl)))) return null;
-    return { ...meta, ...parsed, episodeKey: full ? 'full' : 'ep:' + number, episode: current?.label || 'Tập ' + number, language,
-      url: url(pageUrl).href, next: next ? { url: reviveEpisodeUrl(pageUrl, parsed.slug, number + 1),
-        path: '/xem-phim/' + encodeURIComponent(parsed.slug) + '?tap=' + (number + 1), episode: next.label, episodeKey: 'ep:' + (number + 1), language } : null };
-  }
-  function readReviveDetail(doc = document, pageUrl = location.href) {
-    const data = reviveData(doc, pageUrl);
-    if (!data) return null;
-    const meta = reviveMeta(doc, pageUrl, data);
-    if (!meta) return null;
-    const episodes = [];
-    const seen = new Set();
-    for (const entry of data.episodes) {
-      const number = reviveNumber(entry), language = translationKey(entry.server), full = reviveFull(entry);
-      const slot = number + '|' + language;
-      if (!number || !language || seen.has(slot)) continue;
-      seen.add(slot);
-      const target = full ? new URL('/xem-phim/' + encodeURIComponent(data.slug), url(pageUrl).origin).href : reviveEpisodeUrl(pageUrl, data.slug, number);
-      episodes.push({ url: target, path: new URL(target).pathname + new URL(target).search, episode: entry.label,
-        episodeKey: full ? 'full' : 'ep:' + number, language });
-    }
-    if (!episodes.length) for (const link of doc.querySelectorAll('a[href*="/xem-phim/"]')) {
-      const target = url(link.getAttribute('href'), pageUrl);
-      const watch = target && route(target.href, families.NEXT_REVIVE);
-      if (target?.origin !== url(pageUrl).origin || watch?.slug !== data.slug) continue;
-      episodes.push({ url: target.href, path: watch.path, episode: watch.episode, episodeKey: episodeKey(watch.episode), language: '' });
-      break;
-    }
-    return { ...meta, url: url(pageUrl).href, path: url(pageUrl).pathname, isWatch: !!route(pageUrl, families.NEXT_REVIVE), episodes };
-  }
-
-
-/* adapter:apiphim.js */
-  function apiPhimAdapter(doc, pageUrl) {
-    return baseAdapter(families.APIPHIM, [
-      { selector: '.topmovie-wrapper', position: 'before' },
-      { selector: '.apx-home-discovery', position: 'before' },
-      { selector: '.home-sections-layout', position: 'before' },
-      { selector: 'main', position: 'prepend' },
-      { selector: '.apx-main', position: 'prepend' },
-      { selector: 'body', position: 'prepend' },
-    ], 'a[href*="/play/"]', doc, pageUrl);
-  }
-
-
-/* adapter:dooplay.js */
-  function dooAdapter(doc, pageUrl) {
-    return baseAdapter(families.DOO, [
-      { selector: '#contenedor .module', position: 'before' },
-      { selector: '#contenedor .content', position: 'prepend' },
-      { selector: '#contenedor', position: 'prepend' },
-      { selector: 'main', position: 'prepend' },
-      { selector: 'body', position: 'prepend' },
-    ], '.episodiotitle a[href],.episodios a[href],a[href*="/xem-phim/"],a[href*="/tap-phim/"],a[href*="/episodes/"]', doc, pageUrl);
-  }
-
-
-/* adapter:myui.js */
-  function myuiAdapter(doc, pageUrl) {
-    return baseAdapter(families.MYUI, [
-      { selector: 'body > .container > .row', position: 'before' },
-      { selector: 'body > .container', position: 'prepend' },
-      { selector: '.myui-panel', position: 'before', exclude: 'header,.myui-sidebar' },
-      { selector: 'main', position: 'prepend' },
-      { selector: 'body', position: 'prepend' },
-    ], '#servers-container .tab-pane.active a[href],.myui-content__list a[href]', doc, pageUrl);
-  }
-
-
-/* adapter:chibiflix.js */
-  function chibiflixAdapter(doc, pageUrl) {
-    // Live 2026-11-21: https://motchillfv.help/ + /phim/100-ngay-lua-doi/ + /xem-phim/100-ngay-lua-doi-tap-1/?sv=vietsub-1
-    return baseAdapter(families.CHIBIFLIX, [
-      { selector: '#wrapper .row-content', position: 'before' },
-      { selector: '#wrapper .fluid-gap', position: 'prepend' },
-      { selector: '#wrapper', position: 'prepend' },
-      { selector: 'main', position: 'prepend' },
-      { selector: 'body', position: 'prepend' },
-    ], '#episodes-list .de-eps[data-server] a.item[href],#episodes-list .de-type a.item[href],.de-eps[data-server] a.item[href],.de-type a.item[href]', doc, pageUrl);
-  }
-  function chibiflixServers(doc = document, pageUrl = url(doc.URL)?.href || location.href) {
-    const page = url(pageUrl, location.href);
-    const currentRoute = page ? route(page.href, families.CHIBIFLIX, page.href) : null;
-    const currentKey = currentRoute ? episodeKey(currentRoute.episode) : '';
-    const activeSv = page?.searchParams.get('sv') || '';
-    const boxes = [...doc.querySelectorAll('.de-eps[data-server]')];
-    if (boxes.length) {
-      const items = boxes.map((box) => {
-        const serverId = box.getAttribute('data-server') || '';
-        const tab = [...doc.querySelectorAll('.v-tabs-min .nav-link[data-server]')].find((el) => el.getAttribute('data-server') === serverId);
-        const links = [...box.querySelectorAll('a.item[href]')];
-        const epLink = (currentKey && links.find((a) => {
-          const target = url(a.getAttribute('href'), page?.href);
-          const parsed = target && route(target.href, families.CHIBIFLIX, page?.href);
-          return parsed && parsed.slug === currentRoute.slug && episodeKey(parsed.episode) === currentKey;
-        })) || links.find((a) => a.classList.contains('on-air') || a.classList.contains('active')) || null;
-        const label = text(tab) || serverId;
-        const language = translationKey(label) || translationKey(serverId);
-        return { node: epLink || tab || box, serverId, tab, epLink, label, language, source: '' };
-      }).filter((entry) => entry.language);
-      const hasSvMatch = !!activeSv && items.some((entry) => entry.serverId === activeSv);
-      const hasOnAir = items.some((entry) => entry.epLink?.classList.contains('on-air') || entry.epLink?.classList.contains('active'));
-      return items.map(({ node, serverId, tab, epLink, label, language, source }) => ({
-        node, label, language, source,
-        selected: hasSvMatch ? serverId === activeSv
-          : hasOnAir ? !!(epLink?.classList.contains('on-air') || epLink?.classList.contains('active'))
-          : !!tab?.classList.contains('active'),
-      }));
-    }
-    const movies = [...doc.querySelectorAll('#episodes-list .de-type a.item[href],.de-type a.item[href]')].map((a) => {
-      const target = url(a.getAttribute('href'), page?.href);
-      const sv = target?.searchParams.get('sv') || '';
-      const label = text(a.querySelector('.ver')) || sv || text(a);
-      const language = translationKey(label) || translationKey(sv);
-      return { node: a, sv, label, language, source: '' };
-    }).filter((entry) => entry.language);
-    const hasSvMatch = !!activeSv && movies.some((entry) => entry.sv === activeSv);
-    return movies.map(({ node, sv, label, language, source }) => ({
-      node, label, language, source,
-      selected: hasSvMatch ? sv === activeSv : node.classList.contains('active') || node.classList.contains('on-air'),
-    }));
-  }
-
-
+  // motchill/lib/sites/core/reader.js
+  var TITLE_SELECTOR = "h1.movie-identity__title,h1.epih1,h1.title:not(:empty),.sheader .data h1,.movie-title,.title-1,.media-name";
+  var ORIGINAL_SELECTOR = ".movie-identity__origin,h2.real-name,h2.origtitle,h2.title2,.sheader .extra .tagline,.alias-name";
+  var YEAR_SELECTOR = ".origyear,.movie-year,.movie-identity__year,.apx-hero-fact--year,.publish-year,.sheader .date";
+  var EPISODE_GROUP = ".list-episode,.tab-pane,.apx-episode-grid,ul,.episodios,.de-eps,.de-type";
+  var CARD_SELECTOR = "article,li,.item,.film-item,.movie-card,.apx-card,.myui-vodlist__box,.sw-cover,.sw-item,.h-item,.swiper-slide";
+  var episodeNumber = (value) => Number(episodeKey(value).replace("ep:", ""));
+  var episodeLabel = (node, fallback) => text(node?.querySelector?.(".ep-sort,.media-title")) || text(node) || fallback;
+  var withoutSlash = (path) => path.replace(/\/$/, "");
   function structured(doc = document) {
     const nodes = [];
     function collect(value) {
-      if (!value || typeof value !== 'object') return;
+      if (!value || typeof value !== "object") return;
       if (Array.isArray(value)) return value.forEach(collect);
       nodes.push(value);
-      if (value['@graph']) collect(value['@graph']);
+      if (value["@graph"]) collect(value["@graph"]);
     }
     for (const el of doc.querySelectorAll('script[type="application/ld+json"]')) {
-      try { collect(JSON.parse(el.textContent)); } catch (e) { /* JSON-LD lỗi của trang */ }
+      try {
+        collect(JSON.parse(el.textContent));
+      } catch (e) {
+      }
     }
     return nodes;
   }
-  // Đọc dữ liệu RSC đã có trong DOM, không eval mã của website và không tải API riêng.
-  const flightCache = new WeakMap();
-
-  function route(value, family, base = location.href) {
-    const target = url(value, base);
-    if (!target) return null;
-    const resolved = family || detect();
-    const path = target.pathname;
-    let match;
-    switch (resolved) {
-      case families.NEXT_REVIVE: {
-        match = path.match(/^\/xem-phim\/([^/]+)\/?$/);
-        const number = target.searchParams.has('tap') ? target.searchParams.get('tap') : '1';
-        if (!match || !/^\d{1,5}$/.test(number) || Number(number) < 1 || /\.trailer$/i.test(match[1])) return null;
-        return { slug: safeDecode(match[1]), episode: 'tap-' + Number(number), path: path + target.search };
-      }
-      case families.CLASSIC:
-        match = path.match(/^\/xem-phim\/([^/]+)\/([^/]+)\/?$/); break;
-      case families.OPHIM:
-        match = path.match(/^\/(?:phim|xem-phim)\/([^/]+)\/([^/]+)\/?$/)
-          || path.match(/^\/(?!(?:danh-sach|the-loai|quoc-gia|nam|tim-kiem|phim|xem-phim)\/)([^/]+)\/(tap-[^/]+)\/?$/i);
-        break;
-      case families.NEXT: case families.MYUI:
-        match = path.match(/^\/phim\/([^/]+)\/([^/]+)\/?$/); break;
-      case families.APIPHIM:
-        match = path.match(/^\/play\/([^/]+)\/([^/]+)\/?$/); break;
-      case families.DOO:
-        match = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
-        if (match) return { slug: match[1], episode: 'full', path };
-        // Live: https://motchillkd.net/xem-phim/tam-sinh-tam-the-thap-ly-dao-hoa-tap-1/
-        // Live: https://motchillsc.mom/tap-phim/hom-nay-troi-do-mua-bong-may-tap-1 (DooPlay episodes post type).
-        // Live: https://motchilltv.cab/movies/... & /tvshows/... & /episodes/... (English DooPlay 2.5.5).
-        match = path.match(/^\/(?:xem-phim|tap-phim|episodes)\/(.+)-(?:tap-|episode-|\d+x)(\d+)\/?$/i);
-        if (match) return { slug: match[1], episode: 'tap-' + match[2], path };
-        return null;
-      case families.CHIBIFLIX:
-        // Live: https://motchillfv.help/xem-phim/100-ngay-lua-doi-tap-1/?sv=vietsub-1
-        match = path.match(/^\/xem-phim\/(.+)-tap-(\d+|full)\/?$/i);
-        if (!match) return null;
-        return { slug: match[1], episode: match[2].toLowerCase() === 'full' ? 'full' : 'tap-' + match[2], path: path + target.search };
-      default: return null;
-    }
-    return match ? { slug: match[1], episode: match[2], path } : null;
+  function readTitle(rawTitle, originalTitle) {
+    const title = rawTitle.replace(/\s+/g, " ").replace(/^(?:Xem\s+)?Phim\s+/i, "").replace(/\s+(?:[-–]\s*)?(?:Tập\s+\d+|Vietsub|HD|[-|]\s*Motchill).*$/i, "").replace(/\s*\(\s*(?:19|20)\d{2}\s*\)\s*$/, "").replace(/\s*[-–|]\s*$/, "").trim();
+    const suffix = " - " + originalTitle;
+    return originalTitle && title.toLowerCase().endsWith(suffix.toLowerCase()) ? title.slice(0, -suffix.length).trim() : title;
   }
-  function detailRoute(value, family, base = location.href) {
-    const target = url(value, base);
-    if (!target) return null;
-    const resolved = family || detect();
-    const path = target.pathname;
-    let match;
-    switch (resolved) {
-      case families.CLASSIC:
-        match = path.match(/^\/(?:xem-phim|phim)\/([^/]+)\/?$/);
-        return match ? { slug: match[1], path, isWatch: false } : null;
-      case families.OPHIM:
-        match = path.match(/^\/phim\/([^/]+)\/?$/)
-          || path.match(/^\/(?!(?:danh-sach|the-loai|quoc-gia|nam|tim-kiem)\/)([a-z0-9-]+)-\d{3,}\/?$/i);
-        return match ? { slug: match[1], path, isWatch: false } : null;
-      case families.NEXT: case families.NEXT_REVIVE: case families.MYUI: case families.CHIBIFLIX:
-        match = path.match(/^\/phim\/([^/]+)\/?$/);
-        return match ? { slug: match[1], path, isWatch: false } : null;
-      case families.APIPHIM:
-        match = path.match(/^\/intro\/([^/]+)\/?$/);
-        return match ? { slug: match[1], path, isWatch: false } : null;
-      case families.DOO:
-        match = path.match(/^\/(?:phim-bo|tvshows)\/([^/]+)\/?$/);
-        if (match) return { slug: match[1], path, isWatch: false };
-        match = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
-        return match ? { slug: match[1], path, isWatch: true } : null;
-      default: return null;
-    }
-  }
-  function searchUrl(query, family, pageUrl = location.href, doc = document) {
-    const q = String(query || '').trim();
-    const base = url(pageUrl);
-    if (!q || !base) return null;
-    const d = doc || document;
-    for (const form of d.querySelectorAll('form')) {
-      const input = form.querySelector('input[name="s"],input[name="search"],input[name="q"],input[name="keyword"]');
-      if (!input) continue;
-      const action = url(form.getAttribute('action') || '/', base.href);
-      if (action && action.origin === base.origin) {
-        const out = new URL(action.href);
-        out.searchParams.set(input.getAttribute('name'), q);
-        return out.href;
-      }
-    }
-    const resolved = family || detect(d, base.href);
-    switch (resolved) {
-      case families.NEXT_REVIVE: {
-        const out = new URL('/tim-kiem', base.origin);
-        out.searchParams.set('q', q);
-        return out.href;
-      }
-      case families.NEXT: {
-        const out = new URL('/search', base.origin);
-        out.searchParams.set('q', q);
-        return out.href;
-      }
-      case families.MYUI: {
-        const out = new URL('/', base.origin);
-        out.searchParams.set('search', q);
-        return out.href;
-      }
-      case families.CLASSIC: case families.OPHIM: case families.APIPHIM: case families.DOO: case families.CHIBIFLIX: {
-        const out = new URL('/', base.origin);
-        out.searchParams.set('s', q);
-        return out.href;
-      }
-      default: return null;
-    }
-  }
-  function episodeKey(value) {
-    const normalized = normalize(value);
-    if (/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?(?:full|full-hd|hoan-tat|movie)(?:-(?:sv|src)-.*|-\d{4,})?$/.test(normalized)) return 'full';
-    const match = normalized.match(/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?0*(\d+)(?:-(?:sv|src)-.*|-\d{4,})?$/);
-    return match ? 'ep:' + Number(match[1]) : 'special:' + normalized;
-  }
-
-
-
-
-
-
-
-
-
-
-  function filmSlug(value) {
-    // Chỉ bỏ timestamp 10/13 chữ số của Next.js, không bỏ năm/số phần ở slug.
-    return normalize(value).replace(/-(?:thuyet-minh|long-tieng|vietsub)$/, '').replace(/-\d{10}(?:\d{3})?$/, '');
-  }
-  function extractMeta(family, slug, doc = document, pageUrl = location.href) {
-    const schema = structured(doc);
-    const movie = schema.find((n) => ['Movie', 'TVSeries'].includes(n['@type'])) || {};
-    const pages = family === families.NEXT ? nextData(doc, pageUrl) : [];
-    const watchRsc = pages.find((p) => p.movie?.slug === slug);
-    // Detail uses a different component: movieSlug binds its real server
-    // entries to this film. Never collect recommended films' bare episodes.
-    const detailRsc = pages.find((p) => p.movieSlug === slug && Array.isArray(p.episodes));
-    const rsc = watchRsc || (detailRsc ? { movie: {}, serverEpisodes: detailRsc.episodes } : null);
-    const data = rsc?.movie || {};
-    let rawTitle = data.name || movie.name || text(doc.querySelector('h1.movie-identity__title,h1.epih1,h1.title:not(:empty),.sheader .data h1,.movie-title,.title-1,.media-name')) || text(doc.querySelector('h1:not(.apiphim-ads-text):not(:empty)')) || doc.title;
-    let rawOriginal = data.origin_name || movie.alternateName || text(doc.querySelector('.movie-identity__origin,h2.real-name,h2.origtitle,h2.title2,.sheader .extra .tagline,.alias-name')) || '';
-    if (family === families.OPHIM || family === families.CLASSIC) {
-      // Live motchillf.im: JSON-LD appends " Motchill" to both movie names,
-      // while the actual film heading/original-name link supplies clean names.
-      // Require that independent heading to corroborate the exact stripped name;
-      // never remove a word merely because it appears inside a real movie title.
-      const heading = doc.querySelector('h1[itemprop="name"] a[title],h1 [itemprop="name"]');
-      const original = doc.querySelector('h2.real-name a[title],h2 .real-name');
-      const corroborated = (value, node) => {
-        const clean = String(value).replace(/\s+Motchill\s*$/i, '').trim();
-        const native = node?.getAttribute('title') || text(node);
-        return clean !== value && normalize(clean) === normalize(native) ? native.trim() : value;
-      };
-      rawTitle = corroborated(rawTitle, heading);
-      rawOriginal = corroborated(rawOriginal, original);
-    }
-    const originalTitle = cleanOriginal(rawOriginal);
-    let cleanedTitle = rawTitle.replace(/\s+/g, ' ').replace(/^(?:Xem\s+)?Phim\s+/i, '')
-      .replace(/\s+(?:[-–]\s*)?(?:Tập\s+\d+|Vietsub|HD|[-|]\s*Motchill).*$/i, '')
-      .replace(/\s*\(\s*(?:19|20)\d{2}\s*\)\s*$/, '').replace(/\s*[-–|]\s*$/, '').trim();
-    if (originalTitle && cleanedTitle.toLowerCase().endsWith(' - ' + originalTitle.toLowerCase())) {
-      cleanedTitle = cleanedTitle.slice(0, -(' - ' + originalTitle).length).trim();
-    }
-    // datePublished/dateCreated thường là ngày đăng bài, KHÔNG phải năm phim.
-    const nextProductionYear = family === families.NEXT ? [...doc.querySelectorAll('span')].map(text)
-      .find((value) => /^Năm sản xuất:\s*(?:19|20)\d{2}$/i.test(value)) : '';
-    const chibiflixYear = family === families.CHIBIFLIX ? [...doc.querySelectorAll('.detail-more .hl-tags .tag-classic span,.hl-tags .tag-classic span')].map(text)
-      .find((value) => /^(?:19|20)\d{2}$/.test(value)) : '';
-    const yearText = data.publish_year || data.year || text(doc.querySelector('.origyear,.movie-year,.movie-identity__year,.apx-hero-fact--year,.publish-year,.sheader .date')) || nextProductionYear || chibiflixYear;
-    const year = String(yearText || '').match(/\b(?:19|20)\d{2}\b/)?.[0] || extractTitleYear(rawTitle, rawOriginal, doc.title);
-    const season = extractSeason(cleanedTitle, originalTitle, slug);
-    const externalIds = {};
-    const refs = [movie.sameAs, movie.identifier,
-      data.tmdb?.id && `https://www.themoviedb.org/${data.tmdb.type || 'tv'}/${data.tmdb.id}`,
+  function readExternalIds(movie, data, doc) {
+    const refs = [
+      movie.sameAs,
+      movie.identifier,
+      data.tmdb?.id && `https://www.themoviedb.org/${data.tmdb.type || "tv"}/${data.tmdb.id}`,
       data.imdb?.id && `https://www.imdb.com/title/${data.imdb.id}`,
-      ...[...doc.querySelectorAll('a[href*="imdb.com/title/"],a[href*="themoviedb.org/"]')].map((a) => a.getAttribute('href')),
+      ...[...doc.querySelectorAll('a[href*="imdb.com/title/"],a[href*="themoviedb.org/"]')].map(
+        (a) => a.getAttribute("href")
+      )
     ].flat();
+    const ids = {};
     for (const ref of refs) {
-      if (typeof ref !== 'string') continue;
+      if (typeof ref !== "string") continue;
       const imdb = ref.match(/imdb\.com\/title\/(tt\d+)/);
       const tmdb = ref.match(/themoviedb\.org\/(tv|movie)\/(\d+)/);
-      if (imdb) externalIds.imdb = imdb[1];
-      if (tmdb) externalIds.tmdb = tmdb[1] + ':' + tmdb[2];
+      if (imdb) ids.imdb = imdb[1];
+      if (tmdb) ids.tmdb = tmdb[1] + ":" + tmdb[2];
     }
-    return { rsc, data, title: cleanedTitle, originalTitle, year, season, externalIds,
-      film: filmSlug(slug), poster: doc.querySelector('meta[property="og:image"]')?.getAttribute('content') || '' };
+    return ids;
   }
-  function linkLanguage(linkEl, doc, variant, data, fallbackLabel = '') {
-    const tab = linkEl?.closest?.('.tab-pane');
-    const tabLabel = tab?.id && [...doc.querySelectorAll('a[href]')].find((a) => a.getAttribute('href') === '#' + tab.id);
-    const groupHeading = linkEl?.closest?.('.episodes')?.previousElementSibling;
-    const groupLabel = groupHeading?.matches?.('.server-episode-block') ? text(groupHeading) : '';
-    const apxPanel = linkEl?.closest?.('.apx-server-panel[data-apx-server-panel]');
-    const apxId = apxPanel?.getAttribute('data-apx-server-panel');
-    const apxBtn = apxId != null ? doc.querySelector(`[data-apx-server-button="${apxId}"]`) : null;
-    const apxLabel = apxBtn?.getAttribute('data-apx-translation-kind') || apxBtn?.getAttribute('data-apx-server-label') || text(apxBtn);
-    const candidates = [linkEl?.closest?.('.control-box,.tab-pane,.de-eps')?.getAttribute('data-server'),
-      text(linkEl?.querySelector?.('.ver')), url(linkEl?.getAttribute?.('href'), doc?.URL || location.href)?.searchParams.get('sv'),
-      variant?.server, apxLabel, groupLabel, text(tabLabel), data?.lang, data?.language, fallbackLabel];
-    return candidates.map(translationKey).find(Boolean) || '';
-  }
-  function translationServers(doc, family, pageUrl) {
-    const resolvedUrl = pageUrl || url(doc.URL)?.href || url(doc.location?.href)?.href || location.href;
-    if (family === families.CHIBIFLIX) return chibiflixServers(doc, resolvedUrl);
-    if(family===families.NEXT){
-      const state=nextProviderState(doc,resolvedUrl);
-      if(state)return nextProviderButtons(doc,resolvedUrl).map(node=>{
-        const label=node.dataset.mcNativeLabel || text(node),matches=state.data.movie.episodes.filter(ep=>ep && ep.slug===state.episode.slug && ep.server===label && ep.type==='m3u8');
-        return {node,label,language:translationKey(label),selected:label===state.episode.server,
-          source:matches.length===1?new URL('/embed/'+matches[0].id,state.source).href:''};
-      }).filter((entry) => entry.language);
-    }
-    if (family === families.NEXT_REVIVE) {
-      const page = url(resolvedUrl, location.href);
-      const data = reviveData(doc, page?.href || location.href);
-      const number = Number(page?.searchParams.get('tap') || data?.initialDigits || 1);
-      return reviveServerNodes(doc).map((node) => {
-        const label = text(node), language = translationKey(label);
-        const ep = data?.episodes.find((entry) => reviveNumber(entry) === number && normalize(entry.server) === normalize(label));
-        return { node, label, language, selected: reviveSelected(node), source: url(ep?.link, page?.href)?.href || '' };
-      }).filter((entry) => entry.language);
-    }
-    let selector;
-    switch (family) {
-      case families.NEXT:
-        selector = 'button[aria-pressed],[data-mc-server-key]'; break; // motchille.com.mx real Server K/V language row
-      case families.CLASSIC: case families.OPHIM: case families.MYUI:
-        selector = '.streaming-server'; break; // motchillcu.mx / motchillv.fun
-      case families.APIPHIM:
-        selector = '[data-apx-server-button]'; break; // motchill.garden
-      case families.DOO:
-        selector = '.dooplay_player_option'; break; // motchillkd.net
-      default: return [];
-    }
-    return [...doc.querySelectorAll(selector)].filter((node) => !node.closest('.mc-translations')).map((node) => {
-      const label = node.getAttribute('data-apx-translation-kind') || node.getAttribute('data-apx-server-label')
-        || text(node.querySelector('.title')) || text(node);
-      const language = translationKey(label);
-      if (family === families.NEXT && !/^server\b/i.test(label)) return null;
-      const selected = node.getAttribute('aria-selected') === 'true' || node.getAttribute('aria-pressed') === 'true'
-        || ['btn-success', 'btn-active', 'active', 'is-active', 'on'].some((name) => node.classList.contains(name));
-      let source = '';
-      if (family === families.NEXT) {
-        const parsed = route(resolvedUrl, family);
-        const data = parsed && nextData(doc, resolvedUrl).find((entry) => entry.movie?.slug === parsed.slug);
-        const matches = [...(data?.episodeVariants || []), ...(data?.movie?.episodes || [])].filter((ep) => ep && episodeKey(ep.slug) === episodeKey(parsed?.episode)
-          && normalize(ep.server) === normalize(label.replace(/^server\s+/i, '')));
-        const candidates = [...new Set(matches.filter((ep) => (ep.type || 'm3u8') === 'm3u8').map((ep) => url(ep.link, resolvedUrl)?.href).filter(Boolean))];
-        if (candidates.length === 1) source = candidates[0];
-      }
-      return { language, label, selected, node, source };
-    }).filter((entry) => entry?.language);
-  }
-  function currentServerLanguage(doc, family, pageUrl) {
-    const choices = translationServers(doc, family, pageUrl);
-    const selected = choices.filter((entry) => entry.selected);
-    return selected.length === 1 ? selected[0].language : choices.length === 1 ? choices[0].language : '';
-  }
-  function readPage(family, selector, doc = document, pageUrl = location.href) {
-    const page = url(pageUrl);
-    if (!page) return null;
-    const currentRoute = route(page.href, family, page.href);
-    if (!currentRoute) return null;
-    const meta = extractMeta(family, currentRoute.slug, doc, page.href);
-    const currentPath = page.pathname.replace(/\/$/, '');
-    const allSelectorLinks = [...doc.querySelectorAll(selector || ':not(*)')];
-    const current = allSelectorLinks.find((a) => {
-      const target = url(a.getAttribute('href'), page.href);
-      return target && target.pathname.replace(/\/$/, '') === currentPath && target.search === page.search;
-    }) || allSelectorLinks.find((a) => {
-      const target = url(a.getAttribute('href'), page.href);
-      return target && target.pathname.replace(/\/$/, '') === currentPath && (a.classList.contains('on-air') || a.classList.contains('active'));
-    }) || allSelectorLinks.find((a) => url(a.getAttribute('href'), page.href)?.pathname.replace(/\/$/, '') === currentPath);
-    const links = allSelectorLinks.filter((a) => {
-      const target = url(a.getAttribute('href'), page.href);
-      const other = target && target.origin === page.origin && route(target.href, family, page.href);
-      return other && other.slug === currentRoute.slug;
-    });
-    const siblings = current?.closest('.list-episode,.tab-pane,.apx-episode-grid,ul,.episodios,.de-eps,.de-type') || current?.parentElement;
-    const grouped = siblings ? links.filter((a) => siblings.contains(a)) : links;
-    const number = Number(episodeKey(currentRoute.episode).replace('ep:', ''));
-    const next = grouped.map((a) => {
-      const target = url(a.getAttribute('href'), page.href);
-      return { node: a, target, parsed: target ? route(target.href, family, page.href) : null };
-    }).filter((x) => x.parsed && x.target && Number(episodeKey(x.parsed.episode).replace('ep:', '')) === number + 1)[0];
-    const provider=family===families.NEXT?nextProviderState(doc,page.href):null;
-    const selectedLanguage = provider?translationKey(provider.episode.server):currentServerLanguage(doc, family, page.href);
-    const routeVariants = meta.rsc?.episodeVariants?.filter((v) => v?.slug === currentRoute.episode) || [];
-    const ambiguousLanguage = family === families.NEXT && !selectedLanguage
-      && new Set(routeVariants.map((v) => translationKey(v.server)).filter(Boolean)).size > 1;
-    // Several actual language variants share k-tap-01. The SSR server buttons
-    // are all unselected until hydration; array order is not selection evidence.
-    const variant = provider?.episode || !ambiguousLanguage && routeVariants.find((v) => v.slug === currentRoute.episode
-      && (!selectedLanguage || translationKey(v.server) === selectedLanguage));
-    const rscNext = (provider?.data.movie.episodes || meta.rsc?.serverEpisodes)?.find((v) => v && v.server === variant?.server && Number(episodeKey(v.slug).replace('ep:', '')) === number + 1 && (!provider || v.type==='m3u8'));
-    const epLabel = (node, fallback) => text(node?.querySelector?.('.ep-sort,.media-title')) || text(node) || fallback;
-    const label = variant?.name || (current ? epLabel(current, currentRoute.episode) : currentRoute.episode);
-    const language = ambiguousLanguage ? '' : selectedLanguage || linkLanguage(current, doc, variant, meta.data, label);
-    return { ...currentRoute, family, title: meta.title, originalTitle: meta.originalTitle,
-      year: meta.year, season: meta.season, language, server:variant?.server || '',externalIds: meta.externalIds,
-      film: meta.film, episodeKey: episodeKey(currentRoute.episode), poster: meta.poster,
-      episode: label, url: page.href, next: rscNext ? {
-        path: '/phim/' + currentRoute.slug + '/' + rscNext.slug, episode: rscNext.name, episodeKey: episodeKey(rscNext.slug), server:rscNext.server,language,
-        url: new URL('/phim/' + currentRoute.slug + '/' + rscNext.slug, page.origin).href,
-      } : next ? { path: next.parsed.path, episode: epLabel(next.node, next.parsed.episode), episodeKey: episodeKey(next.parsed.episode), url: next.target.href } : null,
+  function readFilm(adapter, slug, doc = document, pageUrl = location.href) {
+    const movie = structured(doc).find((n) => ["Movie", "TVSeries"].includes(n["@type"])) || {};
+    const source = adapter.filmData?.(slug, doc, pageUrl) || null;
+    const data = source?.movie || {};
+    let names = {
+      title: data.name || movie.name || text(doc.querySelector(TITLE_SELECTOR)) || text(doc.querySelector("h1:not(.apiphim-ads-text):not(:empty)")) || doc.title,
+      original: data.origin_name || movie.alternateName || text(doc.querySelector(ORIGINAL_SELECTOR)) || ""
+    };
+    if (adapter.cleanNames) names = adapter.cleanNames(names, doc);
+    const originalTitle = cleanOriginal(names.original);
+    const title = readTitle(names.title, originalTitle);
+    const yearText = data.publish_year || data.year || text(doc.querySelector(YEAR_SELECTOR)) || adapter.yearText?.(doc) || "";
+    return {
+      source,
+      data,
+      title,
+      originalTitle,
+      year: String(yearText).match(/\b(?:19|20)\d{2}\b/)?.[0] || extractTitleYear(names.title, names.original, doc.title),
+      season: extractSeason(title, originalTitle, slug),
+      externalIds: readExternalIds(movie, data, doc),
+      film: filmSlug(slug),
+      poster: doc.querySelector('meta[property="og:image"]')?.getAttribute("content") || adapter.poster?.(doc) || ""
     };
   }
-  function readDetail(family, selector, doc = document, pageUrl = location.href) {
+  function linkLanguage(link, doc, variant, data, fallbackLabel = "", adapter) {
+    const address2 = url(link?.getAttribute?.("href"), doc?.URL || location.href);
+    const named = address2 && adapter?.linkLanguage?.(address2);
+    if (named) return named;
+    const tab = link?.closest?.(".tab-pane");
+    const tabLink = tab?.id && [...doc.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === "#" + tab.id);
+    const heading = link?.closest?.(".episodes")?.previousElementSibling;
+    const panelId = link?.closest?.(".apx-server-panel[data-apx-server-panel]")?.getAttribute("data-apx-server-panel");
+    const panelButton = panelId != null ? doc.querySelector(`[data-apx-server-button="${panelId}"]`) : null;
+    const evidence = [
+      link?.closest?.(".control-box,.tab-pane,.de-eps")?.getAttribute("data-server"),
+      text(link?.querySelector?.(".ver")),
+      address2?.searchParams.get("sv"),
+      variant?.server,
+      panelButton?.getAttribute("data-apx-translation-kind") || panelButton?.getAttribute("data-apx-server-label") || text(panelButton),
+      heading?.matches?.(".server-episode-block") ? text(heading) : "",
+      text(tabLink),
+      data?.lang,
+      data?.language,
+      fallbackLabel
+    ];
+    return evidence.map(translationKey).find(Boolean) || "";
+  }
+  var withoutPadding = (episode) => normalize(episode).replace(/(^|-)0+(?=\d)/g, "$1");
+  function currentEpisodeLink(adapter, links, page, route) {
+    const target = (a) => url(a.getAttribute("href"), page.href);
+    const samePath = links.filter((a) => target(a) && withoutSlash(target(a).pathname) === withoutSlash(page.pathname));
+    return samePath.find((a) => target(a).search === page.search) || samePath.find((a) => a.classList.contains("on-air") || a.classList.contains("active")) || samePath[0] || links.find((a) => {
+      const other = target(a)?.origin === page.origin && watchRoute(adapter, target(a).href, page.href);
+      return other && other.slug === route.slug && withoutPadding(other.episode) === withoutPadding(route.episode);
+    });
+  }
+  function nextEpisodeLink(adapter, links, current2, page, route) {
+    const group = current2?.closest(EPISODE_GROUP) || current2?.parentElement;
+    const wanted = episodeNumber(route.episode) + 1;
+    for (const node of links) {
+      if (group && !group.contains(node)) continue;
+      const target = url(node.getAttribute("href"), page.href);
+      const parsed = target?.origin === page.origin && watchRoute(adapter, target.href, page.href);
+      if (!parsed || parsed.slug !== route.slug || episodeNumber(parsed.episode) !== wanted) continue;
+      return {
+        path: parsed.path,
+        episode: episodeLabel(node, parsed.episode),
+        episodeKey: episodeKey(parsed.episode),
+        url: target.href
+      };
+    }
+    return null;
+  }
+  function readPage(adapter, doc = document, pageUrl = location.href) {
+    if (adapter.read) return adapter.read(doc, pageUrl);
+    const page = url(pageUrl);
+    const route = page && watchRoute(adapter, page.href, page.href);
+    if (!route) return null;
+    const film = readFilm(adapter, route.slug, doc, page.href);
+    const links = [...doc.querySelectorAll(adapter.episodeLinks || ":not(*)")];
+    const current2 = currentEpisodeLink(adapter, links, page, route);
+    const chosen = adapter.selectVariant?.({ doc, page, route, film }) || {
+      language: currentServerLanguage(adapter, doc, page.href)
+    };
+    const episode = chosen.variant?.name || (current2 ? episodeLabel(current2, route.episode) : route.episode);
+    const language = chosen.ambiguous ? "" : chosen.language || linkLanguage(current2, doc, chosen.variant, film.data, episode);
+    const next = chosen.next ? { ...chosen.next, language } : adapter.nextEpisode ? adapter.nextEpisode({ doc, page, route, language }) : nextEpisodeLink(adapter, links, current2, page, route);
+    return {
+      ...route,
+      family: adapter.id,
+      title: film.title,
+      originalTitle: film.originalTitle,
+      year: film.year,
+      season: film.season,
+      language,
+      server: chosen.variant?.server || "",
+      externalIds: film.externalIds,
+      film: film.film,
+      episodeKey: episodeKey(route.episode),
+      poster: film.poster,
+      episode,
+      url: page.href,
+      next
+    };
+  }
+  function readDetail(adapter, doc = document, pageUrl = location.href) {
+    if (adapter.readDetail) return adapter.readDetail(doc, pageUrl);
     const page = url(pageUrl);
     if (!page) return null;
-    const resolvedFamily = family || detect(doc, page.href);
-    const watch = route(page.href, resolvedFamily, page.href);
-    const detail = !watch && detailRoute(page.href, resolvedFamily, page.href);
-    const parsed = watch || detail;
-    if (!parsed) return null;
-    const meta = extractMeta(resolvedFamily, parsed.slug, doc, page.href);
-    const episodes = [];
-    const seen = new Set();
-    const pushEp = (entry) => {
+    const watch = watchRoute(adapter, page.href, page.href);
+    const route = watch || detailRoute(adapter, page.href, page.href);
+    if (!route) return null;
+    const film = readFilm(adapter, route.slug, doc, page.href);
+    const episodes = /* @__PURE__ */ new Map();
+    const add = (entry) => {
       const key = `${entry.episodeKey}|${entry.language}|${entry.url}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      episodes.push(entry);
+      if (!episodes.has(key)) episodes.set(key, entry);
     };
-    const isSamePageHash = (raw, target) => raw.trim().startsWith('#')
-      || (!!target.hash && target.origin === page.origin && target.pathname === page.pathname && target.search === page.search);
-    const scanLinks = (sel) => [...doc.querySelectorAll(sel || ':not(*)')].filter((a) => {
-      if (a.closest('.mh-continue')) return false;
-      const raw = a.getAttribute('href') || '';
+    const isPageAnchor = (raw, target) => raw.trim().startsWith("#") || !!target.hash && target.origin === page.origin && target.pathname === page.pathname && target.search === page.search;
+    const filmLinks = (selector) => [...doc.querySelectorAll(selector || ":not(*)")].filter((a) => {
+      if (a.closest(".mh-continue")) return false;
+      const raw = a.getAttribute("href") || "";
       const target = url(raw, page.href);
-      if (!target || isSamePageHash(raw, target)) return false;
-      const other = target.origin === page.origin && route(target.href, resolvedFamily, page.href);
-      return other && other.slug === parsed.slug;
+      if (!target || target.origin !== page.origin || isPageAnchor(raw, target)) return false;
+      return watchRoute(adapter, target.href, page.href)?.slug === route.slug;
     });
-    // Read all language tabs of this film, not just the currently active server.
-    // MyUI example: https://motchillv.fun/phim/thuong-cong-chua/tap-1
-    let domLinks = scanLinks(resolvedFamily === families.MYUI
-      ? '#servers-container .tab-pane a[href],.myui-content__list a[href]' : selector);
-    if (!domLinks.length) domLinks = scanLinks('a[href]');
-    for (const a of domLinks) {
-      const target = url(a.getAttribute('href'), page.href);
-      target.hash = '';
-      const other = route(target.href, resolvedFamily, page.href);
-      const epText = text(a.querySelector?.('.ep-sort,.media-title')) || text(a) || other.episode;
-      pushEp({ url: target.href, path: other.path, episode: epText, episodeKey: episodeKey(other.episode),
-        language: linkLanguage(a, doc, null, meta.data, epText) });
+    const listed = filmLinks(adapter.detailLinks || adapter.episodeLinks);
+    for (const a of listed.length ? listed : filmLinks("a[href]")) {
+      const target = url(a.getAttribute("href"), page.href);
+      target.hash = "";
+      const parsed = watchRoute(adapter, target.href, page.href);
+      const episode = episodeLabel(a, parsed.episode);
+      add({
+        url: target.href,
+        path: parsed.path,
+        episode,
+        episodeKey: episodeKey(parsed.episode),
+        language: linkLanguage(a, doc, null, film.data, episode, adapter)
+      });
     }
-    if (resolvedFamily === families.NEXT && meta.rsc) {
-      for (const ep of [...(meta.rsc.episodeVariants || []), ...(meta.rsc.serverEpisodes || []),...(meta.rsc.movie?.episodes || [])]) {
-        if (!ep?.slug) continue;
-        const epPath = '/phim/' + parsed.slug + '/' + ep.slug;
-        pushEp({ url: new URL(epPath, page.origin).href, path: epPath, episode: ep.name || ep.slug,
-          episodeKey: episodeKey(ep.slug), language: linkLanguage(null, doc, ep, meta.data, ep.name || ep.slug) });
-      }
-    }
-    if (watch && resolvedFamily !== families.CHIBIFLIX) for (const entry of translationServers(doc, resolvedFamily, page.href)) {
-      // Server options are bound to this loaded episode. Their labels are
-      // evidence for a translation, unlike a generic film-level description.
-      pushEp({ url: page.href, path: watch.path, episode: watch.episode,
-        episodeKey: episodeKey(watch.episode), language: entry.language, serverLabel: entry.label });
-    }
-    if (watch && !episodes.length) {
-      pushEp({ url: page.href, path: watch.path, episode: watch.episode, episodeKey: episodeKey(watch.episode),
-        language: linkLanguage(null, doc, null, meta.data, watch.episode) });
-    }
-    return { slug: parsed.slug, film: meta.film, family: resolvedFamily, title: meta.title,
-      originalTitle: meta.originalTitle, year: meta.year, season: meta.season, externalIds: meta.externalIds,
-      poster: meta.poster, path: parsed.path, url: page.href, isWatch: !!watch, episodes };
+    for (const entry of adapter.extraEpisodes?.({ doc, page, route, film }) || []) add(entry);
+    const thisEpisode = watch && {
+      url: page.href,
+      path: watch.path,
+      episode: watch.episode,
+      episodeKey: episodeKey(watch.episode)
+    };
+    if (watch && !adapter.servers.areRoutes)
+      for (const entry of translationServers(adapter, doc, page.href))
+        add({ ...thisEpisode, language: entry.language, serverLabel: entry.label });
+    if (watch && !episodes.size)
+      add({ ...thisEpisode, language: linkLanguage(null, doc, null, film.data, watch.episode) });
+    return {
+      slug: route.slug,
+      film: film.film,
+      family: adapter.id,
+      title: film.title,
+      originalTitle: film.originalTitle,
+      year: film.year,
+      season: film.season,
+      externalIds: film.externalIds,
+      poster: film.poster,
+      path: route.path,
+      url: page.href,
+      isWatch: !!watch,
+      episodes: [...episodes.values()]
+    };
   }
-  function readCatalog(family, doc = document, pageUrl = location.href) {
+  function cardTitle(a, card) {
+    const raw = a.closest(".alias-title,.media-alias-title") ? "" : text(card?.querySelector(".item-title,.media-title")) || a.getAttribute("title") || text(a.querySelector("h2,h3,h4,.title,.name")) || text(a);
+    return raw.replace(/\s+/g, " ").trim();
+  }
+  var cleanCardTitle = (raw) => raw.replace(/^(?:Xem\s+)?Phim\s+/i, "").replace(/\s*\(\s*(?:19|20)\d{2}\s*\)\s*$/, "").replace(/\s+(?:19|20)\d{2}$/, "").trim();
+  var isGenericLabel = (title) => /^(?:xem phim|play|tap \d+)$/i.test(normalize(title).replace(/-/g, " "));
+  function readCatalog(adapter, doc = document, pageUrl = location.href) {
     const page = url(pageUrl);
     if (!page) return [];
-    const resolvedFamily = family || detect(doc, page.href);
-    const items = new Map();
-    for (const a of doc.querySelectorAll('a[href]')) {
-      if (a.closest('.mh-continue')) continue;
-      const rawHref = a.getAttribute('href') || '';
-      if (rawHref.trim().startsWith('#')) continue;
+    const items = /* @__PURE__ */ new Map();
+    for (const a of doc.querySelectorAll("a[href]")) {
+      if (a.closest(".mh-continue")) continue;
+      const rawHref = a.getAttribute("href") || "";
+      if (rawHref.trim().startsWith("#")) continue;
       const target = url(rawHref, page.href);
       if (!target || target.origin !== page.origin) continue;
       if (target.hash && target.pathname === page.pathname && target.search === page.search) continue;
-      target.hash = '';
-      const watch = route(target.href, resolvedFamily, page.href);
-      const detail = !watch && detailRoute(target.href, resolvedFamily, page.href);
-      const parsed = watch || detail;
-      if (!parsed) continue;
-      const card = a.closest('article,li,.item,.film-item,.movie-card,.apx-card,.myui-vodlist__box,.sw-cover,.sw-item,.h-item,.swiper-slide');
-      const rawTitle = (a.closest('.alias-title,.media-alias-title') ? '' : text(card?.querySelector('.item-title,.media-title')) || a.getAttribute('title') || text(a.querySelector('h2,h3,h4,.title,.name')) || text(a) || '').replace(/\s+/g, ' ').trim();
-      const cleanedCardTitle = rawTitle.replace(/^(?:Xem\s+)?Phim\s+/i, '').replace(/\s*\(\s*(?:19|20)\d{2}\s*\)\s*$/, '').replace(/\s+(?:19|20)\d{2}$/, '').trim();
-      const cardOrig = cleanOriginal(text(card?.querySelector('.origtitle,.original-name,.sub-title,.alias-title,.media-alias-title')));
-      const cardTagYear = resolvedFamily === families.CHIBIFLIX ? [...(card?.querySelectorAll('.hl-tags .tag-classic span') || [])].map(text).find((value) => /^(?:19|20)\d{2}$/.test(value)) || '' : '';
-      const year = extractTitleYear(rawTitle, text(card)) || cardTagYear;
-      const season = extractSeason(cleanedCardTitle, cardOrig, parsed.slug);
-      const prev = items.get(target.href) || { url: target.href, path: parsed.path, slug: parsed.slug, film: filmSlug(parsed.slug),
-        title: '', originalTitle: '', year: '', season: '', isWatch: !!watch,
-        episodeKey: watch ? episodeKey(watch.episode) : '', language: watch ? linkLanguage(a, doc, null, null, rawTitle) : '' };
-      if (cleanedCardTitle.length > prev.title.length && !/^(?:xem phim|play|tap \d+)$/i.test(normalize(cleanedCardTitle).replace(/-/g, ' '))) prev.title = cleanedCardTitle;
-      if (!prev.originalTitle && cardOrig) prev.originalTitle = cardOrig;
-      if (!prev.year && year) prev.year = year;
-      if (!prev.season && season) prev.season = season;
-      items.set(target.href, prev);
+      target.hash = "";
+      const watch = watchRoute(adapter, target.href, page.href);
+      const route = watch || detailRoute(adapter, target.href, page.href);
+      if (!route) continue;
+      const card = a.closest(CARD_SELECTOR);
+      const rawTitle = cardTitle(a, card);
+      const title = cleanCardTitle(rawTitle);
+      const originalTitle = cleanOriginal(
+        text(card?.querySelector(".origtitle,.original-name,.sub-title,.alias-title,.media-alias-title"))
+      );
+      const item = items.get(target.href) || {
+        url: target.href,
+        path: route.path,
+        slug: route.slug,
+        film: filmSlug(route.slug),
+        title: "",
+        originalTitle: "",
+        year: "",
+        season: "",
+        isWatch: !!watch,
+        episodeKey: watch ? episodeKey(watch.episode) : "",
+        language: watch ? linkLanguage(a, doc, null, null, rawTitle, adapter) : ""
+      };
+      if (title.length > item.title.length && !isGenericLabel(title)) item.title = title;
+      item.originalTitle || (item.originalTitle = originalTitle);
+      item.year || (item.year = extractTitleYear(rawTitle, text(card)) || adapter.cardYear?.(card) || "");
+      item.season || (item.season = extractSeason(title, originalTitle, route.slug));
+      items.set(target.href, item);
     }
     return [...items.values()];
   }
+  function homeMount(adapter, doc = document) {
+    for (const { selector, position, exclude } of adapter.home) {
+      const matches = [...doc.querySelectorAll(selector)];
+      const anchor = exclude ? matches.find((el) => !el.closest(exclude)) : matches[0];
+      if (anchor) return { anchor, position };
+    }
+    return null;
+  }
+  function searchUrl(adapter, query, pageUrl = location.href, doc = document) {
+    const q = String(query || "").trim();
+    const base = url(pageUrl);
+    if (!q || !base) return null;
+    const search = (target, param) => {
+      target.searchParams.set(param, q);
+      return target.href;
+    };
+    for (const form of doc.querySelectorAll("form")) {
+      const input = form.querySelector('input[name="s"],input[name="search"],input[name="q"],input[name="keyword"]');
+      const action = input && url(form.getAttribute("action") || "/", base.href);
+      if (action?.origin === base.origin) return search(new URL(action.href), input.getAttribute("name"));
+    }
+    return adapter.search ? search(new URL(adapter.search.path, base.origin), adapter.search.param) : null;
+  }
+
+  // motchill/lib/sites/adapters/nextjs.js
+  var FILM_LINK = /^\/phim\/[^/]+(?:\/[^/]+)?\/?$/;
+  var SERVER_LABEL = /^server\b/i;
+  var episodePath = (slug, episode) => "/phim/" + slug + "/" + episode;
+  var nextjs = defineSite({
+    id: "nextjs",
+    // Next.js serves many unrelated sites: also require this application's name, layout or schema.
+    detect({ isNext, doc, pageUrl, has, pathOf }) {
+      if (!isNext) return false;
+      const named = [...doc.querySelectorAll('meta[name="application-name"],meta[property="og:site_name"]')].some(
+        (el) => /^motchill/i.test(normalize(el.getAttribute("content")))
+      );
+      const hasLayout = () => has("main#main-content") && [...doc.querySelectorAll("a[href]")].some((el) => FILM_LINK.test(pathOf(el.getAttribute("href"))));
+      const hasSchema = () => nextData(doc, pageUrl).some(
+        (data) => data.movie?.slug && (Array.isArray(data.episodeVariants) || Array.isArray(data.serverEpisodes))
+      );
+      return named || hasLayout() || hasSchema();
+    },
+    watchRoute: pathRoute(/^\/phim\/([^/]+)\/([^/]+)\/?$/),
+    detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
+    search: { path: "/search", param: "q" },
+    home: [
+      // Header is fixed top-0 z-50; content lives in main#main-content > div.pt-11 > .container.
+      { selector: "main#main-content > div > .container", position: "prepend" },
+      { selector: 'main#main-content > div[class*="pt-"]', position: "prepend" },
+      { selector: "main#main-content", position: "prepend" }
+    ],
+    episodeLinks: 'a[href*="/phim/"]',
+    filmData,
+    selectVariant,
+    extraEpisodes,
+    yearText: (doc) => [...doc.querySelectorAll("span")].map(text).find((value) => /^Năm sản xuất:\s*(?:19|20)\d{2}$/i.test(value)) || "",
+    servers: {
+      nodes: (doc) => [...doc.querySelectorAll("button[aria-pressed]"), ...nextProviderButtons(doc)],
+      accepts: (title, node, doc) => SERVER_LABEL.test(title) || nextProviderButtons(doc).includes(node),
+      selected: (node, doc) => readServers(doc).find((entry) => entry.node === node)?.selected,
+      source: (node, _title, doc) => readServers(doc).find((entry) => entry.node === node)?.source || "",
+      kind: (doc) => nextProviderState(doc) ? "embed" : "",
+      translations: (doc, pageUrl) => readServers(doc, pageUrl)
+    },
+    ads: {
+      // Trang chỉ gắn bộ bắt click mở tab quảng cáo khi cờ này chưa bật -> giữ nó luôn bật.
+      prepare() {
+        try {
+          Object.defineProperty(window, "__ads_listener__", { get: () => true, set: () => {
+          } });
+        } catch (e) {
+        }
+      },
+      // Banner, nút "AD Blocker" giả, popup, nút quảng cáo nhấp nháy.
+      css: `
+      .ads-banner,
+      [class*="ads-banner-"],
+      .ads-catfish,
+      .ads-stack,
+      .popup-ads-banner,
+      div:has(> button[aria-label="Button handle hide all ads"]),
+      .fixed.inset-0:has(.no-ads-under),
+      div:has(> a.promo-btn) {
+        display: none !important;
+      }
+    `
+    }
+  });
+  function filmData(slug, doc, pageUrl) {
+    const pages = nextData(doc, pageUrl);
+    const watch = pages.find((page) => page.movie?.slug === slug);
+    if (watch) return watch;
+    const detail = pages.find((page) => page.movieSlug === slug && Array.isArray(page.episodes));
+    return detail ? { movie: {}, serverEpisodes: detail.episodes } : null;
+  }
+  function selectVariant({ doc, page, route, film }) {
+    const provider = nextProviderState(doc, page.href);
+    const language = provider ? translationKey(provider.episode.server) : currentServerLanguage(nextjs, doc, page.href);
+    const variants = film.source?.episodeVariants?.filter((entry) => entry?.slug === route.episode) || [];
+    const ambiguous = !language && new Set(variants.map((entry) => translationKey(entry.server)).filter(Boolean)).size > 1;
+    const variant = provider?.episode || !ambiguous && variants.find((entry) => !language || translationKey(entry.server) === language) || void 0;
+    const wanted = Number(episodeKey(route.episode).replace("ep:", "")) + 1;
+    const next = (provider?.data.movie.episodes || film.source?.serverEpisodes)?.find(
+      (entry) => entry && entry.server === variant?.server && Number(episodeKey(entry.slug).replace("ep:", "")) === wanted && (!provider || entry.type === "m3u8")
+    );
+    return {
+      language,
+      ambiguous,
+      variant,
+      next: next && {
+        path: episodePath(route.slug, next.slug),
+        episode: next.name,
+        episodeKey: episodeKey(next.slug),
+        server: next.server,
+        url: new URL(episodePath(route.slug, next.slug), page.origin).href
+      }
+    };
+  }
+  function extraEpisodes({ doc, page, route, film }) {
+    const { source } = film;
+    if (!source) return [];
+    return [...source.episodeVariants || [], ...source.serverEpisodes || [], ...source.movie?.episodes || []].filter((entry) => entry?.slug).map((entry) => ({
+      url: new URL(episodePath(route.slug, entry.slug), page.origin).href,
+      path: episodePath(route.slug, entry.slug),
+      episode: entry.name || entry.slug,
+      episodeKey: episodeKey(entry.slug),
+      language: linkLanguage(null, doc, entry, film.data, entry.name || entry.slug)
+    }));
+  }
+  function readServers(doc = document, pageUrl = doc.URL || location.href) {
+    const provider = nextProviderState(doc, pageUrl);
+    if (provider) return providerServers(provider, doc, pageUrl);
+    return labelledServers(doc, "button[aria-pressed],[data-mc-server-key]", {
+      accepts: (label) => SERVER_LABEL.test(label),
+      sourceOf: (label) => routeSource(label, doc, pageUrl)
+    });
+  }
+  function providerServers(provider, doc, pageUrl) {
+    return nextProviderButtons(doc, pageUrl).map((node) => {
+      const label = node.dataset.mcNativeLabel || text(node);
+      const matches = provider.data.movie.episodes.filter(
+        (ep) => ep && ep.slug === provider.episode.slug && ep.server === label && ep.type === "m3u8"
+      );
+      return {
+        node,
+        label,
+        language: translationKey(label),
+        selected: label === provider.episode.server,
+        source: matches.length === 1 ? new URL("/embed/" + matches[0].id, provider.source).href : ""
+      };
+    }).filter((entry) => entry.language);
+  }
+  function routeSource(label, doc, pageUrl) {
+    const route = watchRoute(nextjs, pageUrl);
+    const data = route && nextData(doc, pageUrl).find((entry) => entry.movie?.slug === route.slug);
+    const server = normalize(label.replace(/^server\s+/i, ""));
+    const links = [...data?.episodeVariants || [], ...data?.movie?.episodes || []].filter(
+      (ep) => ep && episodeKey(ep.slug) === episodeKey(route.episode) && normalize(ep.server) === server && (ep.type || "m3u8") === "m3u8"
+    ).map((ep) => url(ep.link, pageUrl)?.href).filter(Boolean);
+    const unique = [...new Set(links)];
+    return unique.length === 1 ? unique[0] : "";
+  }
+  function nextProviderState(doc = document, pageUrl = doc.URL || location.href) {
+    const parsed = watchRoute(nextjs, pageUrl), data = parsed && nextData(doc, pageUrl).find((entry) => entry.movie?.slug === parsed.slug);
+    if (!Array.isArray(data?.movie?.episodes) || !data.movie.episodes.length) return null;
+    const frames = [...doc.querySelectorAll(".player-frame-stable iframe.player-frame-content")].filter(
+      (frame2) => !isPrepared(frame2)
+    );
+    if (frames.length !== 1) return null;
+    const frame = frames[0], source = url(frame.getAttribute("src"), pageUrl);
+    const assignment = frame.dataset.mcProviderSource === source?.href && frame.dataset.mcProviderPath === parsed.path ? frame.dataset.mcProviderId : null;
+    const id = assignment || source?.pathname.match(/^\/embed\/([1-9]\d*)\/?$/)?.[1];
+    if (!id || !knownEmbedPage(source.href)) return null;
+    const matches = data.movie.episodes.filter(
+      (ep) => ep && String(ep.id) === id && ep.slug === parsed.episode && ep.type === "m3u8"
+    );
+    if (matches.length !== 1 || !translationKey(matches[0].server)) return null;
+    return { frame, data, episode: matches[0], source };
+  }
+  function nextProviderButtons(doc = document, pageUrl = doc.URL || location.href) {
+    const state = nextProviderState(doc, pageUrl);
+    if (!state) return [];
+    const labels = new Set(
+      state.data.movie.episodes.filter((ep) => ep && ep.slug === state.episode.slug && ep.type === "m3u8").map((ep) => ep.server)
+    );
+    return [...doc.querySelectorAll("button")].filter(
+      (node) => !node.closest(".mc-translations,[data-rp-ui]") && labels.has(node.dataset.mcNativeLabel || text(node))
+    );
+  }
+
+  // motchill/lib/sites/core/authorization.js
+  function createAuthorization() {
+    let authorizedParentOrigin = "";
+    const parentOrigin = () => authorizedParentOrigin || trustedParentOrigin(referrerOrigin(window));
+    const allowedContext = () => isMotchill(location.hostname) || window.top !== window && embedHosts.has(location.hostname) && !!parentOrigin();
+    function runWhenAllowed(start) {
+      const tag = "motchill-context-v1";
+      let started = false, pending = "", retry = null;
+      const begin = () => {
+        if (started) return;
+        started = true;
+        clearInterval(retry);
+        pending = "";
+        start();
+      };
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || data.tag !== tag || typeof data.token !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.token))
+          return;
+        if (data.type === "ready" && allowedContext()) {
+          const frame = [...document.querySelectorAll("iframe[src]")].find((node) => node.contentWindow === event.source);
+          const target = frame && url(frame.getAttribute("src"));
+          if (!frame?.isConnected || !target || !knownEmbedPage(target.href) || target.origin !== event.origin) return;
+          frame.contentWindow.postMessage({ tag, type: "hello", token: data.token }, target.origin);
+        } else if (data.type === "hello" && !started && pending && data.token === pending && window.top !== window && event.source === window.parent && !referrerOrigin(window) && knownEmbedPage() && trustedParentOrigin(event.origin)) {
+          authorizedParentOrigin = event.origin;
+          begin();
+        }
+      });
+      if (allowedContext()) {
+        begin();
+        return;
+      }
+      if (window.top === window || referrerOrigin(window) || !knownEmbedPage()) return;
+      pending = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
+      const ask = () => window.parent.postMessage({ tag, type: "ready", token: pending }, "*");
+      retry = setInterval(ask, 1e3);
+      ask();
+    }
+    return { parentOrigin, allowedContext, runWhenAllowed };
+  }
+
+  // motchill/lib/sites/core/identity.js
   function sameFilm(a, b) {
     if (!a || !b) return false;
     const sa = a.season || extractSeason(a.title, a.originalTitle, a.slug);
@@ -4367,2524 +8266,1060 @@ function createMotchillSites() {
     const ya = a.year || extractTitleYear(a.title, a.originalTitle);
     const yb = b.year || extractTitleYear(b.title, b.originalTitle);
     if (ya && yb && String(ya) !== String(yb)) return false;
-    const sharedIds = ['imdb', 'tmdb'].filter((key) => a.externalIds?.[key] && b.externalIds?.[key]);
+    const sharedIds = ["imdb", "tmdb"].filter((key) => a.externalIds?.[key] && b.externalIds?.[key]);
     if (sharedIds.length) return sharedIds.every((key) => a.externalIds[key] === b.externalIds[key]);
-    const aliases = new Set([a.film || filmSlug(a.slug), ...(a.aliases || [])].filter(Boolean));
-    if ([b.film || filmSlug(b.slug), ...(b.aliases || [])].filter(Boolean).some((slug) => aliases.has(slug))) return true;
-    // Tên phim đơn lẻ không đủ: chỉ gộp khác slug khi có cùng năm, mùa và tên gốc.
+    const aliases = new Set([a.film || filmSlug(a.slug), ...a.aliases || []].filter(Boolean));
+    if ([b.film || filmSlug(b.slug), ...b.aliases || []].filter(Boolean).some((slug) => aliases.has(slug))) return true;
     const oa = cleanOriginal(a.originalTitle);
     const ob = cleanOriginal(b.originalTitle);
-    return !!(ya && yb && oa && ob && normalize(oa) === normalize(ob) && String(sa || '') === String(sb || ''));
+    return !!(ya && yb && oa && ob && normalize(oa) === normalize(ob) && String(sa || "") === String(sb || ""));
   }
   function sameEpisode(a, b) {
-    return sameFilm(a, b) && (!a.language || !b.language || a.language === b.language)
-      && (a.episodeKey || episodeKey(a.path?.split('/').filter(Boolean).pop())) === b.episodeKey;
+    return sameFilm(a, b) && (!a.language || !b.language || a.language === b.language) && (a.episodeKey || episodeKey(a.path?.split("/").filter(Boolean).pop())) === b.episodeKey;
   }
-  function visible(el) {
-    if (!el?.isConnected || el.closest('[hidden],[aria-hidden="true"]')) return false;
-    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      if (style.display === 'none' || style.visibility === 'hidden') return false;
-    }
-    return true;
-  }
-  function findVideo(doc = document) {
-    return [...doc.querySelectorAll('#player video,#jwplayer video,.jwplayer video,#player-wrapper video,#dooplay_player_response video,video')]
-      .find((v) => visible(v) && !isPrepared(v)
-        && !v.closest('.jw-flag-ads,[data-ad],.ads-banner,.apx-trailer-player,#fake_jwplayer,[id*="trailer"],#tvc-container,#tvc-video')
-        && !/\/wp-content\/ADS\//i.test(v.currentSrc || v.src || v.getAttribute('src') || '')) || null;
-  }
-  function playerFrames(doc = document, pageUrl = location.href) {
-    return [...doc.querySelectorAll('#player iframe,#videoFrame,#player-wrapper iframe,#dooplay_player_response iframe,#embed-player,.player-ratio iframe,.watch-player-viewport iframe,iframe.watch-player-embed,main iframe,iframe[allowfullscreen]')]
-      .filter((el) => {
-        const target = url(el.getAttribute('src'), pageUrl);
-        return visible(el) && !isPrepared(el) && target && (isMotchill(target.hostname) || embedHosts.has(target.hostname) && (target.hostname!=='api.clubc.live' || knownEmbedPage(target.href))) && !el.closest('.ads-banner,.apx-trailer-player');
-      });
-  }
-  function homeMount(family, doc = document, pageUrl = location.href) {
-    const resolved = family || detect(doc, pageUrl);
-    for (const step of adapter(resolved, doc, pageUrl).homeSteps || []) {
-      const matches = [...doc.querySelectorAll(step.selector)];
-      const found = step.exclude ? matches.find((el) => !el.closest(step.exclude)) : matches[0];
-      if (found) return { anchor: found, position: step.position };
-    }
-    return null;
-  }
-  function homeAnchor(family, doc = document, pageUrl = location.href) {
-    return homeMount(family, doc, pageUrl)?.anchor || null;
-  }
-  function nextEpisodeLink(doc = document, pageUrl = location.href) {
-    const page = adapter(null, doc, pageUrl).read();
-    return page?.next ? [...doc.querySelectorAll('a[href]')].find((a) => url(a.getAttribute('href'), pageUrl)?.href === page.next.url) || null : null;
-  }
-  return { families, embedHosts, ROLE_ATTR, ROLES, isPrepared, isMotchill, allowedContext, runWhenAllowed, parentOrigin, knownEmbedPage, mediaSourceMatches, detect, adapter, route, detailRoute, searchUrl,
-    episodeKey, filmSlug, sameFilm, sameEpisode, read: (doc = document, pageUrl = location.href, family) => adapter(family, doc, pageUrl).read(),
-    readDetail: (doc = document, pageUrl = location.href, family) => adapter(family, doc, pageUrl).detail(),
-    readCatalog: (doc = document, pageUrl = location.href, family) => adapter(family, doc, pageUrl).catalog(),
-    normalize, translationKey, translationServers, reviveData, reviveServerNodes, url, visible, findVideo, playerFrames, homeMount, homeAnchor, structured, nextData, nextProviderState,nextProviderButtons,nextEpisodeLink };
-}
 
+  // motchill/lib/sites/core/page-source.js
+  var nativeFetch = typeof window.fetch === "function" ? window.fetch.bind(window) : null;
+  var RETRY_DELAY = 5e3;
+  var MAX_SIZE = 3e6;
+  var current = { href: "", doc: null, retryAt: 0 };
+  function refetchedPage(doc, pageUrl) {
+    if (doc !== document || pageUrl !== location.href || !nativeFetch) return null;
+    if (current.href !== pageUrl) current = { href: pageUrl, doc: null, retryAt: 0 };
+    if (!current.doc && Date.now() >= current.retryAt) load(current);
+    return current.doc;
+  }
+  async function load(request) {
+    request.retryAt = Infinity;
+    try {
+      const response = await nativeFetch(request.href, { credentials: "same-origin" });
+      const html = response.ok ? await response.text() : "";
+      if (html && html.length <= MAX_SIZE) request.doc = new DOMParser().parseFromString(html, "text/html");
+    } catch (_) {
+    }
+    if (!request.doc) request.retryAt = Date.now() + RETRY_DELAY;
+  }
 
-// ---- lib/video-bridge.js ----
-// Liên lạc iframe chỉ trong chuỗi nguồn phát đã nhận diện. Trang cha là nơi
-// ghi DB; iframe không tự tạo bản lịch sử thứ hai từ URL trình phát.
-function createMotchillVideoBridge(sites, channel, options = {}) {
-  const nonce = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join('-');
-  const parentOrigin = sites.parentOrigin();
-  const trustedOrigin = (origin) => {
-    const parsed = sites.url(origin);
-    return parsed && (sites.isMotchill(parsed.hostname) || sites.embedHosts.has(parsed.hostname));
-  };
-  const sourceFrames = (values) => [...new Set((Array.isArray(values) ? values : []).slice(0, 8)
-    .filter((value) => typeof value === 'string' && value.length <= 8192 && /^https?:\/\//i.test(value))
-    .map((value) => sites.url(value))
-    .filter((value) => value && !value.username && !value.password && trustedOrigin(value.origin))
-    .map((value) => value.href))].slice(0, 8);
-  const mediaSource = (value) => {
-    if (typeof value !== 'string' || value.length > 8192 || !/^https?:\/\//i.test(value)) return '';
-    const parsed = sites.url(value);
-    return parsed && !parsed.username && !parsed.password ? parsed.href : '';
-  };
-  function localMediaSource(video) {
-    const native = mediaSource(video.currentSrc || video.src);
-    if (native) return native;
-    // TOP1 at motchillf.im uses a JW-managed blob, so the native URL alone
-    // cannot prove its HLS source. Only the API of this exact player root may
-    // provide its current playlist file; server buttons/DOM attributes are not
-    // proof that their source is the media currently being played.
-    const root = video.closest('.jwplayer');
-    const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
-    if (!root?.id || !root.isConnected || typeof pageWin.jwplayer !== 'function') return '';
-    try {
-      const player = pageWin.jwplayer(root.id);
-      if (player?.getContainer?.() !== root || typeof player.getPlaylistItem !== 'function') return '';
-      const active = [...root.querySelectorAll('video')].filter((node) => sites.visible(node)
-        && !sites.isPrepared(node) && !node.closest('.jw-flag-ads,[data-ad]'));
-      if (active.length !== 1 || active[0] !== video) return '';
-      return mediaSource(player.getPlaylistItem()?.file);
-    } catch (_) { return ''; }
-  }
-  const sessions = new Map();
-  let upstream = null;
-  let remote = null;
-  let activeFrame = null;
-  let local = null;
-  let localOff = () => {};
-  let role = 'current';
-  let managed = false;
-  let roleFromParent = false;
-  let nativeGestures = false;
-  let lastStarted = false;
-  let startGeneration = 0;
-  let seekStartOff = () => {};
-  let relayFrame = null;
-  let parentContext=null,parentFullscreen=false,parentPresented=window.top===window;
-  const nextRequests=new Map();
-  const replacementRequests=new Map();let localReplacement=null;
-  const providerIdentity=value=>value && typeof value.id==='string' && /^[1-9]\d*$/.test(value.id) && typeof value.movieId==='string' && /^[1-9]\d*$/.test(value.movieId) && Number.isSafeInteger(value.season) && value.season>=1 && value.season<=1000 && typeof value.server==='string' && value.server.length<200 && sites.translationKey(value.server) ? {id:value.id,movieId:value.movieId,season:value.season,server:value.server}:null;
-  function readParentContext(value,origin){
-    const target=sites.url(value?.url),route=target && sites.route(target.href,value?.family);
-    const originHost=sites.url(origin)?.hostname || '';
-    const originMatches=!!target && (target.origin===origin || sites.embedHosts.has(originHost));
-    const routeEp=route && sites.episodeKey(route.episode);
-    const validEpisode=routeEp===value?.episodeKey || (value?.family===sites.families.NEXT_REVIVE && routeEp==='ep:1' && value?.episodeKey==='full');
-    const validLanguage=value?.language==='' || !!sites.translationKey(value?.language);
-    if(!target || !originMatches || !sites.isMotchill(target.hostname) || !route || route.slug!==value.slug || !validEpisode || !validLanguage)return null;
-    const result=Object.fromEntries(['url','family','slug','film','episode','episodeKey','language','server'].map(key=>[key,String(value[key] || '').slice(0,2048)]));
-    if(Number.isFinite(value.introSeconds) && value.introSeconds>=0 && value.introSeconds<=300)result.introSeconds=value.introSeconds;
-    const next=sites.url(value.next?.url),nextRoute=next && sites.route(next.href,result.family);
-    if(next?.origin===target.origin && nextRoute?.slug===route.slug && Number(sites.episodeKey(nextRoute.episode).replace('ep:',''))===Number(result.episodeKey.replace('ep:',''))+1)result.next={url:next.href};
-    return result;
-  }
-  const remotes = new Map();
-  function frames() {
-    const ordinary = sites.playerFrames();
-    if (!options.includePrepared) return ordinary;
-    const prepared = [...document.querySelectorAll('iframe[data-mc-managed="episode"],iframe[data-mc-managed="provider"]')].filter((frame) => {
-      const target = sites.url(frame.src);
-      return frame.isConnected && target && (frame.dataset.mcManaged==='provider'?sites.knownEmbedPage(target.href):target.origin === location.origin);
-    });
-    return [...new Set([...ordinary, ...prepared])];
-  }
-  function documentRole() {
-    if (roleFromParent) return role;
-    try {
-      if (window.frameElement?.dataset.mcManaged === 'episode') {
-        managed = true;
-        return window.frameElement.dataset.mcRole || role;
-      }
-    } catch (_) { /* iframe khác origin dùng handshake */ }
-    return role;
-  }
-  function setRole(frame, value) {
-    const session = sessions.get(frame);
-    if (!session || !['prepared', 'current'].includes(value)) return;
-    session.assignedRole=value;
-    frame.contentWindow?.postMessage({ tag: channel, type: 'role', token: session.token, role: value, managed: true, presented: parentPresented && !sites.isPrepared(frame) && value === 'current' }, session.origin);
-  }
-  function hello(frame, session) {
-    const currentRole = documentRole();
-    const ownContext = sites.adapter().read();
-    const introSeconds = window.top === window ? options.introSeconds?.() : (parentContext?.introSeconds ?? options.introSeconds?.());
-    const context = ownContext ? { ...ownContext, introSeconds } : parentContext;
-    frame.contentWindow?.postMessage({ tag: channel, type: 'hello', token: session.token,
-      managed: ['episode','provider'].includes(frame.dataset.mcManaged) || managed,
-      role: session.assignedRole || frame.dataset.mcRole || currentRole,
-      presented: parentPresented && !sites.isPrepared(frame), context,
-      fullscreen: Boolean(document.fullscreenElement?.contains(frame) || parentFullscreen) }, session.origin);
-  }
-  function openSession(frame,origin){
-    const previous=sessions.get(frame);if(previous?.loaded)frame.removeEventListener('load',previous.loaded);
-    const session={token:nonce(),origin,src:frame.src};
-    session.loaded=()=>{
-      if(sessions.get(frame)!==session || !frame.isConnected || frame.src!==session.src)return;
-      session.token=nonce();session.seenAt=0;remotes.delete(frame);
-      if(activeFrame===frame){activeFrame=null;remote=null;}
-      if(relayFrame===frame)relayFrame=null;hello(frame,session);
-    };
-    sessions.set(frame,session);frame.addEventListener('load',session.loaded);return session;
-  }
-  function validRemote(frame) {
-    const receiver = remotes.get(frame);
-    const session = sessions.get(frame);
-    return receiver && receiver.session === session && frame.isConnected && frame.src === session.src
-      && Date.now() - (session.seenAt || 0) <= 10000 ? receiver : undefined;
-  }
-  function relayRemote() {
-    if (remote && validRemote(remote.frame)) return remote;
-    if (!managed) return null;
-    // Prepared media stays outside active/history selection, while the owner
-    // still needs its readiness and a route for pause/mute/start commands.
-    const wantedRole = documentRole();
-    const selected = frames().map(validRemote).find((receiver) => receiver
-      && (receiver.state.role === wantedRole || receiver.frame.dataset.mcRole === wantedRole));
-    return selected || (relayFrame && validRemote(relayFrame)) || null;
-  }
-  class RemoteVideo extends EventTarget {
-    constructor(frame, session) {
-      super(); this.frame = frame; this.session = session; this.state = {};
+  // motchill/lib/sites/adapters/apiphim.js
+  var apiphim = defineSite({
+    id: "apiphim",
+    detect: ({ assets, has }) => /\/plugins\/apiphim\/|\/themes\/xemphim\//.test(assets) || has(".apx-site-header"),
+    watchRoute: pathRoute(/^\/play\/([^/]+)\/([^/]+)\/?$/),
+    detailRoute: pathDetail(/^\/intro\/([^/]+)\/?$/),
+    search: { path: "/", param: "s" },
+    home: [
+      { selector: ".topmovie-wrapper", position: "before" },
+      { selector: ".apx-home-discovery", position: "before" },
+      { selector: ".home-sections-layout", position: "before" },
+      { selector: "main", position: "prepend" },
+      { selector: ".apx-main", position: "prepend" }
+    ],
+    episodeLinks: 'a[href*="/play/"]',
+    servers: { buttons: "[data-apx-server-button]", containers: '.apx-flat-subtabs,[role="tablist"]' },
+    ads: {
+      // Không chặn iframe player; chỉ ẩn những vị trí/URL quảng cáo đã đọc từ source.
+      css: `
+      [data-apiphim-catfish-item], .gx-header-links,
+      iframe[src*="vietpub.com/statics/"],
+      a[href^="https://getshort.link/giaitri.xyz"] { display: none !important; }
+    `
     }
-    get currentTime() { return this.state.position || 0; }
-    set currentTime(value) { this.command('seek', value); }
-    get duration() { return this.state.duration || 0; }
-    get readyState() { return this.state.readyState ?? (this.duration > 0 ? 1 : 0); }
-    get paused() { return this.state.paused !== false; }
-    get ended() { return !!this.state.ended; }
-    get playbackRate() { return this.state.playbackRate || 1; }
-    set playbackRate(value) { this.command('rate', value); }
-    get muted() { return !!this.state.muted; }
-    get volume() { const value=this.state.volume;return Number.isFinite(value) && value>=0 && value<=1?value:undefined; }
-    set muted(value) { this.command('mute', !!value); }
-    get isConnected() { return this.frame.isConnected && sites.visible(this.frame) && this.frame.src === this.session.src; }
-    closest() { return null; }
-    play() { this.command('play'); return Promise.resolve(); }
-    pause() { this.command('pause'); }
-    replaceMedia(value,signal){
-      if(validRemote(this.frame)!==this || !this.state.localPresentation || !this.state.playlist || !value?.playlist || signal?.aborted)return Promise.reject(new Error('Nguồn không còn hiện hành'));
-      const id=nonce(),mediaId=this.state.mediaId,token=this.session.token,frame=this.frame,origin=this.session.origin;
-      return new Promise((resolve,reject)=>{
-        const finish=(fn,result)=>{clearTimeout(timer);signal?.removeEventListener('abort',cancel);replacementRequests.delete(id);fn(result);};
-        const cancel=()=>{frame.contentWindow?.postMessage({tag:channel,type:'cancel-replace',token,id},origin);};
-        // Child readiness + seek may take 20s, and a failed load needs the
-        // same budget to roll back. Do not abandon its result halfway through
-        // recovery; the owner's commit deadline is deliberately longer.
-        const timer=setTimeout(()=>{cancel();finish(reject,new Error('Chưa xác nhận đổi nguồn'));},43000);replacementRequests.set(id,{frame,token,resolve:result=>finish(resolve,result),reject:error=>finish(reject,signal?.aborted?Object.assign(error,{name:'AbortError'}):error)});
-        signal?.addEventListener('abort',cancel,{once:true});frame.contentWindow.postMessage({tag:channel,type:'replace-media',token,id,mediaId,value},origin);
-      });
-    }
-    command(action, value) {
-      if(validRemote(this.frame)!==this)return false;
-      if (action === 'start-zero') this.state = { ...this.state, startedAtZero: false, paused: true };
-      this.frame.contentWindow?.postMessage({ tag: channel, type: 'command', token: this.session.token, mediaId:this.state.mediaId, action, value }, this.session.origin);
-      return true;
-    }
-  }
-  function state() {
-    const currentRole = documentRole();
-    const video = sites.findVideo();
-    observeLocal(video);
-    if (video) {
-      const page = sites.adapter().read();
-      return { position: Number.isFinite(video.currentTime) ? video.currentTime : 0,
-        duration: Number.isFinite(video.duration) ? video.duration : 0, paused: video.paused,
-        readyState: video.readyState, playbackRate: video.playbackRate, muted: video.muted,volume:video.volume,
-        error: video.error ? { code: video.error.code } : null,
-        buffered: video.buffered?.length ? video.buffered.end(0) : 0,
-        startedAtZero: lastStarted, managed, role: currentRole, nativeGestures,
-        ended: video.ended, played:video.played?.length>0, ad: !!video.closest('.jw-flag-ads,[data-ad]'),
-        mediaId: video.currentSrc || video.src || '', mediaSource: localMediaSource(video), sourceFrames: [],
-        page, direct: !!page && !!video.closest('.jwplayer') && sites.adapter().gestures,
-        ...(options.userSeek ? { userSeek: options.userSeek() } : {}),
-        ...(options.customState?.(video) || {}),
-      };
-    }
-    if (local?.isConnected && local.closest('.jw-flag-ads,[data-ad]')) return { position: 0, duration: 0, paused: true, ad: true, direct: false, page: null };
-    const selected = relayRemote();
-    return selected?.state ? { ...selected.state, sourceFrames: sourceFrames([selected.frame.src, ...sourceFrames(selected.state.sourceFrames)]), page: sites.adapter().read() || selected.state.page,
-      managed, role: currentRole } : null;
-  }
-  function sendState() {
-    if (!upstream) return;
-    const value = state();
-    window.parent.postMessage({ tag: channel, type: 'state', token: upstream.token, value }, upstream.origin);
-  }
-  function requestFullscreen() {
-    if (documentRole() !== 'current') return;
-    if (upstream) window.parent.postMessage({ tag: channel, type: 'fullscreen-toggle', token: upstream.token }, upstream.origin);
-    else document.dispatchEvent(new CustomEvent('mc-fullscreen-request'));
-  }
-  function requestNext(){
-    if(documentRole()!=='current')return false;
-    if(upstream){
-      if(nextRequests.size)return false;
-      const id=nonce(),mediaId=state()?.mediaId;if(!mediaId)return false;
-      return new Promise(resolve=>{
-        const timer=setTimeout(()=>{nextRequests.delete(id);resolve('timeout');},45000);
-        nextRequests.set(id,{resolve,timer,mediaId,token:upstream.token});
-        window.parent.postMessage({tag:channel,type:'next-episode',token:upstream.token,id,mediaId},upstream.origin);
-      });
-    }
-    return options.onNext?.() || false;
-  }
-  function requestIntro(){
-    const value=state();if(documentRole()!=='current' || !upstream || !value?.mediaId || value.ad)return false;
-    window.parent.postMessage({tag:channel,type:'intro-episode',token:upstream.token,mediaId:value.mediaId},upstream.origin);return true;
-  }
-  window.addEventListener('message', (event) => {
-    const data = event.data;
-    if (!data || data.tag !== channel || !trustedOrigin(event.origin)) return;
-    if (event.source === window.parent && window.parent !== window && parentOrigin === event.origin) {
-      if(data.type==='cancel-replace' && upstream?.token===data.token && localReplacement?.id===data.id){localReplacement.controller.abort();return;}
-      if(data.type==='replace-media' && upstream?.token===data.token){
-        const video=sites.findVideo(),value=data.value,provider=providerIdentity(value?.provider),playlist=typeof SharedPlayer!=='undefined' && SharedPlayer.mediaPlaylist(value?.playlist);
-        if(localReplacement || !options.replaceMedia || !video || video.closest('.jw-flag-ads,[data-ad]') || typeof data.mediaId!=='string' || !data.mediaId || data.mediaId!==(video.currentSrc || video.src || '') || typeof data.id!=='string' || !/^[a-f0-9-]{16,100}$/.test(data.id) || !playlist || !provider || !Number.isFinite(value.position) || value.position<0 || typeof value.paused!=='boolean' || typeof value.muted!=='boolean' || !Number.isFinite(value.volume) || value.volume<0 || value.volume>1)return;
-        const job={id:data.id,token:data.token,controller:new AbortController()};localReplacement=job;
-        Promise.resolve(options.replaceMedia(video,{playlist,provider,position:value.position,paused:value.paused,muted:value.muted,volume:value.volume},job.controller.signal)).then(()=>{
-          if(localReplacement===job && upstream?.token===job.token && !job.controller.signal.aborted){sendState();window.parent.postMessage({tag:channel,type:'replace-result',token:job.token,id:job.id,ok:true},upstream.origin);}
-        },()=>{if(localReplacement===job && upstream?.token===job.token){sendState();window.parent.postMessage({tag:channel,type:'replace-result',token:job.token,id:job.id,ok:false},upstream.origin);}}).finally(()=>{if(localReplacement===job)localReplacement=null;});return;
-      }
-      if(data.type==='next-result' && upstream?.token===data.token && typeof data.id==='string'){
-        const request=nextRequests.get(data.id);
-        if(request && request.token===data.token && data.mediaId===request.mediaId && (data.status==='navigating' || request.mediaId===state()?.mediaId) && ['navigating','missing','error'].includes(data.status)){
-          clearTimeout(request.timer);nextRequests.delete(data.id);request.resolve(data.status);
-        }return;
-      }
-      if (data.type === 'hello' && typeof data.token === 'string' && data.token.length < 100) {
-        if(upstream?.token!==data.token)localReplacement?.controller.abort();
-        upstream = { token: data.token, origin: event.origin };
-        parentContext=readParentContext(data.context,event.origin);parentFullscreen=data.fullscreen===true;parentPresented=data.presented!==false;
-        if (data.managed && ['prepared', 'current'].includes(data.role)) {
-          managed = true; role = data.role; roleFromParent = true;
-          for (const frame of frames()) setRole(frame, role);
-          document.dispatchEvent(new CustomEvent('mc-player-role', { detail: { role, managed } }));
-        }
-        options.onHello?.();
-        sendState();
-      }
-      if (data.type === 'role' && upstream?.token === data.token && data.managed && ['prepared', 'current'].includes(data.role)) {
-        managed = true; role = data.role; roleFromParent = true;
-        if (typeof data.presented === 'boolean') parentPresented = data.presented;
-        for (const frame of frames()) setRole(frame, role);
-        document.dispatchEvent(new CustomEvent('mc-player-role', { detail: { role, managed } }));
-      }
-      if (data.type === 'command' && upstream?.token === data.token) {
-        if(data.action==='play-audible' && (typeof data.mediaId!=='string' || !data.mediaId || documentRole()==='prepared'))return;
-        if(data.action==='initialize-play-audible' && documentRole()==='prepared')return;
-        if(data.action==='restore-audio' && (typeof data.mediaId!=='string' || !data.mediaId || documentRole()==='prepared' || typeof data.value?.muted!=='boolean' || !Number.isFinite(data.value?.volume) || data.value.volume<0 || data.value.volume>1))return;
-        const video = sites.findVideo();
-        observeLocal(video);
-        if (!video) {const relay=relayRemote();if(data.mediaId && data.mediaId!==relay?.state?.mediaId)return;return relay?.command(data.action,data.value);}
-        if(data.mediaId && data.mediaId!==(video.currentSrc || video.src || ''))return;
-        if(data.action==='initialize-play-audible'){
-          if(video.closest('.jw-flag-ads,[data-ad]') || video.error || video.readyState!==0)return;
-          options.initializePlayAudible?.(video);return;
-        }
-        if(data.action==='play-audible'){
-          if(video.closest('.jw-flag-ads,[data-ad]') || video.error || video.readyState<1)return;
-          options.playAudible?.(video);return;
-        }
-        if(data.action==='restore-audio'){
-          if(video.closest('.jw-flag-ads,[data-ad]') || video.error || video.readyState<1)return;
-          options.restoreAudio?.(video,data.value);return;
-        }
-        if(typeof data.action==='string' && data.action.startsWith('track-')){
-          if(typeof data.mediaId!=='string' || !data.mediaId || data.mediaId!==(video.currentSrc || video.src || '') || video.closest('.jw-flag-ads,[data-ad]') || video.error || video.readyState<1)return;
-          options.selectTrack?.(video,data.action.slice(6),data.value);return;
-        }
-        if (data.action === 'seek' && Number.isFinite(data.value) && data.value >= 0 && data.value < video.duration) {
-          options.beforeSeek?.(data.value); video.currentTime = data.value;
-        }
-        if (data.action === 'play') video.play()?.catch(() => {});
-        if (data.action === 'pause') video.pause();
-        if (data.action === 'reveal-controls') document.dispatchEvent(new CustomEvent('mc-reveal-controls'));
-        if (data.action === 'mute' && typeof data.value === 'boolean') { if (!options.setMute?.(video, data.value)) video.muted = data.value; }
-        if (data.action === 'rate' && Number.isFinite(data.value) && data.value >= .25 && data.value <= 4) video.playbackRate = data.value;
-        if (data.action === 'start-zero') {
-          const operation = ++startGeneration;
-          lastStarted = false;
-          seekStartOff();
-          const enforceMute = () => { if (operation === startGeneration && !parentPresented && !video.muted) video.muted = true; };
-          video.muted = true;
-          options.beforeSeek?.(0);
-          let sought = false;
-          try {
-            const jwRoot = video.closest?.('.jwplayer');
-            const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
-            const jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null;
-            if (jwApi && typeof jwApi.seek === 'function') { jwApi.setMute?.(true); jwApi.seek(0); sought = true; }
-          } catch (_) {}
-          if (!sought) video.currentTime = 0;
-          const source = video.currentSrc || video.src || '';
-          // Phải quan sát seek thực tế, không coi command gửi đi là thành công.
-          const start = () => {
-            if (operation !== startGeneration) return;
-            enforceMute();
-            if (video.currentTime > .5 || video.seeking) return;
-            video.removeEventListener('seeked', start);
-            video.removeEventListener('volumechange', enforceMute);
-            seekStartOff = () => {};
-            Promise.resolve(video.play()).then(() => {
-              if (operation !== startGeneration || video !== local || !video.isConnected || source !== (video.currentSrc || video.src || '') || video.currentTime > 3 || video.paused) return;
-              enforceMute();
-              lastStarted = true;
-              sendState();
-            }).catch(() => { if (operation === startGeneration) { lastStarted = false; sendState(); } });
-          };
-          video.addEventListener('seeked', start);
-          video.addEventListener('volumechange', enforceMute);
-          seekStartOff = () => { video.removeEventListener('seeked', start); video.removeEventListener('volumechange', enforceMute); };
-          start();
-        }
-      }
-      return;
-    }
-    // event.source phải chính là frame đang hiện; không tin một message chỉ vì cùng domain.
-    const frame = frames().find((el) => el.contentWindow === event.source);
-    if (!frame || sites.url(frame.src)?.origin !== event.origin) return;
-    let session = sessions.get(frame);
-    if(data.type==='intro-episode'){
-      const receiver=validRemote(frame);
-      if(!session || data.token!==session.token || session.src!==frame.src || session.origin!==event.origin || !receiver?.state.localPresentation || receiver.state.ad || receiver.state.changing || frame.dataset.mcRole==='prepared' || receiver.state.role==='prepared' || !data.mediaId || data.mediaId!==receiver.state.mediaId || Date.now()-(session.lastIntro || 0)<500)return;
-      session.lastIntro=Date.now();if(upstream)requestIntro();else options.onIntro?.();return;
-    }
-    if(data.type==='replace-result'){
-      const request=replacementRequests.get(data.id);
-      if(!request || request.frame!==frame || request.token!==data.token || session?.token!==data.token || session.src!==frame.src || session.origin!==event.origin)return;
-      if(data.ok===true)request.resolve(true);else request.reject(new Error('Không đổi được nguồn trong phiên'));return;
-    }
-    if(data.type==='next-episode'){
-      const receiver=validRemote(frame);
-      if(!session || data.token!==session.token || session.src!==frame.src || session.origin!==event.origin || !(receiver?.state?.nativeEnhanced || receiver?.state?.localPresentation) || !receiver.state.customCapable || receiver.state.ad || frame.dataset.mcRole==='prepared' || receiver.state.role==='prepared' || !data.mediaId || data.mediaId!==receiver.state.mediaId || typeof data.id!=='string' || !/^[a-f0-9-]{16,100}$/.test(data.id) || session.nextPending)return;
-      const currentSession=session;session.nextPending=true;
-      Promise.resolve(upstream?requestNext():options.onNext?.()).then(ok=>{
-        if(validRemote(frame)!==receiver || sessions.get(frame)!==currentSession || receiver.state.mediaId!==data.mediaId && ok!==true && ok!=='navigating')return;
-        const status=ok===true || ok==='navigating'?'navigating':ok==='error' || ok==='timeout'?'error':'missing';
-        frame.contentWindow.postMessage({tag:channel,type:'next-result',token:session.token,id:data.id,mediaId:data.mediaId,status},session.origin);
-      }).catch(()=>{
-        if(validRemote(frame)===receiver && sessions.get(frame)===currentSession)frame.contentWindow.postMessage({tag:channel,type:'next-result',token:session.token,id:data.id,mediaId:data.mediaId,status:'error'},session.origin);
-      }).finally(()=>{currentSession.nextPending=false;});return;
-    }
-    if (data.type === 'fullscreen-toggle') {
-      const receiver = validRemote(frame);
-      if (!session || session.token !== data.token || session.origin !== event.origin || session.src !== frame.src
-        || !receiver || frame.dataset.mcRole === 'prepared' || receiver.state.role === 'prepared') return;
-      requestFullscreen();
-      return;
-    }
-    if (data.type === 'ready') {
-      remotes.delete(frame);
-      if (relayFrame === frame) relayFrame = null;
-      if (activeFrame === frame) { activeFrame = null; remote = null; }
-      session = openSession(frame,event.origin);
-      hello(frame, session);
-      return;
-    }
-    if (data.type !== 'state' || !session || session.token !== data.token || session.origin !== event.origin || session.src !== frame.src) return;
-    let value = data.value;
-    if (value === null) { remotes.delete(frame); if (frame === activeFrame) { remote = null; activeFrame = null; } return; }
-    if (!value || !Number.isFinite(value.position) || !Number.isFinite(value.duration) || value.position < 0 || value.duration < 0 || value.position > value.duration + 1) return;
-    // Diagnostics are optional and numeric only; never relay a media URL or
-    // arbitrary message as display markup through this extension of the bridge.
-    const load=typeof SharedPlayer!=='undefined' && SharedPlayer.validLoadMetrics(value.load)?Object.fromEntries(['ahead','status','bytesPerSecond','online','bufferPolicy'].map(key=>[key,value.load[key]])):null;
-    value={...value,load};
-    // This field comes through the same frame/window/origin/nonce checks as
-    // mediaId. It conveys a media URL only, never original-page authority.
-    const tracks={};
-    for(const group of ['quality','audio','captions']){
-      const items=value.tracks?.[group];
-      if(Array.isArray(items) && items.length<=100 && items.every(item=>item && Number.isInteger(item.id) && item.id>=0 && item.id<100 && typeof item.label==='string' && item.label.length<=100 && typeof item.active==='boolean'))tracks[group]=items.map(({id,label,active})=>({id,label,active}));
-    }
-    const adBreaks=Array.isArray(value.adBreaks) && value.adBreaks.length<=20
-      ? value.adBreaks.filter(b=>b && Number.isFinite(b.start) && Number.isFinite(b.end) && b.start>=0 && b.end>b.start && Number.isFinite(b.duration) && b.duration>0 && b.source==='hls')
-        .map(({start,end,duration,source})=>({start,end,duration,source}))
-      : [];
-    value = { ...value, mediaSource: mediaSource(value.mediaSource),nativeEnhanced:value.nativeEnhanced===true,customCapable:value.customCapable===true,initializable:value.initializable===true,played:value.played===true,tracks,adBreaks,
-      localPresentation:value.localPresentation===true,playlist:channel==='motchill-player-controls-v2' && typeof SharedPlayer!=='undefined'?SharedPlayer.mediaPlaylist(value.playlist):null,provider:providerIdentity(value.provider),changing:value.changing===true };
-    // Generic player chỉ có quyền báo video, không tự nhận là website gốc.
-    if (sites.embedHosts.has(sites.url(frame.src).hostname)) value = { ...value, page: null, direct: false,
-      sourceFrames: sourceFrames(value.sourceFrames).filter((value) => sites.knownEmbedPage(value)) };
-    else value = { ...value, sourceFrames: sourceFrames(value.sourceFrames) };
-    session.seenAt = Date.now();
-    let receiver = remotes.get(frame);
-    if (!receiver || receiver.session !== session) { receiver = new RemoteVideo(frame, session); remotes.set(frame, receiver); }
-    const previous = receiver.state;
-    const changedMedia = previous.mediaId && value.mediaId && previous.mediaId !== value.mediaId;
-    if (changedMedia || previous.ad !== value.ad && (previous.ad || value.ad)) receiver.dispatchEvent(new Event('emptied'));
-    receiver.state = value;
-    relayFrame = frame;
-    const prepared = frame.dataset.mcRole === 'prepared' || value.role === 'prepared';
-    if (!prepared) { activeFrame = frame; remote = receiver; }
-    else if (frame === activeFrame) { activeFrame = null; remote = null; }
-    if ((!previous.duration || changedMedia || previous.ad && !value.ad) && value.duration) receiver.dispatchEvent(new Event('loadedmetadata'));
-    receiver.dispatchEvent(new Event('timeupdate'));
-    if (!previous.paused && value.paused) receiver.dispatchEvent(new Event('pause'));
-    if (value.ended && !previous.ended) receiver.dispatchEvent(new Event('ended'));
-    sendState();
   });
-  function observeLocal(video) {
-    if (!video || video === local) return;
-    localOff();
-    local = video;
-    lastStarted = false;
-    startGeneration++;
-    seekStartOff(); seekStartOff = () => {};
-    const invalidateStart = () => {
-      if (video !== local) return;
-      startGeneration++; lastStarted = false; seekStartOff(); seekStartOff = () => {};
-      sendState();
-    };
-    const events = ['loadedmetadata', 'timeupdate', 'pause', 'ended', 'playing', 'error', 'ratechange'];
-    video.addEventListener('loadstart', invalidateStart);
-    video.addEventListener('emptied', invalidateStart);
-    for (const type of events) video.addEventListener(type, sendState);
-    localOff = () => {
-      video.removeEventListener('loadstart', invalidateStart);
-      video.removeEventListener('emptied', invalidateStart);
-      for (const type of events) video.removeEventListener(type, sendState);
-    };
-  }
-  function poll() {
-    const currentFrames = frames();
-    for (const [frame, session] of sessions) {
-      if (!currentFrames.includes(frame) || frame.src !== session.src || Date.now() - (session.seenAt || Date.now()) > 10000) { frame.removeEventListener('load',session.loaded);sessions.delete(frame); remotes.delete(frame); }
-    }
-    if (remote && (!currentFrames.includes(activeFrame) || !validRemote(activeFrame))) { remote = null; activeFrame = null; }
-    for (const frame of currentFrames) {
-      if (!sessions.has(frame)) {
-        const target = sites.url(frame.src);
-        const session = openSession(frame,target.origin);
-        hello(frame, session);
-      }
-      else if(channel==='motchill-player-controls-v2')hello(frame,sessions.get(frame));
-    }
-    if (parentOrigin && window.parent !== window && trustedOrigin(parentOrigin) && !upstream) window.parent.postMessage({ tag: channel, type: 'ready' }, parentOrigin);
-    const video = sites.findVideo();
-    observeLocal(video);
-    sendState();
-    return video || (remote?.isConnected ? remote : null);
-  }
-  return { poll, state, setRole, requestFullscreen,requestNext,requestIntro,get parentContext(){return parentContext;},get parentFullscreen(){return parentFullscreen;},get parentPresented(){return parentPresented;},getFrame: validRemote,
-    setNativeGestures(value) { nativeGestures = value === true; },
-    get role() { return documentRole(); }, get managed() { documentRole(); return managed; }, get remote() { return remote; } };
-}
 
-
-// ---- lib/history-resume.js ----
-// Both the native server row and the translation component use this contract.
-// A claimed but failed/slow history read must never become a current-time fallback.
-function lookupMotchillHistoryProgress(target, options = {}) {
-  return new Promise((resolve) => {
-    const id = crypto.randomUUID();
-    let timer, settled = false, claimed = false;
-    const cancel = () => finish({ status: 'cancelled' });
-    const finish = (result) => {
-      if (settled) return;
-      settled = true; clearTimeout(timer); options.pending?.delete(cancel);
-      document.removeEventListener('mc-history-resume-response', response);
-      options.signal?.removeEventListener('abort', cancel); resolve(result);
-    };
-    const received = (value) => {
-      if (value === null) return finish({ status: 'missing' });
-      if (value && Number.isFinite(value.position) && value.position >= 0 && Number.isFinite(value.duration)
-        && value.duration > 0 && value.position < value.duration) {
-        finish({ status: 'found', value: { position: value.position, duration: value.duration } });
-      } else finish({ status: 'error' });
-    };
-    const response = (event) => {
-      let result;
-      try { result = JSON.parse(event.detail); } catch (_) { return; }
-      if (result?.id !== id) return;
-      if (result.error) finish({ status: 'error' }); else received(result.value);
-    };
-    document.addEventListener('mc-history-resume-response', response);
-    options.pending?.add(cancel); options.signal?.addEventListener('abort', cancel, { once: true });
-    if (options.signal?.aborted) { cancel(); return; }
-    timer = setTimeout(() => {
-      const present = claimed || document.getElementById('mh-style') || document.readyState === 'loading';
-      finish({ status: options.lookupProgress || present ? 'timeout' : 'unavailable' });
-    }, options.lookupTimeout ?? 800);
-    if (options.lookupProgress) {
-      try { Promise.resolve(options.lookupProgress(target)).then(received, () => finish({ status: 'error' })); }
-      catch (_) { finish({ status: 'error' }); }
-    } else claimed = !document.dispatchEvent(new CustomEvent('mc-history-resume-request', {
-      cancelable: true, detail: JSON.stringify({ id, info: target }),
+  // motchill/lib/sites/adapters/chibiflix.js
+  var isYear = (value) => /^(?:19|20)\d{2}$/.test(value);
+  var findYear = (nodes) => [...nodes || []].map(text).find(isYear) || "";
+  var chibiflix = defineSite({
+    id: "chibiflix",
+    detect: ({ assets, doc }) => /\/themes\/chibiflix\//.test(assets) || !!doc.body?.classList.contains("wp-theme-chibiflix"),
+    watchRoute(target) {
+      const match = target.pathname.match(/^\/xem-phim\/(.+)-tap-(\d+|full)\/?$/i);
+      if (!match) return null;
+      const isFull2 = match[2].toLowerCase() === "full";
+      return { slug: match[1], episode: isFull2 ? "full" : "tap-" + match[2], path: target.pathname + target.search };
+    },
+    detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
+    search: { path: "/", param: "s" },
+    home: [
+      { selector: "#wrapper .row-content", position: "before" },
+      { selector: "#wrapper .fluid-gap", position: "prepend" },
+      { selector: "#wrapper", position: "prepend" }
+    ],
+    episodeLinks: "#episodes-list .de-eps[data-server] a.item[href],#episodes-list .de-type a.item[href],.de-eps[data-server] a.item[href],.de-type a.item[href]",
+    yearText: (doc) => findYear(doc.querySelectorAll(".detail-more .hl-tags .tag-classic span,.hl-tags .tag-classic span")),
+    cardYear: (card) => findYear(card?.querySelectorAll(".hl-tags .tag-classic span")),
+    servers: {
+      areRoutes: true,
+      container: (doc) => doc.querySelector("#episodes-list .v-tabs-min,#episodes-list .de-type,.v-tabs-min"),
+      translations: (doc, pageUrl) => readServers2(doc, pageUrl)
+    }
+  });
+  function readServers2(doc, pageUrl) {
+    const page = url(pageUrl, location.href);
+    const currentRoute = page ? watchRoute(chibiflix, page.href, page.href) : null;
+    const currentKey = currentRoute ? episodeKey(currentRoute.episode) : "";
+    const activeSv = page?.searchParams.get("sv") || "";
+    const boxes = [...doc.querySelectorAll(".de-eps[data-server]")];
+    if (boxes.length) {
+      const items = boxes.map((box) => {
+        const serverId = box.getAttribute("data-server") || "";
+        const tab = [...doc.querySelectorAll(".v-tabs-min .nav-link[data-server]")].find(
+          (el) => el.getAttribute("data-server") === serverId
+        );
+        const links = [...box.querySelectorAll("a.item[href]")];
+        const epLink = currentKey && links.find((a) => {
+          const target = url(a.getAttribute("href"), page?.href);
+          const parsed = target && watchRoute(chibiflix, target.href, page?.href);
+          return parsed && parsed.slug === currentRoute.slug && episodeKey(parsed.episode) === currentKey;
+        }) || links.find((a) => a.classList.contains("on-air") || a.classList.contains("active")) || null;
+        const label = text(tab) || serverId;
+        const language = translationKey(label) || translationKey(serverId);
+        return { node: epLink || tab || box, serverId, tab, epLink, label, language, source: "" };
+      }).filter((entry) => entry.language);
+      const hasSvMatch2 = !!activeSv && items.some((entry) => entry.serverId === activeSv);
+      const hasOnAir = items.some(
+        (entry) => entry.epLink?.classList.contains("on-air") || entry.epLink?.classList.contains("active")
+      );
+      return items.map(({ node, serverId, tab, epLink, label, language, source }) => ({
+        node,
+        label,
+        language,
+        source,
+        selected: hasSvMatch2 ? serverId === activeSv : hasOnAir ? !!(epLink?.classList.contains("on-air") || epLink?.classList.contains("active")) : !!tab?.classList.contains("active")
+      }));
+    }
+    const movies = [...doc.querySelectorAll("#episodes-list .de-type a.item[href],.de-type a.item[href]")].map((a) => {
+      const target = url(a.getAttribute("href"), page?.href);
+      const sv = target?.searchParams.get("sv") || "";
+      const label = text(a.querySelector(".ver")) || sv || text(a);
+      const language = translationKey(label) || translationKey(sv);
+      return { node: a, sv, label, language, source: "" };
+    }).filter((entry) => entry.language);
+    const hasSvMatch = !!activeSv && movies.some((entry) => entry.sv === activeSv);
+    return movies.map(({ node, sv, label, language, source }) => ({
+      node,
+      label,
+      language,
+      source,
+      selected: hasSvMatch ? sv === activeSv : node.classList.contains("active") || node.classList.contains("on-air")
     }));
+  }
+
+  // motchill/lib/sites/adapters/dooplay.js
+  var hasDooPlayAsset = ({ doc, pathOf }) => [...doc.querySelectorAll("link#dooplay-css[href],script#dt_main_ajax-js[src]")].some((el) => {
+    const asset = pathOf(el.getAttribute("href") || el.getAttribute("src"));
+    return el.id === "dooplay-css" ? /\/themes\/[^/]+\/assets\/css\/front\.style\.min\.css$/.test(asset) : /\/themes\/[^/]+\/assets\/js\/front\.ajax\.min\.js$/.test(asset);
   });
-}
-
-
-// ---- lib/episode-machine.js ----
-// Pipeline dùng chung cho bấm tay, mốc 90 giây và ended. Hook player chỉ được
-// resolve activate sau khi đã xác nhận đúng tập, seek 0 và phát thực tế.
-// Riêng engine giữ nguyên document có thể xác nhận trong commit: khung chuẩn
-// bị chỉ cung cấp playlist, không cần khởi động một video thứ hai rồi bỏ nó.
-function createMotchillEpisodeMachine(hooks, options = {}) {
-  const timeoutMs = options.timeoutMs ?? 20000;
-  const noticeMs = options.noticeMs ?? 8000;
-  const now = options.now || Date.now;
-  let generation = 0;
-  let context = '';
-  let next = null;
-  let nextKey = '';
-  let prepared = null;
-  let warming = null;
-  let switching = null;
-  let attemptedAuto = false;
-  let attemptedEnd = false;
-  let warmAttempted = false;
-  let controller = new AbortController();
-  let state = { phase: 'idle', message: '', reason: '' };
-  const disposed = new WeakSet();
-  const abortError = () => Object.assign(new Error('Tác vụ đã được thay thế'), { name: 'AbortError' });
-  const report = (phase, message = '', reason = '') => {
-    state = { phase, message, reason };
-    hooks.onState?.(state);
-  };
-  function discard(candidate) {
-    if (!candidate || typeof candidate !== 'object' || disposed.has(candidate)) return;
-    disposed.add(candidate);
-    try { hooks.discard?.(candidate); } catch (_) { /* cleanup không che lỗi nguồn */ }
-  }
-  async function limited(work, parentSignal, cleanup, limitMs=timeoutMs) {
-    const operation = new AbortController();
-    let deadline;
-    let stop;
-    let result;
-    const interrupted = new Promise((_, reject) => {
-      stop = () => { operation.abort(); reject(abortError()); };
-      parentSignal.addEventListener('abort', stop, { once: true });
-      deadline = setTimeout(() => {
-        operation.abort();
-        reject(Object.assign(new Error('Nguồn phát chưa sẵn sàng'), { name: 'TimeoutError' }));
-      }, limitMs);
-      if (parentSignal.aborted) stop();
-    });
-    const task = Promise.resolve().then(() => {
-      if (operation.signal.aborted) throw abortError();
-      return work(operation.signal);
-    }).then((value) => {
-      if (operation.signal.aborted) { cleanup?.(value); throw abortError(); }
-      result = value;
-      return value;
-    });
-    try { return await Promise.race([task, interrupted]); }
-    finally {
-      clearTimeout(deadline);
-      parentSignal.removeEventListener('abort', stop);
-      // task có thể còn chạy nếu player bên thứ ba không hỗ trợ abort; result
-      // muộn được cleanup ở nhánh then phía trên và không được phép commit.
-      if (parentSignal.aborted && result) cleanup?.(result);
+  var dooplay = defineSite({
+    id: "dooplay",
+    detect: (page) => /\/themes\/motchill2\//.test(page.assets) || hasDooPlayAsset(page) || page.has(".dooplay_player,#dooplay_player_response"),
+    watchRoute({ pathname: path }) {
+      const movie = path.match(/^\/(?:phim-le|movies)\/([^/]+)\/?$/);
+      if (movie) return { slug: movie[1], episode: "full", path };
+      const episode = path.match(/^\/(?:xem-phim|tap-phim|episodes)\/(.+)-(?:tap-|episode-|\d+x)(\d+)\/?$/i);
+      return episode ? { slug: episode[1], episode: "tap-" + episode[2], path } : null;
+    },
+    detailRoute({ pathname: path }) {
+      const match = path.match(/^\/(phim-bo|tvshows|phim-le|movies)\/([^/]+)\/?$/);
+      return match ? { slug: match[2], path, isWatch: /^(?:phim-le|movies)$/.test(match[1]) } : null;
+    },
+    search: { path: "/", param: "s" },
+    home: [
+      { selector: "#contenedor .module", position: "before" },
+      { selector: "#contenedor .content", position: "prepend" },
+      { selector: "#contenedor", position: "prepend" }
+    ],
+    episodeLinks: '.episodiotitle a[href],.episodios a[href],a[href*="/xem-phim/"],a[href*="/tap-phim/"],a[href*="/episodes/"]',
+    servers: { buttons: ".dooplay_player_option", containers: "#playeroptions" },
+    ads: {
+      css: '#bottom-sticky-ad, .ads-728x90-container, a:has(img[src*="/wp-content/ADS/"]) { display: none !important; }'
     }
+  });
+
+  // motchill/lib/sites/adapters/myui.js
+  var myui = defineSite({
+    id: "myui",
+    detect: ({ assets, has }) => /\/themes\/motchill\/.*yii\.js/.test(assets) || has(".myui-header__top"),
+    watchRoute: pathRoute(/^\/phim\/([^/]+)\/([^/]+)\/?$/),
+    detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
+    search: { path: "/", param: "search" },
+    home: [
+      { selector: "body > .container > .row", position: "before" },
+      { selector: "body > .container", position: "prepend" },
+      { selector: ".myui-panel", position: "before", exclude: "header,.myui-sidebar" }
+    ],
+    episodeLinks: "#servers-container .tab-pane.active a[href],.myui-content__list a[href]",
+    detailLinks: "#servers-container .tab-pane a[href],.myui-content__list a[href]",
+    servers: {
+      buttons: ".streaming-server",
+      containers: ".tip-change-server,.myui-player__item .player-box,.player-controls"
+    },
+    ads: {
+      // Không ẩn #player-click-layer: đây có thể là lớp bật Play, không xác định là quảng cáo.
+      css: '.ads-banner, .catfish, a:has(img[src*="/ads/"]) { display: none !important; }'
+    }
+  });
+
+  // motchill/lib/sites/adapters/next-native.js
+  var WATCH = /^\/xem\/([^/]+)\/?$/;
+  var PLAYER = "main .aspect-video";
+  var nextNative = defineSite({
+    id: "next-native",
+    detect: ({ isNext, path, has }) => isNext && (WATCH.test(path) ? has(PLAYER) : has('a[href="/phim-long-tien"]')),
+    episodeInQuery: true,
+    watchRoute(target) {
+      const match = target.pathname.match(WATCH);
+      const episode = target.searchParams.get("tap") || "tap-01";
+      return match ? { slug: match[1], episode, path: target.pathname + target.search } : null;
+    },
+    detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
+    search: { path: "/tim-kiem", param: "q" },
+    ads: {
+      css: `
+      aside[aria-label^="Qu\u1EA3ng c\xE1o"],
+      .fixed.inset-0:has(a[aria-label^="Qu\u1EA3ng c\xE1o"]) { display: none !important; }
+      body:has(.fixed.inset-0 a[aria-label^="Qu\u1EA3ng c\xE1o"]) { overflow: auto !important; }
+    `
+    },
+    home: [{ selector: "main > div", position: "before" }],
+    historyInMenu: false,
+    // The header has no room left next to its search box.
+    // On by default, it jumps to the next episode seconds before this one ends.
+    stopAutoNext(doc) {
+      const isOn = (button) => /^Tự chuyển tập:\s*Bật$/i.test(button.textContent.trim());
+      [...doc.querySelectorAll("main button")].find(isOn)?.click();
+    },
+    nativePlayer: {
+      root: PLAYER,
+      // The site draws its own controls around the <video>; keep only the branch that holds
+      // the video and our stage next to it.
+      css: `${PLAYER}[data-rp-custom-controls="1"]
+      :not(video):not(:has(video)):not(.mc-player-stage):not(.mc-player-stage *) { display: none !important; }`
+    },
+    filmData: (_slug, doc, pageUrl) => watchData(doc, pageUrl),
+    servers: {
+      areRoutes: true,
+      translations: () => [],
+      container: (doc) => [...doc.querySelectorAll("main button")].find((button) => translationKey(button.textContent))?.parentElement || null
+    },
+    // Episodes are buttons without addresses; the embedded data lists them.
+    selectVariant({ doc, page }) {
+      const channel = channelOf(doc, page);
+      const slug = page.searchParams.get("tap") || channel?.server_data[0]?.slug;
+      const episode = channel?.server_data.find((entry) => entry.slug === slug);
+      return {
+        language: translationKey(page.searchParams.get("sv") || channel?.name),
+        variant: episode && { name: episode.name }
+      };
+    },
+    nextEpisode({ doc, page, route, language }) {
+      const wanted = Number(episodeKey(route.episode).replace("ep:", "")) + 1;
+      const next = channelOf(doc, page)?.server_data.find((entry) => episodeKey(entry.slug) === "ep:" + wanted);
+      return next ? { ...episodeEntry(page, next), language } : null;
+    },
+    extraEpisodes: ({ doc, page }) => channels(doc, page).flatMap(
+      ({ channel, serverId }) => channel.server_data.map((entry) => ({
+        ...episodeEntry(page, entry, { sv: channel.name, server_id: serverId }),
+        language: translationKey(channel.name)
+      }))
+    )
+  });
+  function watchData(doc, pageUrl) {
+    const slug = url(pageUrl)?.pathname.match(WATCH)?.[1];
+    const find = (source) => source && nextData(source, pageUrl).find((data) => Array.isArray(data.videoServers) && data.movie?.slug === slug);
+    return find(doc) || find(refetchedPage(doc, pageUrl)) || null;
   }
-  function reset(key, target) {
-    // Server/language variants can share a viewing URL. Compare the actual
-    // selection; never reuse a prepared resource for another target variant.
-    const explicitResume = ['server', 'translation'].includes(target?.intent);
-    const targetKey = target ? JSON.stringify([target.url || '', target.server || '', target.serverKey || '',
-      target.language || '', target.episodeKey || '', explicitResume,
-      explicitResume ? target.resume?.position : null, explicitResume ? target.resume?.duration : null,
-      !!target.historySelection]) : '';
-    if (context === key && nextKey === targetKey) return;
-    generation++;
-    controller.abort();
-    controller = new AbortController();
-    discard(prepared);
-    context = key;
-    next = target || null;
-    nextKey = targetKey;
-    prepared = null;
-    warming = null;
-    switching = null;
-    attemptedAuto = false;
-    attemptedEnd = false;
-    warmAttempted = false;
-    report('idle');
+  function channels(doc, page) {
+    return (watchData(doc, page.href)?.videoServers || []).flatMap(
+      (server, serverId) => (server.channels || []).filter((channel) => Array.isArray(channel?.server_data)).map((channel) => ({ channel: { ...channel, name: channel.server_name || channel.name || "" }, serverId }))
+    );
   }
-  function usable(candidate) {
-    return candidate && (!candidate.expiresAt || candidate.expiresAt > now() + 30000);
+  function channelOf(doc, page) {
+    const all = channels(doc, page);
+    const name = normalize(page.searchParams.get("sv"));
+    const serverId = Number(page.searchParams.get("server_id") || 0);
+    const sameServer = all.filter((entry) => entry.serverId === serverId);
+    return (sameServer.find((entry) => normalize(entry.channel.name) === name) || sameServer[0])?.channel;
   }
-  function warmup() {
-    if (!next) return Promise.resolve(null);
-    if (usable(prepared)) return Promise.resolve(prepared);
-    if (warming) return warming;
-    discard(prepared); prepared = null;
-    const epoch = generation;
-    const target = next;
-    const signal = controller.signal;
-    warmAttempted = true;
-    if (!switching) report('preparing', 'Đang chuẩn bị tập tiếp theo…');
-    const task = limited((s) => hooks.prepare(target, { signal: s, fresh: false }), signal, discard)
-      .then((candidate) => {
-        if (epoch !== generation || signal.aborted) { discard(candidate); return null; }
-        prepared = candidate;
-        if (!switching) report('ready', 'Tập tiếp theo đã được chuẩn bị');
-        return candidate;
-      }).catch((error) => {
-        if (epoch === generation && error.name !== 'AbortError' && !switching) report('idle');
-        return null; // lỗi nạp trước không được dừng tập đang xem
-      }).finally(() => { if (epoch === generation) warming = null; });
-    warming = task;
-    return task;
+  function episodeEntry(page, entry, params = {}) {
+    const target = new URL(page.origin + page.pathname);
+    for (const [key, value] of page.searchParams) target.searchParams.set(key, value);
+    for (const [key, value] of Object.entries({ tap: entry.slug, ...params }))
+      target.searchParams.set(key, String(value));
+    return {
+      url: target.href,
+      path: target.pathname + target.search,
+      episode: entry.name,
+      episodeKey: episodeKey(entry.slug)
+    };
   }
-  function go(reason = 'manual') {
-    if (!next) return Promise.resolve(false);
-    if (switching) return switching;
-    const epoch = generation;
-    const target = next;
-    const signal = controller.signal;
-    if (prepared && !usable(prepared)) { discard(prepared); prepared = null; }
-    // Phản hồi đồng bộ trước await/network, kể cả khi chưa có preload.
-    report('switching', 'Đang chuyển tập…', reason);
-    const notice = setTimeout(() => {
-      if (epoch === generation && switching) report('switching', 'Đang tải tập mới, vui lòng chờ…', reason);
-    }, noticeMs);
-    const task = (async () => {
-      let candidate = null, lastCandidate = null;
+
+  // motchill/lib/sites/adapters/next-revive.js
+  var MIRROR = '[data-mc-server-container="next-revive"]';
+  var nextRevive = defineSite({
+    id: "next-revive",
+    detect: ({ isNext, has }) => isNext && has("#site-root.site-with-catfish"),
+    episodeInQuery: true,
+    fullIsFirstEpisode: true,
+    spaEpisodeLinks: true,
+    watchRoute(target) {
+      const match = target.pathname.match(/^\/xem-phim\/([^/]+)\/?$/);
+      const number = target.searchParams.has("tap") ? target.searchParams.get("tap") : "1";
+      if (!match || !/^\d{1,5}$/.test(number) || Number(number) < 1 || /\.trailer$/i.test(match[1])) return null;
+      return { slug: safeDecode(match[1]), episode: "tap-" + Number(number), path: target.pathname + target.search };
+    },
+    detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
+    search: { path: "/tim-kiem", param: "q" },
+    searchCatalog,
+    home: [
+      { selector: "main#main-content .site-main-rails__center", position: "prepend" },
+      { selector: "main#main-content", position: "prepend" },
+      { selector: "main", position: "prepend" }
+    ],
+    homeFallback: false,
+    episodeLinks: 'a[href*="/xem-phim/"]',
+    read: (doc, pageUrl) => readWatchPage(doc, pageUrl),
+    readDetail: (doc, pageUrl) => readFilmDetail(doc, pageUrl),
+    servers: {
+      nodes: (doc) => [...serverContainer(doc)?.querySelectorAll(":scope > div > button") || []],
+      container: (doc) => serverContainer(doc),
+      // Buttons carry no ARIA state; undefined falls back to the generic markers.
+      selected: (node) => node.classList.contains("text-[#39FF89]") && [...node.classList].some((name) => name.startsWith("shadow-[")) || void 0,
+      source: (_node, title, doc, pageUrl) => serverSource(title, doc, pageUrl),
+      translations: (doc, pageUrl) => readServers3(doc, pageUrl)
+    },
+    ads: {
+      // Ẩn đúng component/vị trí quảng cáo cả trước/sau hydrate; giữ site-root,
+      // main, card phim, link/search/server và iframe player. ins được loader
+      // Revive clone nhưng giữ data-revive-id nên CSS tiếp tục khớp.
+      css: `
+      .catfish-banner,
+      aside[aria-label="Qu\u1EA3ng c\xE1o"],
+      .home-rail-mini-banner,
+      .site-rail-ad,
+      .site-rail-promo,
+      .site-header-promo,
+      .site-footer-promo,
+      .revive-popup-banner,
+      .revive-popup-probe,
+      .revive-frame,
+      ins[data-revive-id],
+      section[data-placement][data-placement-format],
+      /* Detail/watch c\xF3 danh s\xE1ch t\xE0i tr\u1EE3 ri\xEAng: \u1EA3nh ad v\xE0 text link l\xE0 anh em.
+         \u1EA8n c\u1EA3 section \u0111\xE3 x\xE1c minh; gi\u1EEF sidebar phim/trending/ranking/comment. */
+      section[aria-labelledby~="sb-partners"]:has(section[data-placement="inline"][data-zone-id] .revive-frame),
+      .movie-card-may-logo,
+      img[alt="MAY88"][src*="may-logo"],
+      .gift-modal:has(.revive-frame),
+      .gift-modal:has(ins[data-revive-id]),
+      .fixed.inset-0:has(.revive-popup-banner) {
+        display: none !important;
+      }
+      /* Hai rail qu\u1EA3ng c\xE1o b\u1ECB b\u1ECF: center kh\xF4ng \u0111\u01B0\u1EE3c r\u01A1i v\xE0o c\u1ED9t 120px c\u0169. */
+      .site-main-rails { grid-template-columns: minmax(0, 1fr) !important; }
+      #site-root.site-with-catfish { padding-bottom: 0 !important; }
+    `
+    }
+  });
+  async function searchCatalog(query, { signal, fetch }) {
+    const api = new URL("/api/hub/search", location.origin);
+    for (const [key, value] of Object.entries({ q: query, page: "1", page_size: "24" })) api.searchParams.set(key, value);
+    const response = await fetch(api.href, { signal, credentials: "same-origin" });
+    if (!response.ok) return [];
+    const items = (await response.json())?.items;
+    return (Array.isArray(items) ? items : []).filter((item) => item && typeof item.slug === "string" && item.slug).map((item) => ({
+      url: new URL("/phim/" + encodeURIComponent(item.slug), location.origin).href,
+      slug: item.slug,
+      film: filmSlug(item.slug),
+      title: String(item.title || ""),
+      originalTitle: String(item.origin_name || ""),
+      year: item.year ? String(item.year) : "",
+      isWatch: false
+    }));
+  }
+  var serverContainer = (doc) => doc.querySelector(MIRROR) || serverNodes(doc)[0]?.parentElement?.parentElement || null;
+  function readServers3(doc, pageUrl) {
+    const data = embeddedData(doc, pageUrl);
+    const number = Number(url(pageUrl)?.searchParams.get("tap") || data?.initialDigits || 1);
+    return serverNodes(doc).map((node) => {
+      const label = text(node);
+      const entry = data?.episodes.find((ep) => numberOf(ep) === number && normalize(ep.server) === normalize(label));
+      return {
+        node,
+        label,
+        language: translationKey(label),
+        selected: isSelected(node),
+        source: url(entry?.link, pageUrl)?.href || ""
+      };
+    }).filter((entry) => entry.language);
+  }
+  function serverSource(title, doc, pageUrl) {
+    const data = embeddedData(doc, pageUrl);
+    const number = Number(url(pageUrl)?.searchParams.get("tap") || data?.initialDigits || 1);
+    const matches = (data?.episodes || []).filter(
+      (ep) => normalize(ep.server) === normalize(title) && numberOf(ep) === number
+    );
+    return matches.length === 1 ? matches[0].link : "";
+  }
+  function serverNodes(doc = document) {
+    const mirror = doc.querySelector('[data-mc-server-container="next-revive"]');
+    if (mirror) return [...mirror.querySelectorAll("[data-mc-server-key]")];
+    const heading = [...doc.querySelectorAll("p")].find((node) => normalize(text(node)) === "chon-server");
+    return heading ? [...heading.parentElement.querySelectorAll(":scope > div > button")] : [];
+  }
+  function embeddedData(doc = document, pageUrl = location.href) {
+    const target = url(pageUrl);
+    const match = target?.pathname.match(/^\/(?:phim|xem-phim)\/([^/]+)\/?$/);
+    if (!match) return null;
+    const slug = safeDecode(match[1]);
+    const data = nextData(doc, pageUrl).filter((entry) => entry.slug === slug);
+    const identity = data.find((entry) => entry.name && entry.initialDigits != null) || {};
+    const episodes = data.find((entry) => Array.isArray(entry.episodes)) || {};
+    return {
+      ...identity,
+      ...episodes,
+      slug,
+      episodes: (episodes.episodes || []).filter(
+        (ep) => ep && typeof ep.slug === "string" && typeof ep.server === "string" && url(ep.link, pageUrl)
+      )
+    };
+  }
+  function numberOf(ep) {
+    if (isFull(ep)) return 1;
+    const label = normalize(ep?.label);
+    return Number(label.match(/^(?:tap-)?0*(\d+)$/)?.[1] || normalize(ep?.slug).match(/^tap-0*(\d+)(?:-|$)/)?.[1]) || 0;
+  }
+  function isFull(ep) {
+    return normalize(ep?.label) === "full" || /^tap-full(?:-|$)/.test(normalize(ep?.slug));
+  }
+  function isSelected(node) {
+    return node.getAttribute("aria-pressed") === "true" || node.getAttribute("aria-selected") === "true" || node.classList.contains("text-[#39FF89]") || node.classList.contains("shadow-[0_0_8px_0_rgba(108,254,0,1)]");
+  }
+  function sameEmbed(a, b, base) {
+    const ua = url(a, base), ub = url(b, base);
+    if (!ua || !ub) return false;
+    if (ua.href === ub.href) return true;
+    return ua.origin === ub.origin && ua.pathname === ub.pathname && /^\/embed\/\d+\/\d+\/?$/.test(ua.pathname);
+  }
+  function currentLanguage(doc, data, number, pageUrl) {
+    const chosen = serverNodes(doc).filter(isSelected);
+    if (chosen.length === 1) return translationKey(text(chosen[0]));
+    const frames = playerFrames(doc, pageUrl);
+    const exact = data.episodes.filter(
+      (ep) => numberOf(ep) === number && frames.some((frame) => sameEmbed(frame.getAttribute("src"), ep.link, pageUrl))
+    );
+    const matched = [...new Set(exact.map((ep) => translationKey(ep.server)).filter(Boolean))];
+    if (matched.length === 1) return matched[0];
+    const initial = data.episodes.filter((ep) => numberOf(ep) === number && ep.lane === data.initialLane);
+    const initialLanguages = [...new Set(initial.map((ep) => translationKey(ep.server)).filter(Boolean))];
+    return initialLanguages.length === 1 ? initialLanguages[0] : "";
+  }
+  function filmMeta(doc, pageUrl, data) {
+    const parsed = watchRoute(nextRevive, pageUrl) || detailRoute(nextRevive, pageUrl);
+    if (!parsed) return null;
+    const { source: _source, data: _data, ...meta } = readFilm(nextRevive, parsed.slug, doc, pageUrl);
+    return {
+      ...meta,
+      slug: parsed.slug,
+      film: filmSlug(parsed.slug),
+      family: nextRevive.id,
+      title: data.name || data.movieTitle || meta.title,
+      originalTitle: cleanOriginal(data.origin || meta.originalTitle),
+      year: String(data.year || meta.year || extractTitleYear(text(doc.querySelector("h1")), doc.title) || ""),
+      poster: data.posterSrc || meta.poster
+    };
+  }
+  function episodeUrl(pageUrl, slug, number) {
+    const target = new URL("/xem-phim/" + encodeURIComponent(slug), url(pageUrl).origin);
+    target.searchParams.set("tap", String(number));
+    return target.href;
+  }
+  function readWatchPage(doc = document, pageUrl = location.href) {
+    const parsed = watchRoute(nextRevive, pageUrl);
+    if (!parsed) return null;
+    const data = embeddedData(doc, pageUrl);
+    const meta = filmMeta(doc, pageUrl, data);
+    const number = Number(parsed.episode.slice(4));
+    const language = currentLanguage(doc, data, number, pageUrl);
+    const current2 = data.episodes.find(
+      (ep) => numberOf(ep) === number && (!language || translationKey(ep.server) === language)
+    );
+    const full = isFull(current2);
+    const next = !full && language && data.episodes.find((ep) => !isFull(ep) && numberOf(ep) === number + 1 && translationKey(ep.server) === language);
+    const initial = Number(data.initialDigits);
+    const selectedEpisode = [
+      ...doc.querySelectorAll('a[aria-current="page"],button[aria-current="page"],a[href*="/xem-phim/"]')
+    ].find((el) => {
+      const isSelected3 = el.getAttribute("aria-current") === "page" || el.classList.contains("bg-[#C58560]");
+      return isSelected3 && numberOf({ label: text(el) }) > 0;
+    });
+    const visibleNumber = selectedEpisode ? numberOf({ label: text(selectedEpisode) }) : initial;
+    if (visibleNumber && visibleNumber !== number && !playerFrames(doc, pageUrl).some(
+      (frame) => data.episodes.some((ep) => numberOf(ep) === number && sameEmbed(frame.getAttribute("src"), ep.link, pageUrl))
+    ))
+      return null;
+    return {
+      ...meta,
+      ...parsed,
+      episodeKey: full ? "full" : "ep:" + number,
+      episode: current2?.label || "T\u1EADp " + number,
+      language,
+      url: url(pageUrl).href,
+      next: next ? {
+        url: episodeUrl(pageUrl, parsed.slug, number + 1),
+        path: "/xem-phim/" + encodeURIComponent(parsed.slug) + "?tap=" + (number + 1),
+        episode: next.label,
+        episodeKey: "ep:" + (number + 1),
+        language
+      } : null
+    };
+  }
+  function readFilmDetail(doc = document, pageUrl = location.href) {
+    const data = embeddedData(doc, pageUrl);
+    if (!data) return null;
+    const meta = filmMeta(doc, pageUrl, data);
+    if (!meta) return null;
+    const episodes = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const entry of data.episodes) {
+      const number = numberOf(entry), language = translationKey(entry.server), full = isFull(entry);
+      const slot = number + "|" + language;
+      if (!number || !language || seen.has(slot)) continue;
+      seen.add(slot);
+      const target = full ? new URL("/xem-phim/" + encodeURIComponent(data.slug), url(pageUrl).origin).href : episodeUrl(pageUrl, data.slug, number);
+      episodes.push({
+        url: target,
+        path: new URL(target).pathname + new URL(target).search,
+        episode: entry.label,
+        episodeKey: full ? "full" : "ep:" + number,
+        language
+      });
+    }
+    if (!episodes.length)
+      for (const link of doc.querySelectorAll('a[href*="/xem-phim/"]')) {
+        const target = url(link.getAttribute("href"), pageUrl);
+        const watch = target && watchRoute(nextRevive, target.href);
+        if (target?.origin !== url(pageUrl).origin || watch?.slug !== data.slug) continue;
+        episodes.push({
+          url: target.href,
+          path: watch.path,
+          episode: watch.episode,
+          episodeKey: episodeKey(watch.episode),
+          language: ""
+        });
+        break;
+      }
+    return {
+      ...meta,
+      url: url(pageUrl).href,
+      path: url(pageUrl).pathname,
+      isWatch: !!watchRoute(nextRevive, pageUrl),
+      episodes
+    };
+  }
+
+  // motchill/lib/sites/adapters/nuxt.js
+  var PLAYER2 = 'section[aria-label="Tr\xECnh ph\xE1t t\u1EADp phim"]';
+  var SERVER = `${PLAYER2} button`;
+  var isSelected2 = (node) => node.classList.contains("bg-[#00CC4C]");
+  var nuxt = defineSite({
+    id: "nuxt",
+    detect: ({ assets, has }) => /\/_nuxt\//.test(assets) && has("#__nuxt"),
+    playButton: `${PLAYER2} .aspect-video button`,
+    watchRoute: pathRoute(/^\/xem-phim\/([^/]+)\/([^/.]+)\/?$/),
+    detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
+    search: { path: "/tim-kiem", param: "q" },
+    home: [
+      { selector: "main#main-content > div > section:nth-of-type(2)", position: "before" },
+      { selector: "main#main-content", position: "prepend" }
+    ],
+    episodeLinks: 'section[aria-label^="Danh s\xE1ch c\xE1c t\u1EADp"] a[href]',
+    servers: {
+      nodes: (doc) => labelledServers(doc, SERVER).map(({ node }) => node),
+      selected: isSelected2,
+      translations: (doc) => labelledServers(doc, SERVER).map((entry) => ({ ...entry, selected: isSelected2(entry.node) }))
+    }
+  });
+
+  // motchill/lib/sites/adapters/ophim.js
+  var LISTING = "(?:danh-sach|the-loai|quoc-gia|nam|tim-kiem|phim|xem-phim)";
+  function cleanNames({ title, original }, doc) {
+    const confirmed = (value, node) => {
+      const clean = String(value).replace(/\s+Motchill\s*$/i, "").trim();
+      const heading = node?.getAttribute("title") || text(node);
+      return clean !== value && normalize(clean) === normalize(heading) ? heading.trim() : value;
+    };
+    return {
+      title: confirmed(title, doc.querySelector('h1[itemprop="name"] a[title],h1 [itemprop="name"]')),
+      original: confirmed(original, doc.querySelector("h2.real-name a[title],h2 .real-name"))
+    };
+  }
+  var shared = {
+    search: { path: "/", param: "s" },
+    home: [
+      { selector: ".list-films", position: "before" },
+      { selector: ".film-moi", position: "before" },
+      { selector: "#content", position: "prepend" }
+    ],
+    episodeLinks: ".list-episode a[href]",
+    servers: { buttons: ".streaming-server", containers: ".tip-change-server,.control-items__servers" },
+    cleanNames,
+    lockable: true,
+    nativeCompletion: true,
+    embedFrame: "#player iframe",
+    legacyPositionKey: "OPCMS-PlayerPosition-",
+    directSource: true,
+    ads: {
+      // Banner trên/dưới, banner dưới trình phát, popup, nút "Ẩn QC" và menu chia sẻ.
+      css: `
+      .cat-footer-wrapper,
+      .cat-header-wrapper,
+      .container-aam,
+      .container-aam-player,
+      .aam-banner-wrapper,
+      #popup-overlay,
+      .hide-qc,
+      .mc-toast,
+      .jwplayer .jw-settings-sharing,
+      .jwplayer .jw-sharing-menu {
+        display: none !important;
+      }
+    `,
+      // Popup có thể đã khoá cuộn trang trước khi script chạy.
+      prepare() {
+        if (document.body) document.body.style.overflow = "";
+      }
+    }
+  };
+  var classicRoute = /^\/xem-phim\/([^/]+)\/([^/]+)\/?$/;
+  var ophimClassic = defineSite({
+    ...shared,
+    id: "ophim-classic",
+    detect: ({ path, listedEpisodes }) => classicRoute.test(path) && listedEpisodes.some((episode) => classicRoute.test(episode)),
+    watchRoute: pathRoute(classicRoute),
+    detailRoute: pathDetail(/^\/(?:xem-phim|phim)\/([^/]+)\/?$/)
+  });
+  var nestedRoute = pathRoute(/^\/(?:phim|xem-phim)\/([^/]+)\/([^/]+)\/?$/);
+  var rootRoute = pathRoute(new RegExp(`^/(?!${LISTING}/)([^/]+)/(tap-[^/]+)/?$`, "i"));
+  var nestedDetail = pathDetail(/^\/phim\/([^/]+)\/?$/);
+  var rootDetail = pathDetail(/^\/(?!(?:danh-sach|the-loai|quoc-gia|nam|tim-kiem)\/)([a-z0-9-]+)-\d{3,}\/?$/i);
+  var ophim = defineSite({
+    ...shared,
+    id: "ophim",
+    detect: ({ assets, listedEpisodes, has }) => /\/themes\/ophim-theme-motchill[^/]*\//.test(assets) || /\/themes\/motchill\//.test(assets) && (has(".streaming-server,#player-video,.list-episode,.list-films") || listedEpisodes.some((episode) => /^\/[^/]+\/tap-[^/]+\/?$/i.test(episode))) || has(".tip-change-server,.server-episode-block,.phoneContent") && listedEpisodes.some((episode) => /^\/(?:phim\/)?[^/]+\/[^/]+\/?$/.test(episode)),
+    watchRoute: (target) => nestedRoute(target) || rootRoute(target),
+    detailRoute: (target) => nestedDetail(target) || rootDetail(target)
+  });
+
+  // motchill/lib/sites/adapters/phimhay.js
+  var WATCH2 = /^\/xem-phim\/([^/.]+)\.([\w-]{6,})\/?$/;
+  var DETAIL = /^\/phim\/([^/.]+)\.([\w-]{6,})\/?$/;
+  var TRANSLATIONS = { 1: "vietsub", 3: "thuyet-minh" };
+  var SERVER2 = ".pc-server-item";
+  var seasonSlug = (slug, season) => season > 1 ? `${slug}-phan-${season}` : slug;
+  var translationOf = (target) => TRANSLATIONS[target.searchParams.get("ver") || 1] || "";
+  var numberParam = (target, name) => Number(target.searchParams.get(name) || 1);
+  var phimhay = defineSite({
+    id: "phimhay",
+    detect: ({ isNext, doc, pathOf }) => isNext && [...doc.querySelectorAll('a[href*="/phim/"],a[href*="/xem-phim/"]')].some((a) => {
+      const path = pathOf(a.getAttribute("href"));
+      return DETAIL.test(path) || WATCH2.test(path);
+    }),
+    episodeInQuery: true,
+    // After a server is chosen the application pins that source and ignores its own episode links.
+    needsPageLoad: true,
+    watchRoute(target) {
+      const match = target.pathname.match(WATCH2);
+      const episode = numberParam(target, "ep");
+      if (!match || !Number.isInteger(episode) || episode < 1) return null;
+      return {
+        slug: seasonSlug(match[1], numberParam(target, "ss")),
+        episode: "tap-" + episode,
+        path: target.pathname + target.search
+      };
+    },
+    detailRoute(target) {
+      const match = target.pathname.match(DETAIL);
+      return match ? { slug: match[1], path: target.pathname, isWatch: false } : null;
+    },
+    search: { path: "/tim-kiem", param: "q" },
+    home: [
+      { selector: "#wrapper .cards-row", position: "before" },
+      { selector: "#wrapper", position: "prepend" }
+    ],
+    episodeLinks: ".de-eps a.item[href]",
+    // The address names the translation being watched; the episode tabs only list others.
+    selectVariant: ({ page }) => ({ language: translationOf(page) }),
+    linkLanguage: translationOf,
+    servers: {
+      buttons: SERVER2,
+      container: (doc) => doc.querySelector(".player-dock") || doc.querySelector(".watch-player"),
+      // The rest of the button repeats the episode number and quality.
+      label: (node) => text(node.querySelector("strong")),
+      translations: (doc) => labelledServers(doc, SERVER2, { labelOf: (node) => text(node.querySelector("strong")) })
+    }
+  });
+
+  // motchill/lib/sites/adapters/vn2.js
+  var WATCH3 = /^\/phim\/([^/]+)\/(tap-(?:\d+|full))-(vietsub|thuyet-minh|long-tieng)(?:-[a-z0-9-]*?)?-(\d+)\/?$/i;
+  var vn2 = defineSite({
+    id: "vn2",
+    detect: ({ has }) => has("#main .devsite-top-section"),
+    // The page redirects the whole tab when it finds itself in an iframe.
+    needsPageLoad: true,
+    watchRoute({ pathname: path }) {
+      const match = path.match(WATCH3);
+      return match ? { slug: match[1], episode: match[2].toLowerCase(), path } : null;
+    },
+    detailRoute: pathDetail(/^\/phim\/([^/]+?)-\d+\/?$/),
+    home: [
+      { selector: "#content", position: "prepend" },
+      { selector: "#main", position: "prepend" }
+    ],
+    poster: (doc) => doc.querySelector('img[alt^="Avatar: Phim"]')?.src || "",
+    episodeLinks: "#listSub a[href],#listTm a[href]",
+    selectVariant: ({ page }) => ({ language: translationKey(page.pathname.match(WATCH3)?.[3]) }),
+    linkLanguage: (target) => translationKey(target.pathname.match(WATCH3)?.[3]),
+    servers: {
+      areRoutes: true,
+      translations: () => [],
+      container: (doc) => doc.querySelector(".boxplay .num_film2")
+    }
+  });
+
+  // motchill/lib/sites/adapters/wrapper.js
+  var wrapper = defineSite({
+    id: "iframe-wrapper",
+    wrapper: true,
+    // Không coi iframe quảng cáo/YouTube/trình phát m3u8 là bản web gốc.
+    detect: ({ doc, pageUrl }) => [...doc.querySelectorAll("iframe[src]")].some((el) => {
+      const target = url(el.getAttribute("src"), pageUrl);
+      return target && isMotchill(target.hostname) && /\/(?:xem-phim|phim|play)\//.test(target.pathname);
+    })
+  });
+  var unknown = defineSite({ id: "unknown", supported: false, detect: () => true });
+
+  // motchill/lib/sites/core/signals.js
+  function pageSignals(doc = document, pageUrl = location.href) {
+    const pathOf = (value) => url(value, pageUrl)?.pathname || "";
+    const lazy = (compute) => {
+      let done = false, value;
+      return () => done ? value : (done = true, value = compute());
+    };
+    const assets = lazy(
+      () => [...doc.querySelectorAll("script[src],link[href]")].map((el) => pathOf(el.getAttribute("src") || el.getAttribute("href"))).join("\n")
+    );
+    const listedEpisodes = lazy(
+      () => [...doc.querySelectorAll(".list-episode a[href]")].map((el) => pathOf(el.getAttribute("href")))
+    );
+    return {
+      doc,
+      pageUrl,
+      path: pathOf(pageUrl),
+      pathOf,
+      has: (selector) => !!doc.querySelector(selector),
+      get assets() {
+        return assets();
+      },
+      get listedEpisodes() {
+        return listedEpisodes();
+      },
+      get isNext() {
+        return /\/_next\//.test(assets()) || !!doc.querySelector("#__NEXT_DATA__");
+      }
+    };
+  }
+
+  // motchill/lib/sites/registry.js
+  var SITE_ADAPTERS = [
+    apiphim,
+    dooplay,
+    myui,
+    chibiflix,
+    nextRevive,
+    phimhay,
+    nextNative,
+    nextjs,
+    nuxt,
+    vn2,
+    ophimClassic,
+    ophim,
+    wrapper
+  ];
+  var byId = new Map([...SITE_ADAPTERS, unknown].map((adapter) => [adapter.id, adapter]));
+  var adapterById = (id) => byId.get(id) || unknown;
+  function detectAdapter(doc = document, pageUrl = location.href) {
+    const page = pageSignals(doc, pageUrl);
+    return SITE_ADAPTERS.find((adapter) => adapter.detect(page)) || unknown;
+  }
+
+  // motchill/lib/sites/index.js
+  function createMotchillSites() {
+    const resolve = (id, doc, pageUrl) => id ? adapterById(id) : detectAdapter(doc, pageUrl);
+    const { parentOrigin, allowedContext, runWhenAllowed } = createAuthorization();
+    return {
+      fetch: nativeFetch,
+      adapter: resolve,
+      detect: (doc = document, pageUrl = location.href) => detectAdapter(doc, pageUrl).id,
+      route: (value, id, base = location.href) => watchRoute(resolve(id), value, base),
+      detailRoute: (value, id, base = location.href) => detailRoute(resolve(id), value, base),
+      searchUrl: (query, id, pageUrl = location.href, doc = document) => searchUrl(resolve(id, doc, pageUrl), query, pageUrl, doc),
+      read: (doc = document, pageUrl = location.href, id) => readPage(resolve(id, doc, pageUrl), doc, pageUrl),
+      readDetail: (doc = document, pageUrl = location.href, id) => readDetail(resolve(id, doc, pageUrl), doc, pageUrl),
+      readCatalog: (doc = document, pageUrl = location.href, id) => readCatalog(resolve(id, doc, pageUrl), doc, pageUrl),
+      translationServers: (doc = document, id, pageUrl) => translationServers(resolve(id, doc, pageUrl), doc, pageUrl),
+      homeMount: (id, doc = document, pageUrl = location.href) => homeMount(resolve(id, doc, pageUrl), doc),
+      nextProviderState,
+      nextProviderButtons,
+      parentOrigin,
+      allowedContext,
+      runWhenAllowed,
+      embedHosts,
+      isMotchill,
+      knownEmbedPage,
+      mediaSourceMatches,
+      episodeKey,
+      filmSlug,
+      normalize,
+      translationKey,
+      sameFilm,
+      sameEpisode,
+      url,
+      visible,
+      isPrepared,
+      findVideo,
+      playerFrames
+    };
+  }
+
+  // motchill/lib/translations.js
+  function startMotchillTranslations(sites2, controller, options = {}) {
+    if (window.top !== window) return null;
+    const labels = Object.freeze({ vietsub: "Vietsub", "long-tieng": "L\u1ED3ng ti\u1EBFng", "thuyet-minh": "Thuy\u1EBFt minh" });
+    let component = null;
+    let generation = 0;
+    let busy = false;
+    let signature = "";
+    let destroyed = false;
+    const pendingLookups = /* @__PURE__ */ new Set();
+    const style = document.createElement("style");
+    style.dataset.mcTranslationStyle = "1";
+    style.textContent = ".mc-translations{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;padding:10px 12px;border:1px solid #444;border-radius:7px;background:#181818;color:#eee;font:14px/1.4 sans-serif}.mc-translations button{padding:8px 12px;min-height:38px;border:1px solid #777;border-radius:6px;background:#303030;color:#fff;font:inherit;cursor:pointer}.mc-translations button:disabled{opacity:.6;cursor:wait}.mc-translation-status{flex-basis:100%;font-size:13px}.mc-translations[hidden]{display:none!important}";
+    const provider = (label) => sites2.normalize(label).replace(/(?:^|-)(?:vietsub|phu-de|long-tieng|thuyet-minh)(?=-|$)/g, "-").replace(/^server-/, "").replace(/^-+|-+$/g, "");
+    function snapshot() {
+      const doc = controller.getDocument?.() || document;
+      const page = controller.page;
+      if (!page?.episodeKey || !labels[page.language]) return null;
+      const detail = sites2.readDetail(doc, page.url);
+      if (!detail || !sites2.sameFilm(page, detail)) return null;
+      const variants = /* @__PURE__ */ new Map();
+      for (const ep of detail.episodes || []) {
+        if (!labels[ep.language] || ep.language === page.language) continue;
+        const target = sites2.url(ep.url, page.url);
+        if (!target || target.origin !== location.origin || !sites2.route(target.href, page.family)) continue;
+        const list = variants.get(ep.language) || [];
+        list.push({ ...ep, url: target.href });
+        variants.set(ep.language, list);
+      }
+      const choices = controller.players?.serverChoices(doc, page.family, controller.media) || [];
+      const selected = choices.filter((choice) => choice.selected || choice.matchesMedia);
+      const current2 = controller.players?.chosenServer?.(doc, page.family, controller.media) || (selected.length === 1 ? selected[0] : null);
+      const serverVariants = /* @__PURE__ */ new Map();
+      for (const server of choices) {
+        const language = sites2.translationKey(server.label);
+        if (!language || language === page.language) continue;
+        const list = serverVariants.get(language) || [];
+        list.push({
+          url: page.url,
+          path: page.path,
+          episode: page.episode,
+          episodeKey: page.episodeKey,
+          language,
+          serverKey: server.key,
+          provider: provider(server.label)
+        });
+        serverVariants.set(language, list);
+      }
+      for (const [language, entries] of serverVariants)
+        variants.set(language, [...entries, ...variants.get(language) || []]);
+      return { page, doc, variants, currentProvider: current2 ? provider(current2.label) : "" };
+    }
+    function lookupProgress(target) {
+      if (destroyed) return Promise.resolve({ status: "cancelled" });
+      return lookupMotchillHistoryProgress(target, { ...options, pending: pendingLookups });
+    }
+    function message(text2) {
+      if (!component) return;
+      let status = component.querySelector(".mc-translation-status");
+      if (!status) {
+        status = document.createElement("div");
+        status.className = "mc-translation-status";
+        status.setAttribute("role", "status");
+        component.append(status);
+      }
+      status.textContent = text2;
+    }
+    async function select(language) {
+      if (destroyed || busy) return false;
+      if ((controller.activeMachine || controller.machine)?.busy) {
+        message("\u0110ang chuy\u1EC3n t\u1EADp, vui l\xF2ng \u0111\u1EE3i player s\u1EB5n s\xE0ng.");
+        return false;
+      }
+      const state = snapshot();
+      if (!state || language === state.page.language || !state.variants.has(language)) return false;
+      const entries = state.variants.get(language);
+      const matching = entries.filter((ep) => ep.episodeKey === state.page.episodeKey);
+      const episode = state.currentProvider && matching.find((ep) => ep.serverKey && ep.provider === state.currentProvider) || matching.find((ep) => ep.serverKey) || matching[0];
+      if (!episode) {
+        message(`B\u1EA3n ${labels[language]} ch\u01B0a c\xF3 ${state.page.episode || "t\u1EADp \u0111ang xem"}.`);
+        return false;
+      }
+      const epoch = generation;
+      const oldUrl = state.page.url;
+      const fallback = {
+        position: Number(controller.media?.currentTime) || 0,
+        duration: Number(controller.media?.duration) || 0
+      };
+      const target = { ...state.page, ...episode, language };
+      busy = true;
+      component?.querySelectorAll("button").forEach((button) => {
+        button.disabled = true;
+      });
+      message(`\u0110ang chuy\u1EC3n sang ${labels[language]}\u2026`);
+      document.dispatchEvent(new Event("mc-before-server-change"));
       try {
-        candidate = usable(prepared) ? prepared : warming ? await warming : null;
-        if (candidate) lastCandidate = candidate;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          if (signal.aborted || epoch !== generation) throw abortError();
-          let committing = false;
-          try {
-            if (!usable(candidate)) {
-              discard(candidate);
-              candidate = await limited((s) => hooks.prepare(target, { signal: s, fresh: attempt > 0 }), signal, discard);
-            }
-            lastCandidate = candidate;
-            const result = await limited((s) => hooks.activate(candidate, target, { signal: s }), signal);
-            if (signal.aborted || epoch !== generation) throw abortError();
-            const deferred = options.activateInCommit===true && result?.deferred==='persistent';
-            if (!deferred && (!result?.playing || result?.startedAt !== 0)) throw new Error('Tập mới chưa xác nhận phát từ đầu');
-            committing = true;
-            const committed = await limited((s) => hooks.commit?.(candidate, target, result, {
-              signal: s, isCurrent: () => epoch === generation && !s.aborted,
-            }), signal, undefined, options.commitTimeoutMs ?? timeoutMs);
-            if(deferred && committed?.confirmed!==true)throw new Error('Chưa xác nhận nguồn trong phiên phát');
-            if (signal.aborted || epoch !== generation) throw abortError();
-            prepared = null; // quyền sở hữu được bàn giao cho player hiện tại
-            report('playing', 'Đã chuyển tập', reason);
-            return true;
-          } catch (error) {
-            if (signal.aborted || error.name === 'AbortError') throw error;
-            discard(candidate); candidate = null; prepared = null;
-            if (committing) throw error; // Không chạy commit hai lần khi đã bắt đầu bàn giao.
-            if (attempt) throw error;
-            report('refreshing', 'Đang lấy lại nguồn phát mới…', reason);
-          }
+        const stored = await lookupProgress(target);
+        if (epoch !== generation || controller.page?.url !== oldUrl || controller.page?.episodeKey !== state.page.episodeKey)
+          return false;
+        if ((controller.activeMachine || controller.machine)?.busy) {
+          message("\u0110ang chuy\u1EC3n t\u1EADp, vui l\xF2ng \u0111\u1EE3i player s\u1EB5n s\xE0ng.");
+          return false;
         }
-      } catch (error) {
-        if (epoch === generation && error.name !== 'AbortError') {
-          hooks.rollback?.(candidate || lastCandidate);
-          report('error', 'Không chuyển được tập. Thử lại hoặc quay về tập hiện tại.', reason);
+        if (!["found", "missing", "unavailable"].includes(stored.status)) {
+          if (stored.status !== "cancelled")
+            message("Ch\u01B0a \u0111\u1ECDc \u0111\u01B0\u1EE3c l\u1ECBch s\u1EED c\u1EE7a b\u1EA3n d\u1ECBch. H\xE3y b\u1EA5m b\u1EA3n d\u1ECBch \u0111\u1EC3 th\u1EED l\u1EA1i; v\u1EABn gi\u1EEF t\u1EADp \u0111ang xem.");
+          return false;
         }
-        discard(candidate);
+        const resume = stored.status === "found" ? stored.value : fallback;
+        const changed = await controller.switchTarget(target, {
+          reason: "translation",
+          resume,
+          serverKey: episode.serverKey
+        });
+        if (epoch === generation)
+          message(
+            changed ? `\u0110\xE3 chuy\u1EC3n sang ${labels[language]}.` : `Kh\xF4ng chuy\u1EC3n \u0111\u01B0\u1EE3c sang ${labels[language]}. B\u1EA1n c\xF3 th\u1EC3 th\u1EED l\u1EA1i.`
+          );
+        return !!changed;
+      } catch (_) {
+        if (epoch === generation) message(`Kh\xF4ng chuy\u1EC3n \u0111\u01B0\u1EE3c sang ${labels[language]}. B\u1EA1n c\xF3 th\u1EC3 th\u1EED l\u1EA1i.`);
         return false;
       } finally {
-        clearTimeout(notice);
-        if (epoch === generation) switching = null;
-      }
-    })();
-    switching = task;
-    return task;
-  }
-  function tick(media, key, target, tickOptions = {}) {
-    reset(key, target);
-    if (!next || !media || media.ad || media.prepared || switching || state.phase === 'playing') return;
-    const duration = Number(media.duration);
-    const time = Number(media.currentTime);
-    const remaining = duration - time;
-    // Keep the original player's ten-minute episode guard. A short clip must
-    // not lose most of its content to the fixed ninety-second credits skip.
-    // Actual ended remains a separate fallback below.
-    const valid = Number.isFinite(duration) && duration >= 600 && Number.isFinite(time) && time > 0 && remaining >= 0;
-    const autoThreshold = Number.isFinite(tickOptions.autoNextRemaining) ? tickOptions.autoNextRemaining : 90;
-    const warmThreshold = Math.max(240, autoThreshold + 120);
-    if (valid && remaining <= warmThreshold && !warmAttempted && state.phase !== 'error') warmup();
-    // Ended là dự phòng, kể cả nguồn không báo duration hợp lệ. Tách guard để
-    // một lần thất bại ở mốc 90s còn có thể thử lại khi thực sự ended.
-    if (media.ended && !attemptedEnd) { attemptedEnd = true; go('ended'); }
-    else if (tickOptions.autoNextEnabled !== false && valid && !media.paused && remaining <= autoThreshold && time >= 30 && !attemptedAuto && state.phase !== 'error') {
-      attemptedAuto = true;
-      go('auto');
-    }
-  }
-  return { reset, warmup, go, tick, cancel: () => reset('', null),
-    get state() { return state; }, get busy() { return !!switching; }, get prepared() { return prepared; } };
-}
-
-
-// ---- lib/player-adapters.js ----
-// Source adapter chỉ nhận các nút server thật; không suy ra server bằng tên miền.
-function createMotchillPlayerAdapters(sites) {
-  function selectors(family) {
-    switch (family) {
-      case sites.families.CLASSIC: // https://motchillsa.com/ (mẫu cũ)
-      case sites.families.OPHIM: // https://motchillcu.mx/
-        return { buttons: '.streaming-server', containers: '.tip-change-server,.control-items__servers' };
-      case sites.families.NEXT: // https://motchille.com.mx/ (SSR + hydration)
-        return { buttons: 'button[aria-pressed]', containers: '' };
-      case sites.families.NEXT_REVIVE: // https://motchill68.tv/xem-phim/thuong-cong-chua (lazy WatchPlayerSection)
-        return { buttons: '', containers: '' };
-      case sites.families.APIPHIM: // https://motchill.garden/
-        return { buttons: '[data-apx-server-button]', containers: '.apx-flat-subtabs,[role="tablist"]' };
-      case sites.families.DOO: // https://motchillkd.net/
-        return { buttons: '.dooplay_player_option', containers: '#playeroptions' };
-      case sites.families.MYUI: // https://motchillv.fun/
-        return { buttons: '.streaming-server', containers: '.tip-change-server,.myui-player__item .player-box,.player-controls' };
-      case sites.families.CHIBIFLIX: // https://motchillfv.help/ (each translation has its own ?sv= episode route)
-        return { buttons: ':not(*)', containers: '#episodes-list .v-tabs-min,#episodes-list .de-type,.v-tabs-min' };
-      default: return { buttons: ':not(*)', containers: '' };
-    }
-  }
-  function reviveServerContainer(doc) {
-    const mirrored = doc.querySelector('[data-mc-server-container="next-revive"]');
-    if (mirrored) return mirrored;
-    if (sites.reviveServerNodes) return sites.reviveServerNodes(doc)[0]?.parentElement?.parentElement || null;
-    // Actual WatchPlayerSection has no data/ARIA flags on server buttons.
-    // Locate its own heading within the verified player section, excluding
-    // episode/season/advertising buttons elsewhere in the same application.
-    const section = doc.querySelector('section[aria-label="Khung phát phim"]');
-    if (!section) return null;
-    for (const heading of section.querySelectorAll('p')) {
-      if (sites.normalize(heading.textContent) !== 'chon-server') continue;
-      const row = heading.parentElement;
-      if (row?.querySelector(':scope > div > button')) return row;
-    }
-    return null;
-  }
-  function serverChoices(doc = document, family = sites.detect(doc), media) {
-    const config = selectors(family);
-    const native = family === sites.families.NEXT_REVIVE
-      ? [...(reviveServerContainer(doc)?.querySelectorAll(':scope > div > button') || [])]
-      : [...doc.querySelectorAll(config.buttons),...(family===sites.families.NEXT?sites.nextProviderButtons(doc):[])];
-    const nodes = [...new Set([...native, ...doc.querySelectorAll('[data-mc-server-key]')])].filter((node) => !node.closest('.mc-translations'));
-    return nodes.map((node) => {
-      const label = node.dataset.mcNativeLabel || node.getAttribute('data-apx-server-label') || node.querySelector('.title')?.textContent || node.textContent;
-      const title = String(label || '').replace(/\s+/g, ' ').trim();
-      if (!title || family === sites.families.NEXT && !/^server\b/i.test(title) && !sites.nextProviderButtons(doc).includes(node)) return null;
-      const kind = node.dataset.type || node.dataset.apxProvider || (family===sites.families.NEXT && sites.nextProviderState(doc)?'embed':'');
-      // data-id/data-post chứa ID tập nên không được dùng để đối chiếu tập sau.
-      const identity = node.dataset.mcServerKey || [sites.normalize(title), node.dataset.source || '', kind, node.dataset.srv || ''].join('|');
-      const nativeChoice=family===sites.families.NEXT?sites.translationServers(doc,family).find(entry=>entry.node===node):null;
-      const selected = nativeChoice?nativeChoice.selected:node.getAttribute('aria-pressed') === 'true' || node.getAttribute('aria-selected') === 'true'
-        || node.classList.contains('active') || node.classList.contains('btn-active') || node.classList.contains('btn-success') || node.classList.contains('on') || node.classList.contains('is-active')
-        || family === sites.families.NEXT_REVIVE && node.classList.contains('text-[#39FF89]') && [...node.classList].some((name) => name.startsWith('shadow-['));
-      const weakSelected = node.classList.contains('current');
-      const pageUrl = sites.url(doc.location?.href)?.href || location.href;
-      let declaredSource = node.dataset.link || node.dataset.src || '';
-      if (!declaredSource && [sites.families.NEXT, sites.families.NEXT_REVIVE].includes(family)) {
-        // Share the RSC provider+language mapping with history. A server label
-        // alone is not a playable source and must not validate another provider.
-        declaredSource = sites.translationServers(doc, family).find((entry) => entry.node === node)?.source || '';
-      }
-      if (!declaredSource && family === sites.families.NEXT_REVIVE && sites.reviveData) {
-        const data = sites.reviveData(doc, pageUrl);
-        const episode = Number(sites.url(pageUrl)?.searchParams.get('tap') || data?.initialDigits || 1);
-        const matching = (data?.episodes || []).filter((item) => {
-          const full = sites.normalize(item.label) === 'full' || /^tap-full(?:-|$)/.test(sites.normalize(item.slug));
-          return sites.normalize(item.server) === sites.normalize(title)
-            && (full ? 1 : Number(String(item.label || item.slug || '').match(/\d+/)?.[0])) === episode;
-        });
-        if (matching.length === 1) declaredSource = matching[0].link;
-      }
-      const source = sites.url(declaredSource, pageUrl)?.href;
-      const subtitle = node.dataset.subtitle ? sites.url(node.dataset.subtitle, pageUrl)?.href || '' : '';
-      const mediaSources = [media?.state?.mediaId, media?.currentSrc, media?.src, media?.frame?.src].filter(Boolean);
-      return { key: identity, label: title, node, source, subtitle, kind, selected, weakSelected,
-        matchesMedia: !!source && mediaSources.includes(source) };
-    }).filter(Boolean);
-  }
-  function chosenServer(doc = document, family, media) {
-    const choices = serverChoices(doc, family || sites.detect(doc), media);
-    const selected = choices.filter((choice) => choice.selected);
-    if (selected.length === 1) return selected[0];
-    const exact = choices.filter((choice) => choice.matchesMedia);
-    if (exact.length === 1) return exact[0];
-    const current = choices.filter((choice) => choice.weakSelected);
-    if (current.length === 1) return current[0];
-    return choices.length === 1 ? choices[0] : null;
-  }
-  function serverContainer(doc = document, family = sites.detect(doc)) {
-    if (family === sites.families.NEXT_REVIVE) return reviveServerContainer(doc);
-    if (family === sites.families.CHIBIFLIX) return doc.querySelector('#episodes-list .v-tabs-min,#episodes-list .de-type,.v-tabs-min');
-    const config = selectors(family);
-    const choices = serverChoices(doc, family);
-    if (config.containers) {
-      for (const selector of config.containers.split(',')) {
-        const candidate = doc.querySelector(selector);
-        if (candidate && choices.some((choice) => candidate.contains(choice.node))) return candidate;
+        if (epoch === generation) {
+          busy = false;
+          signature = "";
+          render();
+        }
       }
     }
-    if (!choices.length) return null;
-    // Chỉ dùng tổ tiên nhỏ nhất chứa đúng các nút, không lấy cả main/body.
-    let candidate = choices[0].node.parentElement;
-    while (candidate && !choices.every((choice) => candidate.contains(choice.node))) candidate = candidate.parentElement;
-    return candidate && !/^(BODY|HTML|MAIN)$/.test(candidate.tagName) ? candidate : null;
-  }
-  function selectServer(key, doc = document, family = sites.detect(doc), force = false) {
-    const choice = serverChoices(doc, family).find((item) => item.key === key);
-    if (!choice) return null;
-    if (force || !choice.selected) choice.node.click();
-    return choice;
-  }
-  function canLock(doc = document, family = sites.detect(doc)) {
-    switch (family) {
-      // Preserve the previous JW-only optional control, based on the real
-      // player markup rather than which server name/domain happens to host it.
-      case sites.families.CLASSIC: // https://motchillsa.com/ (source cũ)
-      case sites.families.OPHIM: // https://motchillcu.mx/
-        return !!doc.querySelector('.jwplayer video');
-      default: return false;
-    }
-  }
-  const warmups = new WeakMap();
-  function sourceProven(choice, media) {
-    if (!choice?.source || !media) return false;
-    const frames = [media.frame?.src, ...(Array.isArray(media.state?.sourceFrames) ? media.state.sourceFrames : [])].filter(Boolean);
-    // f.im TOP1 native JW and TOP2 Art iframe share the identical HLS asset.
-    // An old embed wrapper proves that content, never the requested direct
-    // provider. Wait until the real local-player state replaces that lineage.
-    if (/^(?:m3u8|hls|mp4)$/i.test(choice.kind || '') && frames.some((value) => {
-      const frame = sites.url(value);
-      return frame && (sites.embedHosts.has(frame.hostname) || sites.isMotchill(frame.hostname) && /^\/embed\//.test(frame.pathname));
-    })) return false;
-    const actual = [media.state?.mediaSource, media.state?.mediaId, media.currentSrc, media.src, ...frames].filter(Boolean);
-    return actual.some((value) => sites.mediaSourceMatches(value, choice.source));
-  }
-  function prepareMedia(video) {
-    if (!video || video.closest('.jw-flag-ads,[data-ad]')) return;
-    video.muted = true; video.defaultMuted = true; video.preload = 'auto';
-    if (video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0) {
-      if (!video.paused) video.pause();
-      return;
-    }
-    // Captured phimapi JW source: /player/assets/index-DS8v-7ZN.js sets a
-    // playlist and provider preload; playing through JW initializes its media.
-    // Pausing its first `play` synchronously prevents metadata/buffering.
-    const root = video.closest('.jwplayer');
-    const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
-    let player, jwReady = false;
-    try {
-      if (root?.id && typeof pageWin.jwplayer === 'function') player = pageWin.jwplayer(root.id);
-      jwReady = player && typeof player.getState === 'function' && player.getState()
-        && typeof player.setMute === 'function' && typeof player.play === 'function';
-    } catch (_) {}
-    if (!jwReady && !(video.currentSrc || video.src || video.querySelector('source[src]'))) {
-      const overlayBtn = video.closest('#player-wrap')?.querySelector('#play-overlay:not(.hidden) #play-btn, #play-overlay:not(.hidden)');
-      if (!overlayBtn) return;
-    }
-    const identity = video.currentSrc || video.src || root?.id || video.id || '';
-    const previous = warmups.get(video);
-    if (previous?.identity === identity && (previous.attempts >= 3 || Date.now() - previous.at < 2000)) return;
-    const attempts = previous?.identity === identity ? previous.attempts + 1 : 1;
-    warmups.set(video, { identity, attempts, at: Date.now() });
-    try {
-      if (jwReady) { player.setMute(true); player.play(true)?.catch?.(() => {}); }
-      else {
-        const overlayBtn = video.closest('#player-wrap')?.querySelector('#play-overlay:not(.hidden) #play-btn, #play-overlay:not(.hidden)');
-        if (overlayBtn && !(video.currentSrc || video.src)) overlayBtn.click();
-        video.play()?.catch?.(() => {});
+    function render() {
+      if (destroyed) return;
+      const styleHost = document.head || document.documentElement;
+      if (!styleHost) return;
+      if (!style.isConnected) styleHost.append(style);
+      const state = snapshot();
+      const anchor = controller.players?.serverContainer(document);
+      const key = state ? [
+        state.page.url,
+        state.page.language,
+        state.currentProvider,
+        ...[...state.variants].map(
+          ([lang, eps]) => lang + ":" + eps.map((ep) => [ep.url, ep.serverKey || ""].join("@")).join(",")
+        )
+      ].join("|") : "";
+      if (!state?.variants.size || !anchor?.isConnected) {
+        if (component) {
+          component.remove();
+          component = null;
+          generation++;
+          busy = false;
+        }
+        signature = "";
+        return;
       }
-    } catch (_) { /* bounded preparation timeout reports unavailable media */ }
-  }
-  return { serverChoices, chosenServer, serverContainer, selectServer, canLock, prepareMedia, sourceProven };
-}
-
-
-// ---- lib/player-controller.js ----
-// Manual per-film intro marks (default 0-90s) replace silent mc-marks learning.
-function createMotchillPlayerLearning(sites, getPage) {
-  const skipStore = typeof SharedPlayer !== 'undefined' && SharedPlayer.createSkipPreferences ? SharedPlayer.createSkipPreferences(window) : null;
-  function introEnd() {
-    if (skipStore && SharedPlayer.filmKeyFromContext) {
-      const page = getPage();
-      const fk = page && SharedPlayer.filmKeyFromContext({ film: page.film, slug: page.slug, url: page.url });
-      const mark = fk ? skipStore.getIntroMark(fk) : null;
-      if (mark && Number.isFinite(mark.end)) return mark.end;
-    }
-    return 90;
-  }
-  function skipIntro(value) {
-    if (!value || !Number.isFinite(value.duration)) return;
-    const target = Math.min(introEnd(), Math.max(0, value.duration - .5));
-    let sought = false;
-    try {
-      const jwRoot = value.closest?.('.jwplayer');
-      const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
-      const jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null;
-      if (jwApi && typeof jwApi.seek === 'function') { jwApi.seek(target); sought = true; }
-    } catch (_) {}
-    if (!sought) value.currentTime = target;
-  }
-  return { introEnd, skipIntro, poll() {}, cancelIntro() {}, ignoreSeek() {}, get userSeek() { return null; } };
-}
-
-// Điều khiển chung; website adapter chọn tập, player bridge xử lý native/JW/iframe.
-function startMotchillPlayerController(sites) {
-  const channel = 'motchill-player-controls-v2';
-  let learning,customUI=null,nativeNavigation=null;
-  const bridge = createMotchillVideoBridge(sites, channel, { includePrepared: true,
-    introSeconds:()=>learning?.introEnd(),userSeek: () => learning?.userSeek, beforeSeek: (position) => learning?.ignoreSeek(position),
-    customState: video=>customUI?.localState(video),selectTrack:(video,group,id)=>customUI?.commandTrack(video,group,id),
-    onIntro:()=>{if(media?.isConnected)learning.skipIntro(media,contextKey());},
-    onHello:()=>{if(window.top!==window)childMode();},
-    onNext:()=>{const hasNext=!!activePage()?.next;return Promise.resolve(nativeNavigation?.active?nativeNavigation.goNext():goNext('manual')).then(ok=>ok?'navigating':hasNext?'error':'missing');},
-    playAudible:video=>customUI?.playAudible(video),initializePlayAudible:video=>customUI?.initializePlayAudible(video),setMute:(video,value)=>customUI?.setMute?.(video,value),restoreAudio:(video,value)=>customUI?.restoreAudio(video,value),replaceMedia:(video,value,signal)=>customUI?.replaceMedia(video,value,signal) });
-  const players = createMotchillPlayerAdapters(sites);
-  const skipPrefsStore = typeof SharedPlayer !== 'undefined' && SharedPlayer.createSkipPreferences ? SharedPlayer.createSkipPreferences(window) : null;
-  const supported = () => {
-    switch (sites.detect()) {
-      case sites.families.CLASSIC: // https://motchillsa.com/ (mẫu cũ)
-      case sites.families.OPHIM: // https://motchillcu.mx/, https://motchillt.si/
-      case sites.families.NEXT: // https://motchille.com.mx/
-      case sites.families.NEXT_REVIVE: // https://motchill68.tv/xem-phim/thuong-cong-chua
-      case sites.families.APIPHIM: // https://motchill.garden/
-      case sites.families.DOO: // https://motchillkd.net/, https://motchillsc.mom/
-      case sites.families.MYUI: // https://motchillv.fun/
-      case sites.families.CHIBIFLIX: // https://motchillfv.help/
-      case sites.families.WRAPPER: return true;
-      default: {
-        if (window.top === window) return false;
-        if (sites.embedHosts.has(location.hostname)) return true;
-        // Captured Revive source: a.motchill68.tv/embed/4/274183.
-        // Captured DooPlay same-origin embeds: motchillsc.mom/tp?source=... (JW)
-        // and motchillkd.online/tvc-embed.html?embed=... (#movie-frame relay).
-        // Accept a verified Motchill player/relay embed only under a Motchill parent.
-        const parent = sites.url(document.referrer);
-        const directPlayer = (/^\/embed\/[^/]+\/[^/]+/.test(location.pathname) || /^\/tp\/?$/.test(location.pathname))
-          && !!document.querySelector('video,.jwplayer');
-        const tvcRelay = /^\/tvc-embed\.html$/i.test(location.pathname)
-          && !!document.querySelector('#movie-container > iframe#movie-frame');
-        return sites.isMotchill(location.hostname) && (directPlayer || tvcRelay)
-          && !!parent && sites.isMotchill(parent.hostname)
-          && (parent.pathname === '/' || /^\/(?:xem-phim|tap-phim|phim-le|phim|play)\//.test(parent.pathname));
+      if (signature && key !== signature) {
+        generation++;
+        busy = false;
       }
+      if (!component) {
+        component = document.createElement("section");
+        component.className = "mc-translations";
+        component.setAttribute("aria-label", "Chuy\u1EC3n b\u1EA3n d\u1ECBch");
+      }
+      if (component.previousElementSibling !== anchor) anchor.after(component);
+      if (key === signature) return;
+      signature = key;
+      const existingMessage = component.querySelector(".mc-translation-status")?.textContent || "";
+      component.replaceChildren();
+      const title = document.createElement("span");
+      title.textContent = "Chuy\u1EC3n b\u1EA3n d\u1ECBch:";
+      component.append(title);
+      for (const language of Object.keys(labels)) {
+        if (!state.variants.has(language)) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = labels[language];
+        button.disabled = busy;
+        button.dataset.language = language;
+        button.addEventListener("click", () => select(language));
+        component.append(button);
+      }
+      if (existingMessage) message(existingMessage);
     }
-  };
-  let shell = null, stage = null, baseHost = null, currentFrame = null, currentPage = null;
-  let media = null, action = null, status = null, retry = null, back = null;
-  let held = null, timer = null, down = null, lastTap = null, tipTimer = null, holdTip = null;
-  let originalRate = 1, focusHost = null, lastActionAt = 0;
-  let selectedServerKey = '', selectionVersion = 0, transitionTarget = null, lastPageIdentity = '';
-  let retryAction = null;
-  let lockButton = null, locked = false;
-  let lockIconTimer = null, lockHintTimer = null;
-  let fullscreenPlayer = null, restoreShell = null, restoreLocked = false, lastReturn = 0;
-  let initialNodes = [];
-  const svg = (paths, size = 16) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-  const icons = {
-    back: svg('<path d="M11 7l-5 5 5 5"/><path d="M17 7l-5 5 5 5"/>'),
-    forward: svg('<path d="M7 7l5 5-5 5"/><path d="M13 7l5 5-5 5"/>'),
-    next: svg('<path d="M6 6l9 6-9 6z"/><path d="M18 6v12"/>'),
-    triangle: '<svg viewBox="0 0 10 12" width="9" height="12" aria-hidden="true"><path d="M0 0L10 6L0 12z" fill="currentColor"/></svg>',
-  };
-  const getDocument = () => {
-    try { return currentFrame?.contentDocument || document; } catch (_) { return document; }
-  };
-  const getPage = () => currentFrame ? bridge.getFrame(currentFrame)?.state?.page || currentPage : (currentPage && currentPage.url === location.href ? currentPage : sites.adapter().read() || bridge.state()?.page || bridge.parentContext);
-  learning = createMotchillPlayerLearning(sites, getPage, { isCurrent: () => bridge.role !== 'prepared' });
-  customUI=typeof createMotchillCustomPlayer==='function'?createMotchillCustomPlayer(sites,bridge,{
-    onNativeIntro:video=>learning.skipIntro(video,contextKey()),introSeconds:()=>learning.introEnd(),onIntro:()=>learning.skipIntro(media,contextKey()),
-    onNext:()=>{const hasNext=!!activePage()?.next;return Promise.resolve(goNext('manual')).then(ok=>ok?'navigating':hasNext?'error':'missing');},serverKey:()=>nativeNavigation?.active?activePage()?.server:selectedServerKey,
-    isFullscreen:()=>document.fullscreenElement===(nativeNavigation?.active?nativeNavigation.shell:shell) && !!document.fullscreenElement,onFullscreen:()=>toggleFullscreen(),
-  }):null;
-  customUI?.guard();
-  const fullscreenManager=typeof SharedPlayer!=='undefined'?SharedPlayer.fullscreenController(window,{onChange:()=>customUI?.refresh()}):null;
-  const style = document.createElement('style');
-  style.dataset.mcPlayerStyle = '2';
-  style.textContent = `
-    .mc-shell{position:relative!important;isolation:isolate;background:#000;min-height:180px;aspect-ratio:16/9;width:100%;overflow:hidden;box-sizing:border-box!important}
-    .mc-shell:fullscreen{width:100vw!important;height:100vh!important;min-height:0!important;max-width:none!important;max-height:none!important;padding:0!important;margin:0!important;border:0!important;aspect-ratio:auto!important;box-sizing:border-box!important}
-    .mc-shell:fullscreen::before,.mc-shell:fullscreen::after{display:none!important;content:none!important;padding:0!important}
-    .mc-shell:not(.mc-shell-page)>.mc-media-host,.mc-player-stage>iframe[data-mc-managed]{width:100%!important;height:100%!important;position:absolute!important;inset:0!important;border:0!important}
-    .mc-shell video{max-width:100%;max-height:100%}
-    .mc-shell,.jwplayer,#player-wrap,.plyr,.video-js,.art-video-player{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-    .jwplayer .jw-display-icon-rewind,.jwplayer .jw-display-icon-next{display:none!important}
-    .mc-player-stage{position:absolute;inset:0;pointer-events:none}
-    .mc-player-stage>iframe:not(.mc-prepared),.mc-player-stage>button,.mc-player-stage>.mc-gesture-surface{pointer-events:auto}
-    .mc-player-stage>.mc-prepared{position:fixed!important;left:-10000px!important;top:0!important;width:640px!important;height:360px!important;opacity:0!important;pointer-events:none!important}
-    .mc-shell.mc-shell-page{isolation:auto;background:transparent;min-height:0;aspect-ratio:auto;overflow:visible}
-    .mc-shell-page>.mc-player-stage{inset:auto}
-    .mc-shell-page:fullscreen{background:#000}
-    .mc-shell-page:fullscreen>.mc-player-stage,.mc-shell-page:fullscreen>.mc-media-host{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important}
-    .mc-shell-page:fullscreen>:not(.mc-player-stage):not(.mc-media-host):not(script):not(style){display:none!important}
-    .mc-player-ui{position:absolute!important;z-index:2147483000!important;color:#fff!important;font:500 14px sans-serif!important}
-    button.mc-player-ui{border:.5px solid rgba(255,255,255,.28)!important;border-radius:999px!important;background:rgba(255,255,255,.12)!important;backdrop-filter:blur(10px) saturate(140%);-webkit-backdrop-filter:blur(10px) saturate(140%);padding:6px 14px!important;cursor:pointer!important;touch-action:manipulation}
-    .mc-next-action{right:16px;bottom:64px;display:flex;align-items:center;gap:6px;white-space:nowrap;animation:mc-pop-in .25s ease-out}
-    button.mc-player-lock{left:48px;top:50%;width:48px;height:48px;padding:0!important;display:flex;align-items:center;justify-content:center;border-radius:50%!important;transform:translateY(-50%);opacity:0;pointer-events:none;transition:opacity .2s}
-    .mc-player-lock svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-    button.mc-player-lock{background:rgba(0,0,0,.3)!important;border:.5px solid rgba(255,255,255,.35)!important;backdrop-filter:none;-webkit-backdrop-filter:none}
-    .mc-player-lock.mc-lock-visible{opacity:1;pointer-events:auto}
-    .mc-locked .jw-controls,.mc-locked .jw-controlbar,.mc-locked .jw-settings-menu,.mc-locked .jw-icon-display{display:none!important}
-    .mc-locked .mc-gesture-surface{inset:0!important}
-    .mc-player-status{left:12px;right:12px;top:58px;padding:8px;background:#151515dd;border-radius:6px;pointer-events:none}
-    .mc-player-retry{left:12px;top:112px}.mc-player-back{left:110px;top:112px}
-    .mc-player-tip{transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.12);backdrop-filter:blur(10px) saturate(140%);-webkit-backdrop-filter:blur(10px) saturate(140%);border:.5px solid rgba(255,255,255,.28);white-space:nowrap;pointer-events:none;transition:opacity .2s}
-    .mc-player-tip.mc-skip.mc-tip-on{animation:mc-pop .25s ease-out}
-    .mc-player-tip.mc-forward.mc-tip-on svg{animation:mc-nudge-right .35s ease-out}
-    .mc-player-tip.mc-back.mc-tip-on svg{animation:mc-nudge-left .35s ease-out}
-    .mc-chevrons{display:flex}.mc-chevrons svg{margin-left:-1px;opacity:.3;animation:mc-run 1s ease-in-out infinite}
-    .mc-chevrons svg:nth-child(2){animation-delay:.15s}.mc-chevrons svg:nth-child(3){animation-delay:.3s}
-    @keyframes mc-pop-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-    @keyframes mc-pop{from{transform:translate(-50%,-50%) scale(.85)}60%{transform:translate(-50%,-50%) scale(1.04)}to{transform:translate(-50%,-50%) scale(1)}}
-    @keyframes mc-nudge-right{from{transform:translateX(-4px);opacity:.3}to{transform:none;opacity:1}}@keyframes mc-nudge-left{from{transform:translateX(4px);opacity:.3}to{transform:none;opacity:1}}
-    @keyframes mc-run{0%,100%{opacity:.3;transform:translateX(0)}35%{opacity:1;transform:translateX(2px)}}
-    .mc-gesture-surface{position:absolute;inset:48px 0 62px;z-index:2147482999;touch-action:manipulation;background:transparent}
-    .mc-player-ui[hidden],.mc-gesture-surface[hidden]{display:none!important}
-    .mc-player-stage[data-mc-custom="1"]>.mc-next-action,.mc-player-stage[data-mc-custom="1"]>.mc-player-lock,.mc-player-stage[data-mc-custom="1"]>.mc-gesture-surface{display:none!important}
-    html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important}
-    .mc-managed-path{display:block!important;position:static!important;padding:0!important;margin:0!important;width:100%!important;height:100%!important;min-height:0!important;max-width:none!important}
-    .mc-managed-path>:not(.mc-managed-path):not(.mc-managed-target):not(script):not(style){display:none!important}
-    .mc-managed-target{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;z-index:100!important}
-  `;
-  function ensureStyle() { if (!style.isConnected) (document.head || document.documentElement).append(style); }
-  const wait = (predicate, signal) => new Promise((resolve, reject) => {
-    let id, settled = false;
-    const finish = (fn, value) => { if (settled) return; settled = true; clearInterval(id); signal?.removeEventListener('abort', abort); fn(value); };
-    const abort = () => finish(reject, Object.assign(new Error('Đã hủy tải tập'), { name: 'AbortError' }));
-    const check = () => {
-      if (settled) return;
-      if (signal?.aborted) return abort();
-      try { const value = predicate(); if (value) finish(resolve, value); } catch (e) { finish(reject, e); }
+    const pageChanged = () => {
+      component?.querySelector(".mc-translation-status")?.remove();
+      generation++;
+      busy = false;
+      signature = "";
+      render();
     };
-    signal?.addEventListener('abort', abort, { once: true });
-    id = setInterval(check, 100); check();
-  });
-  const activePage = getPage;
-  function tell(text, keep = false, options = {}) {
-    // Child gestures run on the real player, without a parent shell/stage.
-    // Restore the same feedback inside that verified native container.
-    const host = shell ? stage : sites.findVideo()?.closest('.jwplayer,#player-wrap,.plyr,.video-js,.art-video-player');
-    if (!host) return;
-    let tip = host.querySelector('.mc-player-tip');
-    if (!tip) { tip = document.createElement('div'); tip.className = 'mc-player-ui mc-player-tip'; host.append(tip); }
-    tip.className = 'mc-player-ui mc-player-tip ' + (options.kind || '');
-    tip.style.left = options.left || '50%'; tip.style.top = options.top || '50%';
-    tip.textContent = text;
-    if (options.icon) tip.insertAdjacentHTML(options.before ? 'afterbegin' : 'beforeend', options.icon);
-    tip.hidden = false; void tip.offsetWidth; tip.classList.add('mc-tip-on');
-    clearTimeout(tipTimer); if (!keep) tipTimer = setTimeout(() => { tip.hidden = true; }, 700);
-    return tip;
-  }
-  function stopHold() {
-    clearTimeout(timer); timer = null;
-    if (held) {
-      held.playbackRate = originalRate; held = null;
-      if (holdTip?.classList.contains('mc-fast')) holdTip.hidden = true;
-      holdTip = null;
-    }
-  }
-  function wireGestures(target, getMedia) {
-    if (target.dataset.mcGesturesBound) return;
-    target.dataset.mcGesturesBound = '1';
-    let blockFollow = false, gestureTarget = null, pressedButton = null;
-    const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
-    for (const event of ['touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'dblclick']) target.addEventListener(event, (e) => {
-      const button = e.target.closest?.('.mc-player-ui');
-      if (button && !blockFollow) {
-        // A native tap may reveal the lock under the lifting finger. Only a
-        // real press which started on that button may activate it.
-        if (e.type === 'click' && e.detail > 0 && pressedButton !== button) stop(e);
-        return;
+    document.addEventListener("mc-episode-changed", pageChanged);
+    document.addEventListener("mc-player-controls-updated", render);
+    addEventListener("popstate", pageChanged);
+    const interval = setInterval(render, 1e3);
+    if (document.documentElement) render();
+    else document.addEventListener("DOMContentLoaded", render, { once: true });
+    return {
+      render,
+      select,
+      snapshot,
+      lookupProgress,
+      destroy() {
+        destroyed = true;
+        generation++;
+        busy = false;
+        clearInterval(interval);
+        document.removeEventListener("DOMContentLoaded", render);
+        document.removeEventListener("mc-episode-changed", pageChanged);
+        document.removeEventListener("mc-player-controls-updated", render);
+        removeEventListener("popstate", pageChanged);
+        for (const cancel of [...pendingLookups]) cancel();
+        component?.remove();
+        style.remove();
       }
-      if (locked || e.target.closest?.('.mc-gesture-surface') || blockFollow && (e.target === gestureTarget || gestureTarget?.contains?.(e.target))) stop(e);
-    }, { capture: true, passive: false });
-    const control = (e) => e.target.closest?.('[data-rp-ui],button,a,input,select,textarea,.jw-controlbar,.jw-settings-menu,.jw-plugin,.jw-rightclick,.jw-info-overlay,.jw-shortcuts-tooltip,#controls,[data-plyr],.vjs-control-bar,.art-bottom,.art-controls,.art-progress,.art-control,.art-settings,.art-contextmenus,.mc-player-ui');
-    target.addEventListener('pointerdown', (e) => {
-      const elapsed = lastTap ? Date.now() - lastTap.at : Infinity;
-      const repeat = lastTap?.target === target && elapsed >= 0 && elapsed <= 300;
-      if (e.button > 0 || e.isPrimary === false) return;
-      pressedButton = e.target.closest?.('.mc-player-ui');
-      if (pressedButton && !repeat) { blockFollow = false; return; }
-      if (control(e) && !repeat && !locked) { blockFollow = false; return; }
-      gestureTarget = e.target;
-      stopHold();
-      const video = getMedia(); if (!video) return;
-      const restore = restoreShell === shell && !!shell;
-      blockFollow = !!repeat || locked || restore;
-      down = { pointer: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now(), target, held: false, repeat, restore };
-      if (blockFollow) stop(e);
-      if (repeat || restore) return;
-      timer = setTimeout(() => {
-        if (!down || video.paused) return;
-        down.held = true; held = video; originalRate = video.playbackRate || 1;
-        blockFollow = true;
-        video.playbackRate = 2; holdTip = tell('2x', true, { kind: 'mc-fast', left: '50%', top: '12%', icon: '<span class="mc-chevrons">' + icons.triangle.repeat(3) + '</span>' });
-      }, 450);
-    }, true);
-    target.addEventListener('pointerup', (e) => {
-      if (!down || down.pointer !== e.pointerId || down.target !== target) return;
-      const press = down; down = null; stopHold();
-      if (press.held) { stop(e); lastTap = null; return; }
-      if (press.restore) { stop(e); lastTap = null; requestRestore(); return; }
-      if (press.repeat) {
-        clearTimeout(lockHintTimer);
-        const bounds = (e.target.closest?.('.mc-gesture-surface') || target).getBoundingClientRect();
-        const fraction = (e.clientX - bounds.left) / bounds.width;
-        const side = fraction < .4 ? -1 : fraction > .6 ? 1 : 0;
-        const video = getMedia();
-        if (side && video && Number.isFinite(video.duration)) {
-          video.currentTime = Math.max(0, Math.min(video.duration - .1, video.currentTime + side * 10));
-          tell('10s', false, { kind: 'mc-skip ' + (side > 0 ? 'mc-forward' : 'mc-back'), left: side > 0 ? '78%' : '22%', top: '40%', icon: side > 0 ? icons.forward : icons.back, before: side < 0 });
-        }
-        stop(e);
-      } else {
-        if (locked) { stop(e); clearTimeout(lockHintTimer); lockHintTimer = setTimeout(toggleLockIcon, 300); }
-        else if (e.target.closest?.('.mc-gesture-surface')) getMedia()?.command?.('reveal-controls');
-      }
-      lastTap = { target, at: Date.now() };
-    }, true);
-    target.addEventListener('pointercancel', () => { down = null; stopHold(); }, true);
-    target.addEventListener('dblclick', (e) => { if (!control(e)) stop(e); }, true);
-    target.addEventListener('contextmenu', (e) => { if (!control(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    };
   }
-  function playIfPaused() { if (media?.paused) media.play()?.catch(() => {}); }
-  function clearRestore(restored) {
-    if (restored === restoreShell && restoreLocked) { locked = true; shell?.classList.add('mc-locked'); showLockIcon(); }
-    if (restoreShell) { const tip = stage?.querySelector('.mc-player-tip'); if (tip) tip.hidden = true; }
-    restoreShell = null; restoreLocked = false;
-  }
-  function requestRestore() {
-    if (!restoreShell?.isConnected) return clearRestore();
-    playIfPaused(); const previous = restoreShell;
-    previous.requestFullscreen?.().then(() => { if (document.fullscreenElement === previous) clearRestore(previous); }, () => {});
-  }
-  function tryRestore() {
-    if (restoreShell && !document.hidden && document.hasFocus() && !document.fullscreenElement) requestRestore();
-  }
-  // Mouse pointers do not receive touch's implicit capture. Release outside
-  // the player must still end a hold, while releases inside continue through
-  // the normal gesture handler (including native first-tap pass-through).
-  for (const event of ['pointerup', 'pointercancel']) addEventListener(event, (e) => {
-    if (!down || e.pointerId !== down.pointer) return;
-    if (event === 'pointerup' && down.target.contains(e.target)) return;
-    down = null; lastTap = null; stopHold();
-  }, true);
-  addEventListener('blur', () => { lastReturn = 0; down = null; stopHold(); });
-  addEventListener('focus', () => { lastReturn = Date.now(); tryRestore(); });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { lastReturn = 0; down = null; stopHold(); }
-    else { lastReturn = Date.now(); tryRestore(); }
-  });
-  document.addEventListener('fullscreenchange', () => {
-    if(customUI){customUI.refresh();locked=false;shell?.classList.remove('mc-locked');if(lockButton)lockButton.hidden=true;down=null;stopHold();return;}
-    if (document.fullscreenElement === shell && shell) { clearRestore(shell); fullscreenPlayer = shell; playIfPaused(); updateLockUI(); return; }
-    if (!document.fullscreenElement && fullscreenPlayer) {
-      const previous = fullscreenPlayer; fullscreenPlayer = null;
-      if (previous.isConnected && (document.hidden || !document.hasFocus() || Date.now() - lastReturn < 3000)) {
-        restoreShell = previous; restoreLocked = locked; lastTap = null;
-        tell('Chạm để xem toàn màn hình', true); tryRestore();
-      }
-    }
-    locked = false; shell?.classList.remove('mc-locked');
-    if (lockButton) lockButton.hidden = true;
-    down = null; stopHold();
-  });
-  let lastLockKey = '', lastActionKey = '';
-  function updateLockUI() {
-    if (!lockButton || !shell) return;
-    if (customUI?.active && lockButton.hidden) return;
-    const native = shell.matches('.jwplayer') ? shell : getDocument().querySelector('.jwplayer');
-    const visible = locked ? shell.classList.contains('mc-show-lock') : native && (!native.classList.contains('jw-flag-user-inactive') || native.classList.contains('jw-state-paused'));
-    const nextKey = (visible ? '1' : '0') + '|' + (locked ? '1' : '0');
-    if (nextKey === lastLockKey) return;
-    lastLockKey = nextKey;
-    lockButton.classList.toggle('mc-lock-visible', !!visible);
-    lockButton.setAttribute('aria-label', locked ? 'Mở khóa màn hình' : 'Khóa màn hình');
-    lockButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/>'
-      + (locked ? '<path d="M8 11V7a4 4 0 0 1 8 0v4"/>' : '<path d="M8 11V7a4 4 0 0 1 7.5-2"/>') + '</svg>';
-  }
-  function showLockIcon() {
-    shell?.classList.add('mc-show-lock'); updateLockUI(); clearTimeout(lockIconTimer);
-    lockIconTimer = setTimeout(() => { shell?.classList.remove('mc-show-lock'); updateLockUI(); }, 2500);
-  }
-  function toggleLockIcon() {
-    if (shell?.classList.contains('mc-show-lock')) { clearTimeout(lockIconTimer); shell.classList.remove('mc-show-lock'); updateLockUI(); }
-    else showLockIcon();
-  }
-  function childMode() {
-    customUI?.guard();
-    const local = sites.findVideo();
-    if(customUI?.nativeRoot){
-      if(local && bridge.role==='prepared')players.prepareMedia(local);
-      if(local)customUI.enhanceLocal(local);else customUI.clearLocal?.();
-      bridge.setNativeGestures?.(false);return;
-    }
-    const frame = bridge.remote?.frame || sites.playerFrames()[0];
-    if (bridge.managed) {
-      if (local && bridge.role === 'prepared') {
-        // Allow muted provider initialization; stop after real first-frame
-        // readiness. Pausing on its very first play can prevent buffering.
-        players.prepareMedia(local);
-      }
-      // Revive's native video has its own sibling control bar in #player-wrap.
-      // Keep that real player container visible when isolating a managed page.
-      const nativeWrap = local?.matches('#video') && local.closest('#player-wrap')?.querySelector('#controls #fs-btn') ? local.closest('#player-wrap') : null;
-      const host = local?.closest('.jwplayer,.art-video-player') || nativeWrap || local || frame;
-      if (host && focusHost !== host) {
-        document.querySelectorAll('.mc-managed-target,.mc-managed-path').forEach((el) => el.classList.remove('mc-managed-target', 'mc-managed-path'));
-        focusHost = host; host.classList.add('mc-managed-target');
-        for (let node = host.parentElement; node; node = node.parentElement) node.classList.add('mc-managed-path');
-        document.documentElement.classList.add('mc-managed-page');
-      }
-    }
-    if(customUI?.localPresentation?.()){
-      if(local && bridge.role==='prepared')players.prepareMedia(local);
-      if(local)customUI.enhanceLocal(local);else customUI.clearLocal?.();
-      bridge.setNativeGestures?.(false);return;
-    }
-    customUI?.clearLocal?.();
-    // The child's real DOM owns its controls and coordinates. Parent overlays
-    // cannot know where a letterboxed iframe puts its controls in fullscreen.
-    // Delegate gestures here, including managed episodes, and tell the parent
-    // to leave the real player pointer surface uncovered.
-    if (local && bridge.role !== 'prepared') {
-      wireGestures(local.closest('.jwplayer,#player-wrap,.plyr,.video-js,.art-video-player') || local, () => sites.findVideo());
-      bridge.setNativeGestures?.(true);
-    } else bridge.setNativeGestures?.(false);
-  }
-  function button(label, className, click) {
-    const node = document.createElement('button'); node.type = 'button'; node.className = 'mc-player-ui ' + className;
-    node.textContent = label; node.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); click(); });
-    stage.append(node); return node;
-  }
-  function toggleFullscreen() {
-    if(nativeNavigation?.active)return nativeNavigation.toggleFullscreen();
-    if (!shell?.isConnected) return Promise.resolve('unavailable');
-    if(fullscreenManager)return fullscreenManager.toggle(shell);
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else shell.requestFullscreen?.().catch(() => tell('Trình duyệt chưa cho phép toàn màn hình'));
-  }
-  function mount(video) {
-    const host = video?.frame || video?.closest?.('.jwplayer,.art-video-player') || video;
-    if (!host?.parentElement || host.closest('.mc-shell')) return;
-    // Reparenting a loaded iframe recreates its browsing context. Adopt its
-    // existing wrapper (or JW root) so current playback and bridge nonce survive.
-    if (host.matches?.('.jwplayer,.art-video-player') || host.tagName === 'IFRAME' || host.querySelector?.('iframe')) {
-      const outerWrapper = host.matches?.('.jwplayer,.art-video-player')
-        && host.parentElement && !/^(HTML|BODY|MAIN)$/.test(host.parentElement.tagName)
-        && host.parentElement.matches?.('#player,#player-wrapper,#dooplay_player_response,.embed-responsive,.player-ratio,.player-box,.player-wrapper')
-        ? host.parentElement : null;
-      shell = outerWrapper || (host.matches?.('.jwplayer,.art-video-player') ? host : host.parentElement);
-      shell.classList.add('mc-shell');
-      baseHost = host === shell ? null : host;
-      // A bare iframe can live beside episode links/servers in main/body. Keep
-      // its browsing context in place, but do not give the whole page a video
-      // aspect ratio, overflow clipping, or retire its unrelated content.
-      const hasFlowContent = [...shell.children].some((node) => node !== host
-        && !/^(SCRIPT|STYLE)$/.test(node.tagName) && !node.matches('.rp-watch-loading')
-        && !['absolute', 'fixed'].includes(getComputedStyle(node).position));
-      // Poster/spinner overlays (including our loading panel) are siblings of
-      // the absolute iframe in a media-only ratio wrapper. Treating that wrapper
-      // as a page removes its aspect ratio and collapses every child to 0px.
-      if (baseHost && (/^(HTML|BODY|MAIN)$/.test(shell.tagName) || hasFlowContent)) shell.classList.add('mc-shell-page');
-    } else {
-      shell = document.createElement('div'); shell.className = 'mc-shell';
-      host.before(shell); shell.append(host); baseHost = host;
-    }
-    initialNodes = shell.classList.contains('mc-shell-page') ? [host] : [...shell.children].filter((node) => !/^(SCRIPT|STYLE)$/.test(node.tagName));
-    if (baseHost) baseHost.classList.add('mc-media-host');
-    stage = document.createElement('div'); stage.className = 'mc-player-stage'; shell.append(stage);
-    lastActionKey = ''; lastLockKey = '';
-    positionStage();
-    action = button('Tập tiếp theo', 'mc-next-action', () => {
-      if (Date.now() - lastActionAt < 600 || action.hidden || action.disabled) return;
-      lastActionAt = Date.now();
-      if (action.dataset.action === 'intro' && media) { learning.skipIntro(media, contextKey()); tell('Đã bỏ qua giới thiệu'); }
-      else if (action.dataset.action === 'next' && !action.hidden) goNext('manual');
+
+  // motchill/gestures/entry.js
+  var WATCH_PATH = /^\/(?:xem-phim|xem|phim|tap-phim|phim-le|play)\//;
+  var sites = createMotchillSites();
+  runFamily(window, ownership(sites, "gestures"), () => {
+    const page = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+    if (window.parent !== window || sites.route(location.href) || WATCH_PATH.test(location.pathname))
+      observeHlsOwners(page);
+    sites.runWhenAllowed(() => {
+      const controller = startMotchillPlayerController(sites);
+      startMotchillTranslations(sites, controller);
     });
-    action.hidden = true;
-    lockButton = button('', 'mc-player-lock', () => {
-      down = null; stopHold();
-      locked = !locked; shell.classList.toggle('mc-locked', locked);
-      if (locked) showLockIcon(); else { clearTimeout(lockIconTimer); shell.classList.remove('mc-show-lock'); updateLockUI(); }
-    });
-    lockButton.hidden = true;
-    status = document.createElement('div'); status.className = 'mc-player-ui mc-player-status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.hidden = true; stage.append(status);
-    retry = button('Thử lại', 'mc-player-retry', () => retryAction ? retryAction() : machine.go('manual'));
-    back = button('Ở lại tập này', 'mc-player-back', () => {
-      machine.cancel(); transitionTarget = null; selectionVersion++;
-      restoringServer = null; retryAction = null;
-      // Không tự thử ngay ở tick sau: người dùng đã chọn ở lại.
-      autoSuppressed = true; showState({ phase: 'idle' });
-    });
-    retry.hidden = back.hidden = true;
-    const surface = document.createElement('div'); surface.className = 'mc-gesture-surface'; stage.append(surface);
-    wireGestures(shell, () => media);
-    // Chặn riêng nút fullscreen để browser fullscreen thuộc shell ổn định.
-    shell.addEventListener('click', (e) => {
-      if (!e.target.closest?.('.jw-icon-fullscreen,.art-control-fullscreen')) return;
-      e.preventDefault(); e.stopImmediatePropagation();
-      toggleFullscreen();
-    }, true);
-  }
-  function positionStage() {
-    if (!stage || !baseHost || !shell?.classList.contains('mc-shell-page') || document.fullscreenElement === shell) return;
-    // Preserve the last visible player slot after commit, when the original
-    // iframe is retired. Its hidden box must not collapse the replacement.
-    if (baseHost.hidden) return;
-    const mediaBox = baseHost.getBoundingClientRect(), shellBox = shell.getBoundingClientRect();
-    stage.style.left = (mediaBox.left - shellBox.left + shell.scrollLeft - shell.clientLeft) + 'px';
-    stage.style.top = (mediaBox.top - shellBox.top + shell.scrollTop - shell.clientTop) + 'px';
-    stage.style.width = mediaBox.width + 'px'; stage.style.height = mediaBox.height + 'px';
-  }
-  function showState(value) {
-    if (!status) return;
-    const waiting = ['switching', 'refreshing'].includes(value.phase);
-    status.textContent = value.message || ''; status.hidden = customUI?.active && waiting || !waiting && value.phase !== 'error';
-    retry.hidden = back.hidden = value.phase !== 'error';
-    if (waiting) { lastActionKey = ''; action.hidden = false; action.disabled = true; action.textContent = value.message; }
-    else action.disabled = false;
-  }
-  let rollbackMedia = null, rollbackMuted = false, rollbackPaused = true;
-  let autoSuppressed = false;
-  function contextKey(info = activePage()) {
-    return [info?.url, info?.language, selectedServerKey, selectionVersion].join('|');
-  }
-  function goNext(reason) {
-    if(nativeNavigation?.active)return nativeNavigation.goNext(reason);
-    if (!activePage()?.next) return Promise.resolve(false);
-    learning.cancelIntro();
-    retryAction = null;
-    transitionTarget = null;
-    machine.reset(contextKey(), activePage().next);
-    return machine.go(reason);
-  }
-  function transitionTo(target, reason = 'manual') {
-    if(nativeNavigation?.active)return nativeNavigation.transitionTo(target,reason);
-    if (!target?.url || machine.busy) return Promise.resolve(false);
-    learning.cancelIntro();
-    retryAction = null;
-    selectionVersion++;
-    transitionTarget = target;
-    machine.reset(contextKey(), target);
-    return machine.go(reason);
-  }
-  function switchTarget(target, options = {}) {
-    return transitionTo({ ...target, resume: options.resume || target.resume,
-      serverKey: options.serverKey || target.serverKey || '', intent: options.reason || 'translation' }, options.reason || 'translation');
-  }
-  // Thay các link tập thật sau khi chuyển trang trong iframe, giữ nguyên route
-  // lấy từ website. Không sao chép inline handlers vào DOM ngoài.
-  function syncOuterControls(doc, page) {
-    const childFamily = sites.detect(doc, page.url);
-    const source = players.serverContainer(doc, childFamily);
-    const outer = players.serverContainer(document);
-    if (source && outer && source !== outer) {
-      outer.dataset.mcServerContainer = childFamily;
-      const originals = players.serverChoices(document, childFamily), used = new Set();
-      let previous = null;
-      for (const choice of players.serverChoices(doc, childFamily)) {
-        const original = originals.find((item) => !used.has(item) && item.key === choice.key)
-          || originals.find((item) => !used.has(item) && item.label === choice.label);
-        // Preserve the website's button markup, icons and grouping. Clone only
-        // the individual control to drop stale listeners from the old episode.
-        const node = (original?.label === choice.label ? original.node : choice.node).cloneNode(true);
-        for (const el of [node, ...node.querySelectorAll('*')]) {
-          for (const attr of [...el.attributes]) if (/^on/i.test(attr.name)) el.removeAttribute(attr.name);
-        }
-        node.className = choice.node.className;
-        for (const attr of [...choice.node.attributes]) if (attr.name.startsWith('data-')) node.setAttribute(attr.name, attr.value);
-        node.dataset.mcServerKey = choice.key; node.setAttribute('aria-pressed', String(choice.selected));
-        if (choice.node.hasAttribute('aria-selected')) node.setAttribute('aria-selected', String(choice.selected));
-        if (original) { used.add(original); original.node.replaceWith(node); }
-        else if (previous) previous.after(node);
-        else outer.append(node);
-        previous = node;
-      }
-      for (const item of originals) if (!used.has(item)) item.node.remove();
-    }
-    const selector = sites.adapter(childFamily, doc, page.url).episodes;
-    if (selector) {
-      const selectedRoute = sites.route(page.url, childFamily);
-      const original = [...document.querySelectorAll(selector)].filter((a) => !a.closest('.mh-continue'));
-      for (const link of original) {
-        const parsed = sites.route(link.href, childFamily);
-        if (parsed && sites.sameFilm(page, parsed)) link.classList.toggle('current', !!selectedRoute && parsed.episode === selectedRoute.episode);
-      }
-    }
-    document.dispatchEvent(new CustomEvent('mc-player-controls-updated', { detail: page }));
-  }
-  function validateCandidate(candidate) {
-    if (candidate?.directJw) {
-      if (!shell?.isConnected || !media?.isConnected || typeof candidate.jwApi?.load !== 'function') throw new Error('Khung phát trực tiếp đã thay đổi');
-      return { managed: true, page: candidate.page };
-    }
-    if (candidate?.reviveSpa) {
-      if (!shell?.isConnected || !candidate.link?.isConnected) throw new Error('Khung phát hoặc nút tập đã thay đổi');
-      return { managed: true, page: activePage() };
-    }
-    const current = candidate?.frame.isConnected && bridge.getFrame(candidate.frame);
-    const state = current?.state;
-    if (!current || current !== candidate.remote || !state?.managed || !state.page
-      || !sites.sameEpisode(candidate.page, state.page)) throw new Error('Nguồn chuẩn bị đã đổi phim/tập hoặc kết nối');
-    if (state.error || state.ad) throw new Error('Nguồn chuẩn bị đã lỗi hoặc đổi sang quảng cáo');
-    if (candidate.serverExpectedSource && !players.sourceProven({ source: candidate.serverExpectedSource, kind: candidate.serverExpectedKind }, current)) {
-      throw new Error('Nguồn chuẩn bị không còn đúng server đã chọn');
-    }
-    let childDoc;
-    try { childDoc = candidate.frame.contentDocument; } catch (_) {}
-    if (candidate.preferredServer && childDoc) {
-      const selected = players.chosenServer(childDoc, sites.detect(childDoc, candidate.target.url), current);
-      if (!selected || selected.key !== candidate.preferredServer) throw new Error('Server chuẩn bị đã thay đổi');
-    }
-    return state;
-  }
-  const machine = createMotchillEpisodeMachine({
-    onState: showState,
-    prepare: async (target, { signal, fresh }) => {
-      const url = sites.url(target.url);
-      if (!url || url.origin !== location.origin || !sites.route(url.href)) throw new Error('Không có đường dẫn tập hợp lệ trên web này');
-      if (!shell?.isConnected) throw new Error('Khung phát đã thay đổi');
-      // Cache-busting chỉ trang tập để lấy token nguồn mới; không sửa token stream.
-      if (fresh) url.searchParams.set('_mc_refresh', String(Date.now()));
-      const sourcePage = activePage();
-      const requested = { ...sourcePage, ...target };
-      const changingLanguage = target.language && sourcePage.language && target.language !== sourcePage.language;
-      const preferredServer = target.serverKey || (changingLanguage ? '' : selectedServerKey
-        || players.chosenServer(getDocument(), sites.detect(getDocument(), sourcePage.url), media)?.key) || '';
-      // Fast in-place JW playlist swap for direct same-origin m3u8 pages (e.g. ophim-classic/ophim):
-      // avoids hidden iframe Turnstile blocks, keeps the exact <video> and fullscreenElement intact.
-      if (!currentFrame && !media?.frame && typeof fetch === 'function') {
-        const jwRoot = media?.closest?.('.jwplayer');
-        const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
-        let jwApi = null;
-        try { jwApi = jwRoot?.id && typeof pageWin.jwplayer === 'function' ? pageWin.jwplayer(jwRoot.id) : null; } catch (_) {}
-        if (jwApi && typeof jwApi.load === 'function') {
-          try {
-            const res = await fetch(url.href, { credentials: 'same-origin', signal });
-            if (res.ok) {
-              const html = await res.text();
-              if (html && html.length <= 2_500_000) {
-                const parsed = new DOMParser().parseFromString(html, 'text/html');
-                const nextFamily = sites.detect(parsed, url.href);
-                const nextPage = sites.read(parsed, url.href);
-                if (nextPage && sites.sameEpisode(requested, nextPage)) {
-                  const choices = players.serverChoices(parsed, nextFamily);
-                  let match = preferredServer
-                    ? choices.find((c) => c.key === preferredServer)
-                    : (choices.find((c) => c.selected) || choices[0]);
-                  if (match && !match.source) {
-                    match = choices.find((c) => c.source && (c.kind === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(c.source)) && /^https:\/\//i.test(c.source)) || match;
-                  }
-                  const file = match?.source || '';
-                  if (match && (match.kind === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(file)) && /^https:\/\//i.test(file)) {
-                    return { directJw: true, jwApi, file, subtitle: match.subtitle || '', parsedDoc: parsed, target, page: nextPage, preferredServer: match.key || preferredServer, activated: false, prevFile: '' };
-                  }
-                }
-              }
-            }
-          } catch (e) { if (e?.name === 'AbortError') throw e; /* fall back to managed iframe */ }
-        }
-      }
-      // NEXT_REVIVE (motchill.rip / motchill.win): episode links perform in-place
-      // Next.js SPA transitions that preserve the active server (Vietsub / Thuyết Minh)
-      // and keep the existing fullscreen shell intact without spawning a nested iframe.
-      if (!currentFrame && sites.detect() === sites.families.NEXT_REVIVE && !['server', 'translation'].includes(target.intent)) {
-        const link = [...document.querySelectorAll('a[href*="/xem-phim/"]')].find((a) => !a.closest('.mh-continue') && sites.url(a.getAttribute('href'))?.href === url.href);
-        if (link) {
-          return { reviveSpa: true, link, target, prevUrl: location.href, prevSrc: media?.frame?.src || sites.playerFrames()[0]?.src || '', activated: false };
-        }
-      }
-      const frame = document.createElement('iframe');
-      frame.dataset.mcManaged = 'episode'; frame.dataset.mcRole = 'prepared'; frame.dataset.mcStartZero = '1';
-      frame.className = 'mc-prepared'; frame.title = 'Chuẩn bị tập tiếp theo';
-      frame.allow = 'autoplay; fullscreen; picture-in-picture'; frame.allowFullscreen = true;
-      frame.src = url.href; stage.append(frame);
-      const candidate = { frame, target, remote: null, page: null, activated: false, preferredServer, serverApplied: !preferredServer,
-        serverFrom: null, serverExpectedSource: '', serverExpectedKind: '' };
-      const abort = () => { if (!candidate.activated) frame.remove(); };
-      signal.addEventListener('abort', abort, { once: true });
-      try {
-        await wait(() => {
-          bridge.poll();
-          const remote = bridge.getFrame(frame); const state = remote?.state;
-          // Chọn cùng server thật trong trang kế sau hydration. Không tự rơi về
-          // server mặc định khi server cũ không còn trên tập mới.
-          let childDoc;
-          try { childDoc = frame.contentDocument; } catch (_) { /* timeout sẽ báo nguồn chưa sẵn sàng */ }
-          if (!candidate.serverApplied && childDoc && childDoc.readyState !== 'loading') {
-            const family = sites.detect(childDoc, target.url);
-            const choices = players.serverChoices(childDoc, family);
-            if (choices.length) {
-              const match = choices.find((choice) => choice.key === preferredServer);
-              if (!match) throw new Error('Tập mới chưa có server đang chọn');
-              candidate.serverExpectedSource = match.source || '';
-              candidate.serverExpectedKind = match.kind || '';
-              if (!match.selected) {
-                // Observe the initial source before switching. A selected CSS
-                // class can update while server 1 is still the ready media.
-                if (!state?.mediaId && !match.source) return false;
-                candidate.serverFrom = { remote, mediaId: state?.mediaId || '' };
-                match.node.click();
-              }
-              candidate.serverApplied = true;
-            }
-          }
-          if (!candidate.serverApplied) return false;
-          if (candidate.serverExpectedSource && !players.sourceProven({ source: candidate.serverExpectedSource, kind: candidate.serverExpectedKind }, remote)) return false;
-          // A broken default need not play before choosing a working server.
-          // In that case validate the actual authenticated source lineage,
-          // rather than trusting the newly selected button/iframe DOM alone.
-          if (candidate.serverFrom) {
-            if (!candidate.serverExpectedSource && (!candidate.serverFrom.mediaId || state?.mediaId === candidate.serverFrom.mediaId)) return false;
-          }
-          if (state?.error) throw new Error('Nguồn phát bị lỗi');
-          if (!state?.managed || !state.page || !state.duration || state.readyState < 2 || state.ad) return false;
-          if (!sites.sameEpisode(requested, state.page)) throw new Error('Nguồn chuẩn bị không khớp phim/tập/bản dịch');
-          if (preferredServer && childDoc) {
-            const chosen = players.chosenServer(childDoc, sites.detect(childDoc, target.url), remote);
-            if (!chosen || chosen.key !== preferredServer) return false;
-          }
-          candidate.remote = remote; candidate.page = state.page; remote.muted = true; remote.pause();
-          return true;
-        }, signal);
-        return candidate;
-      } catch (e) { frame.remove(); throw e; }
-      finally { signal.removeEventListener('abort', abort); }
-    },
-    activate: async (candidate, _target, { signal }) => {
-      validateCandidate(candidate);
-      rollbackMedia = media; rollbackMuted = !!media?.muted; rollbackPaused = media?.paused !== false;
-      if (candidate.directJw) {
-        try { candidate.prevFile = candidate.jwApi.getPlaylistItem?.()?.file || ''; } catch (_) {}
-        const prevSrc = media.currentSrc || media.src || '';
-        const playlistItem = candidate.subtitle
-          ? { file: candidate.file, tracks: [{ file: candidate.subtitle, label: 'Tiếng Việt', kind: 'captions', default: true }] }
-          : { file: candidate.file };
-        candidate.jwApi.load([playlistItem]);
-        try { candidate.jwApi.setMute?.(true); candidate.jwApi.play?.(true)?.catch?.(() => {}); } catch (_) {}
-        await wait(() => {
-          validateCandidate(candidate);
-          const curFile = candidate.jwApi.getPlaylistItem?.()?.file || '';
-          const curSrc = media.currentSrc || media.src || '';
-          const switched = prevSrc ? (curSrc && curSrc !== prevSrc) || media.currentTime < 5 : true;
-          return curFile === candidate.file && switched && media.readyState >= 2 && Number.isFinite(media.duration) && media.duration > 0;
-        }, signal);
-        let resumedTo = 0;
-        const resume = candidate.target.resume;
-        if (['translation', 'server'].includes(candidate.target.intent) && resume && Number.isFinite(resume.position) && resume.position > 0 && Number.isFinite(resume.duration)
-          && Math.abs(media.duration - resume.duration) <= Math.max(30, media.duration * .03)) {
-          resumedTo = Math.min(resume.position, Math.max(0, media.duration - 1));
-        }
-        try { candidate.jwApi.seek?.(resumedTo); } catch (_) { media.currentTime = resumedTo; }
-        try { candidate.jwApi.setMute?.(rollbackMuted); } catch (_) { media.muted = rollbackMuted; }
-        if (['server', 'translation'].includes(candidate.target.intent) && rollbackPaused) {
-          try { candidate.jwApi.pause?.(true); } catch (_) { media.pause?.(); }
-        } else {
-          try { candidate.jwApi.play?.(true)?.catch?.(() => {}); } catch (_) { media.play?.()?.catch?.(() => {}); }
-        }
-        return { playing: true, startedAt: 0, resumedTo };
-      }
-      if (candidate.reviveSpa) {
-        const currentEmbed = sites.playerFrames()[0];
-        if (currentEmbed) currentEmbed.dataset.mcStartZero = '1';
-        candidate.link.click();
-        await wait(() => {
-          bridge.poll();
-          const frame = sites.playerFrames()[0];
-          const remote = frame && bridge.getFrame(frame);
-          const srcChanged = !candidate.prevSrc || (frame?.src && frame.src !== candidate.prevSrc);
-          if (!srcChanged || !remote || remote.state?.error || remote.state?.ad) return false;
-          if (remote.readyState >= 1 && Number.isFinite(remote.duration) && remote.duration > 0) {
-            remote.muted = rollbackMuted;
-            if (!rollbackPaused) remote.play()?.catch?.(() => {});
-            return true;
-          }
-          if (remote.state?.initializable) remote.command('initialize-play-audible');
-          return false;
-        }, signal);
-        return { playing: true, startedAt: 0, resumedTo: 0 };
-      }
-      bridge.setRole(candidate.frame, 'current');
-      candidate.remote.command('start-zero');
-      await wait(() => {
-        bridge.poll(); const state = validateCandidate(candidate);
-        return state?.startedAtZero && !state.paused && !state.ad;
-      }, signal);
-      let resumedTo = 0;
-      const resume = candidate.target.resume;
-      if (['translation', 'server'].includes(candidate.target.intent) && resume && Number.isFinite(resume.position) && resume.position > 0 && Number.isFinite(resume.duration)
-        && Math.abs(candidate.remote.duration - resume.duration) <= Math.max(30, candidate.remote.duration * .03)) {
-        resumedTo = Math.min(resume.position, Math.max(0, candidate.remote.duration - 1));
-        candidate.remote.currentTime = resumedTo;
-        await wait(() => {
-          bridge.poll(); const state = validateCandidate(candidate);
-          return state && Math.abs(state.position - resumedTo) < 3 && !state.paused;
-        }, signal);
-      }
-      return { playing: true, startedAt: 0, resumedTo };
-    },
-    commit: (candidate, target, _result, operation) => {
-      if (operation?.signal?.aborted || operation?.isCurrent && !operation.isCurrent()) throw Object.assign(new Error('Tác vụ đã thay đổi'), { name: 'AbortError' });
-      validateCandidate(candidate);
-      if (candidate.directJw) {
-        candidate.activated = true;
-        currentPage = { ...candidate.page, url: target.url };
-        selectedServerKey = candidate.preferredServer;
-        lastActionKey = ''; action.hidden = true; action.dataset.action = ''; action.textContent = '';
-        History.prototype.pushState.call(history, { ...history.state, mcEpisode: true }, '', target.url);
-        document.title = currentPage.title + ' · ' + currentPage.episode;
-        document.dispatchEvent(new CustomEvent('mc-episode-changed', { detail: currentPage }));
-        syncOuterControls(candidate.parsedDoc, currentPage);
-        rollbackMedia = null;
-        transitionTarget = null; autoSuppressed = false;
-        bridge.poll();
-        return;
-      }
-      if (candidate.reviveSpa) {
-        candidate.activated = true;
-        const frame = sites.playerFrames()[0];
-        if (frame) {
-          const remote = bridge.getFrame(frame);
-          if (remote) {
-            media = remote;
-            media.muted = rollbackMuted;
-            if (!rollbackPaused) media.play()?.catch?.(() => {});
-          }
-          setTimeout(() => { if (frame.isConnected) delete frame.dataset.mcStartZero; }, 4000);
-        }
-        currentPage = sites.adapter().read() || { ...activePage(), url: target.url };
-        lastActionKey = ''; action.hidden = true; action.dataset.action = ''; action.textContent = '';
-        document.dispatchEvent(new CustomEvent('mc-episode-changed', { detail: currentPage }));
-        rollbackMedia = null;
-        transitionTarget = null; autoSuppressed = false;
-        bridge.poll();
-        return;
-      }
-      const previous = currentFrame;
-      document.dispatchEvent(new Event('mc-before-server-change'));
-      if (rollbackMedia) rollbackMedia.pause?.();
-      for (const retired of previous ? [previous] : initialNodes) {
-        retired.dataset.mcRole = 'prepared';
-        if (retired === baseHost && shell.classList.contains('mc-shell-page')) {
-          // Retain the original responsive slot in the document flow. Removing
-          // it would pull episode/server content underneath the new player.
-          retired.style.setProperty('visibility', 'hidden', 'important');
-          retired.style.setProperty('pointer-events', 'none', 'important');
-        } else {
-          retired.hidden = true; retired.style.setProperty('display', 'none', 'important');
-        }
-      }
-      candidate.frame.dataset.mcRole = 'current'; candidate.frame.dataset.mcPage = JSON.stringify(candidate.page);
-      candidate.frame.classList.remove('mc-prepared'); candidate.activated = true;
-      bridge.setRole(candidate.frame, 'current');
-      currentFrame = candidate.frame; currentPage = { ...candidate.page, url: target.url };
-      selectedServerKey = candidate.preferredServer;
-      media = candidate.remote; media.muted = rollbackMuted;
-      if (['server', 'translation'].includes(target.intent) && rollbackPaused) media.pause();
-      // Đồng bộ trong lượt commit: cú click thứ hai ngay sau khi tải xong không
-      // được dùng nút tập kế của tập cũ để bỏ qua thêm một tập nữa.
-      lastActionKey = ''; action.hidden = true; action.dataset.action = ''; action.textContent = '';
-      // Native history update avoids Next.js' patched pushState rerendering and
-      // replacing the fullscreen shell. The live route remains inside the child.
-      History.prototype.pushState.call(history, { ...history.state, mcEpisode: true }, '', target.url);
-      document.title = currentPage.title + ' · ' + currentPage.episode;
-      document.dispatchEvent(new CustomEvent('mc-episode-changed', { detail: currentPage }));
-      syncOuterControls(getDocument(), currentPage);
-      previous?.remove();
-      rollbackMedia = null;
-      transitionTarget = null; autoSuppressed = false;
-      bridge.poll();
-    },
-    rollback: (candidate) => {
-      if (candidate?.directJw && candidate.prevFile && typeof candidate.jwApi?.load === 'function') {
-        try { candidate.jwApi.load([{ file: candidate.prevFile }]); } catch (_) {}
-      }
-      if (rollbackMedia) { rollbackMedia.muted = rollbackMuted; if (!rollbackPaused) rollbackMedia.play()?.catch(() => {}); }
-      rollbackMedia = null;
-    },
-    discard: (candidate) => {
-      if (!candidate.activated) {
-        try { if (candidate.remote) { candidate.remote.muted = true; candidate.remote.pause(); } } catch (_) {}
-        candidate.frame?.remove();
-      }
-    },
   });
-  function poll() {
-    if (!supported()) return;
-    ensureStyle();
-    const found = bridge.poll();
-    if (window.top !== window) { childMode(); return; }
-    if(nativeNavigation?.poll())return;
-    if (shell && (!shell.isConnected || !stage?.isConnected || !shell.contains(stage) || !shell.classList.contains('mc-shell'))) {
-      // JW/server handlers may replace the player's innerHTML while retaining
-      // its root element. A connected root alone does not mean our UI survived.
-      machine.cancel(); stopHold(); locked = false;
-      shell.classList.remove('mc-shell', 'mc-shell-page', 'mc-locked'); stage?.remove();
-      shell = null; stage = null; baseHost = null; currentFrame = null; currentPage = null;
-      selectedServerKey = ''; transitionTarget = null;
-    }
-    const selected = currentFrame ? bridge.getFrame(currentFrame) : found;
-    if (!selected || !activePage()) {if(customUI){customUI.update(null,stage,null);if(stage)stage.dataset.mcCustom='0';}return;}
-    if (media && media !== selected) stopHold();
-    media = selected;
-    if (!shell) mount(media);
-    if (!shell) return;
-    positionStage();
-    if(customUI){const nextCustom=customUI.update(media,stage,activePage())?'1':'0';if(stage.dataset.mcCustom!==nextCustom)stage.dataset.mcCustom=nextCustom;}
-    const lockSupported = players.canLock(getDocument(), sites.detect(getDocument(), activePage()?.url));
-    if (locked && (document.fullscreenElement !== shell || !lockSupported)) {
-      locked = false; shell.classList.remove('mc-locked'); stopHold();
-    }
-    const hideLock = document.fullscreenElement !== shell || !lockSupported;
-    if (lockButton.hidden !== hideLock) lockButton.hidden = hideLock;
-    updateLockUI();
-    const info = activePage();
-    const pageIdentity = [info.url, info.language].join('|');
-    if (lastPageIdentity && lastPageIdentity !== pageIdentity) autoSuppressed = false;
-    lastPageIdentity = pageIdentity;
-    const chosen = players.chosenServer(getDocument(), sites.detect(getDocument(), info.url), media);
-    if (!restoringServer && chosen && chosen.key !== selectedServerKey) { selectedServerKey = chosen.key; autoSuppressed = false; }
-    // Một website có thể thay video/iframe khi đổi server. Bỏ player cũ, giữ shell
-    // nếu browser đang fullscreen; không lồng thêm một shell cho mỗi lần đổi.
-    if (!currentFrame && !(media.frame || media)?.closest?.('.mc-shell')) {
-      const host = media.frame || media.closest?.('.jwplayer,.art-video-player') || media;
-      if (host?.isConnected && host !== shell) {
-        if (host.tagName === 'IFRAME' || host.querySelector?.('iframe')) {
-          // Site replaced the whole wrapper; adopting the new wrapper is safer
-          // than reloading its newly selected iframe merely to keep old markup.
-          const oldShell = shell;
-          stage?.remove();
-          oldShell.classList.remove('mc-shell', 'mc-shell-page'); shell = null; stage = null; mount(media);
-        } else {
-          initialNodes.forEach((node) => { if (node.isConnected) node.remove(); });
-          shell.prepend(host); baseHost = host; host.classList.add('mc-media-host'); initialNodes = [host];
-        }
-      }
-    }
-    const key = contextKey(info);
-    learning.poll(media, key);
-    const isAd = !!media.state?.ad || !!media.closest?.('.jw-flag-ads,[data-ad]');
-    // JW and lazy iframe players can require their own first play click to
-    // obtain a source. A transparent gesture layer must not consume that
-    // initialization click and call play() on an empty video instead.
-    const surface = stage?.querySelector('.mc-gesture-surface');
-    const gestureReady = !isAd && Number.isFinite(media.duration) && media.duration > 0 && media.readyState >= 1;
-    if (surface) { const hideSurface = !gestureReady || !locked && (!media.frame || media.state?.nativeGestures === true); if (surface.hidden !== hideSurface) surface.hidden = hideSurface; }
-    if (!gestureReady) { down = null; stopHold(); }
-    if (restoringServer) return; // Không dùng thời gian/ended của server cũ để tự chuyển.
-    let tickOpts = {};
-    if (skipPrefsStore && SharedPlayer.filmKeyFromContext) {
-      const fk = SharedPlayer.filmKeyFromContext({ film: info.film, slug: info.slug, url: info.url });
-      if (fk) {
-        const outroRem = skipPrefsStore.getOutroRemaining(fk);
-        const sp = skipPrefsStore.get(fk);
-        if (outroRem !== null) {
-          tickOpts = { autoNextRemaining: outroRem, autoNextEnabled: sp.autoSkipOutro };
-        }
-      }
-    }
-    machine.tick({ currentTime: media.currentTime, duration: media.duration, paused: media.paused || autoSuppressed, ended: media.ended && !autoSuppressed,
-      ad: isAd }, key, transitionTarget || info.next, tickOpts);
-    if (!machine.busy && machine.state.phase !== 'error') {
-      const left = media.duration - media.currentTime;
-      const nextVisible = !!info.next && Number.isFinite(media.duration) && media.duration > 0 && left <= 180 && left >= 0;
-      const introVisible = media.currentTime < learning.introEnd() - 5 && media.duration >= 600;
-      const shouldHide = isAd || !nextVisible && !introVisible;
-      const nextKind = nextVisible ? 'next' : 'intro';
-      const bar = shouldHide || customUI?.active ? null : (media.closest?.('.jwplayer,.art-video-player')?.querySelector('.jw-controlbar,.art-bottom') || getDocument().querySelector('.jw-controlbar,.art-bottom'));
-      const bottomPx = Math.max(64, bar ? bar.offsetHeight + 4 : 0) + 'px';
-      const keyStr = `${shouldHide ? 1 : 0}|${nextKind}|${bottomPx}`;
-      if (keyStr !== lastActionKey) {
-        lastActionKey = keyStr;
-        action.hidden = shouldHide;
-        action.dataset.action = nextKind;
-        action.innerHTML = (nextVisible ? 'Tập tiếp theo ' + icons.next : 'Bỏ qua giới thiệu ' + icons.forward);
-        action.style.bottom = bottomPx;
-      }
-    }
-  }
-  // Server click được website thực hiện, controller chỉ giữ tiến độ sau khi
-  // player mới sẵn sàng và thời lượng tương thích. Mirror sau chuyển tập được
-  // chuyển tiếp vào nút thật trong iframe cùng origin.
-  let restoringServer = null;
-  const providerSignature = (value) => [value?.frame?.src || '', value?.state?.direct ? 'direct' : '', ...(value?.state?.sourceFrames || [])].join('|');
-  document.addEventListener('click', (e) => {
-    if(nativeNavigation?.active)return;
-    const mirror = e.target.closest?.('[data-mc-server-key]');
-    if (currentFrame && mirror) { e.preventDefault(); e.stopImmediatePropagation(); }
-    const choice = mirror ? { key: mirror.dataset.mcServerKey } : players.serverChoices(document).find((item) => item.node === e.target || item.node.contains(e.target));
-    if (!choice || !media || !activePage()) return;
-    // History owns the saved target-language position for this explicit
-    // restoration. Let the real site button run without a competing old-time
-    // restore from the controller's independent polling interval.
-    if (choice.node?.dataset.mcHistoryResume === '1' || e.target.closest?.('[data-mc-history-resume="1"]')) return;
-    const current = players.chosenServer(getDocument(), sites.detect(getDocument(), activePage().url), media);
-    if (!retryAction && current?.key === choice.key) return;
-    document.dispatchEvent(new Event('mc-before-server-change'));
-    const pageInfo = activePage();
-    const expected = mirror ? players.serverChoices(getDocument(), sites.detect(getDocument(), pageInfo.url)).find((item) => item.key === choice.key) : choice;
-    const targetLang = sites.translationKey(expected?.label || '');
-    const languageChanged = !!targetLang && !!pageInfo.language && targetLang !== pageInfo.language;
-    const pendingRestore = { position: media.currentTime, duration: media.duration, paused: media.paused !== false, until: Date.now() + 20000,
-      key: choice.key, expected, provider: providerSignature(media), previous: media.state?.mediaId || media.currentSrc || media.src || media,
-      lookupPending: languageChanged && typeof lookupMotchillHistoryProgress === 'function' };
-    restoringServer = pendingRestore;
-    if (pendingRestore.lookupPending) {
-      lookupMotchillHistoryProgress({ ...pageInfo, language: targetLang }).then((stored) => {
-        if (restoringServer !== pendingRestore) return;
-        if (stored?.status === 'found' && stored.value) {
-          pendingRestore.position = stored.value.position;
-          pendingRestore.duration = stored.value.duration;
-        }
-        pendingRestore.lookupPending = false;
-      }).catch(() => { if (restoringServer === pendingRestore) pendingRestore.lookupPending = false; });
-    }
-    machine.cancel(); selectionVersion++; transitionTarget = null; autoSuppressed = false;
-    selectedServerKey = choice.key;
-    const serverButton = mirror || choice.node;
-    retryAction = () => serverButton?.isConnected && serverButton.click();
-    showState({ phase: 'switching', message: 'Đang đổi server…' });
-    if (currentFrame && mirror) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      const selected = players.selectServer(choice.key, getDocument(), sites.detect(getDocument(), activePage().url), true);
-      if (!selected) { restoringServer = null; showState({ phase: 'error', message: 'Không tìm thấy server này cho tập đang xem.' }); }
-    }
-  }, true);
-  setInterval(() => {
-    if (!restoringServer || !media) return;
-    const pending = restoringServer;
-    const identity = media.state?.mediaId || media.currentSrc || media.src || media;
-    if (Date.now() > pending.until) { restoringServer = null; showState({ phase: 'error', message: 'Server chưa sẵn sàng. Hãy thử chọn lại server.' }); return; }
-    if (pending.lookupPending) return;
-    if (identity === pending.previous && providerSignature(media) === pending.provider || media.readyState < 1 || !Number.isFinite(media.duration)) return;
-    const actualMedia = media.frame ? media : { state: bridge.state(), currentSrc: media.currentSrc, src: media.src };
-    if (pending.expected?.source && !players.sourceProven(pending.expected, actualMedia)) return;
-    if (Math.abs(media.duration - pending.duration) <= Math.max(30, pending.duration * .03)) media.currentTime = Math.min(pending.position, Math.max(0, media.duration - 1));
-    if (pending.paused) media.pause();
-    restoringServer = null; retryAction = null; showState({ phase: 'idle' });
-    if (currentFrame) syncOuterControls(getDocument(), activePage());
-  }, 250);
-  addEventListener('popstate', () => { if (currentFrame) location.reload(); });
-  addEventListener('pagehide', event => { machine.cancel(); stopHold();if(!event.persisted){customUI?.dispose();fullscreenManager?.dispose();} });
-  const guardPreparedPlayback = (e) => {
-    if (window.top === window) return;
-    const isHiddenPrepared = bridge.managed && bridge.role === 'prepared' || bridge.parentPresented === false;
-    if (!isHiddenPrepared) return;
-    const video = e?.target?.tagName === 'VIDEO' ? e.target : sites.findVideo();
-    if (!video) return;
-    if (!video.muted) video.muted = true;
-    if (bridge.role === 'prepared' && video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0 && !video.paused) video.pause();
-  };
-  for (const event of ['play', 'playing', 'volumechange', 'loadedmetadata', 'loadeddata', 'canplay', 'timeupdate']) document.addEventListener(event, guardPreparedPlayback, true);
-  document.addEventListener('mc-player-role', event=>{
-    guardPreparedPlayback(event);
-    if(customUI?.nativeRoot || customUI?.localPresentation?.()){const video=sites.findVideo();if(video)customUI.enhanceLocal(video);else customUI.clearLocal?.();}
-  });
-  document.addEventListener('mc-reveal-controls', () => {
-    const video = sites.findVideo();
-    const host = video?.closest('.jwplayer,#player-wrap,.art-video-player') || video;
-    if (!host) return;
-    // Reveal existing controls through movement; never synthesize a play/pause
-    // click on an iframe's native player as a substitute for a first tap.
-    host.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-    host.classList.remove('jw-flag-user-inactive', 'idle');
-    if (host.matches('.art-video-player')) { host.classList.add('art-control-show'); host.classList.remove('art-hide-cursor'); }
-  });
-  document.addEventListener('mc-fullscreen-request', () => { if (window.top === window) toggleFullscreen(); });
-  document.addEventListener('click', (e) => {
-    if (window.top === window || !bridge.requestFullscreen || bridge.role === 'prepared') return;
-    if (!e.target.closest?.('.jw-icon-fullscreen,[data-plyr="fullscreen"],.vjs-fullscreen-control,#player-wrap #controls #fs-btn,.art-control-fullscreen,#rp-player .item-max,#rp-player .item-min')) return;
-    e.preventDefault(); e.stopImmediatePropagation(); bridge.requestFullscreen();
-  }, true);
-  if(typeof createMotchillNextProviderNavigation==='function' && window.top===window)nativeNavigation=createMotchillNextProviderNavigation(sites,bridge,players,fullscreenManager,{poll:(value,key)=>{media=value;learning.poll(value,key);customUI?.update(value,nativeNavigation.shell,activePage());}});
-  setInterval(poll, 250);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poll, { once: true }); else poll();
-  return { poll, machine,get activeMachine(){return nativeNavigation?.active?nativeNavigation.machine:machine;},bridge, players, transitionTo, switchTarget, goNext, getDocument,
-    get page() { return activePage(); }, get media() { return nativeNavigation?.active?nativeNavigation.media:media; }, get shell() { return nativeNavigation?.active?nativeNavigation.shell:shell; } };
-}
-
-
-// ---- lib/next-provider-navigation.js ----
-// Keep the observed Next episode contract and engine behind the shared custom
-// UI. This controller owns navigation and the stable parent fullscreen host.
-function createMotchillNextProviderNavigation(sites,bridge,players,fullscreen,hooks={}){
-  let active=false,shell=null,currentMedia=null,identity='',override=null,disposed=false,lastURL='';
-  let buttonClasses=null;
-  let rollback=null,clicked=null,transferring=false,recovering=null;
-  const state=()=>sites.nextProviderState();
-  const page=()=>sites.read();
-  const skipPrefsStore=typeof SharedPlayer!=='undefined' && SharedPlayer.createSkipPreferences?SharedPlayer.createSkipPreferences(window):null;
-  const key=()=>{const source=state();return [location.href,source?.frame.src,source?.episode.id,source && bridge.getFrame(source.frame)?.state.mediaId].join('|');};
-  const ready=remote=>remote?.state?.customCapable===true && remote.state.nativeEnhanced===true && remote.readyState>=2 && remote.duration>0 && !remote.state.ad && !remote.state.error;
-  // HAVE_METADATA during seek/buffering is not a different media resource.
-  // Keep readiness as the prepare gate; identity/ad/fatal checks own validity
-  // while start-zero and resume wait for their actual acknowledgements.
-  const current=candidate=>candidate.frame.isConnected && candidate.frame.src===candidate.src && bridge.getFrame(candidate.frame)===candidate.remote
-    && candidate.remote.state.customCapable===true && candidate.remote.state.nativeEnhanced===true && !candidate.remote.state.ad && !candidate.remote.state.error
-    && !!candidate.mediaId && candidate.remote.state.mediaId===candidate.mediaId;
-  const wait=(check,signal)=>new Promise((resolve,reject)=>{
-    let timer;const finish=(fn,value)=>{clearInterval(timer);signal.removeEventListener('abort',abort);fn(value);};
-    const abort=()=>finish(reject,Object.assign(new Error('Đã hủy chuyển nguồn'),{name:'AbortError'}));
-    const tick=()=>{if(signal.aborted)return abort();try{bridge.poll();const value=check();if(value)finish(resolve,value);}catch(error){finish(reject,error);}};
-    signal.addEventListener('abort',abort,{once:true});timer=setInterval(tick,100);tick();
-  });
-  function report(value){
-    if(!clicked?.isConnected)return;
-    if(['switching','refreshing'].includes(value.phase)){clicked.disabled=true;clicked.textContent='Đang chuyển…';}
-    else if(value.phase==='error'){clicked.disabled=false;clicked.textContent='Chưa đổi được nguồn · Thử lại';}
-    else {clicked.disabled=false;clicked.textContent=clicked.dataset.mcNativeLabel || '';}
-  }
-  const machine=createMotchillEpisodeMachine({onState:report,
-    async prepare(target,{signal}){
-      const original=state(),sourcePage=page(),route=sites.route(target.url,sites.families.NEXT),targetURL=sites.url(target.url);
-      if(!original || !sourcePage || !shell?.isConnected || targetURL?.origin!==location.origin || route?.slug!==sourcePage.slug)throw new Error('Đường dẫn tập không hợp lệ');
-      const choices=original.data.movie.episodes.filter(ep=>ep && ep.slug===route.episode && ep.type==='m3u8');
-      let server=target.server || original.episode.server;
-      if(target.serverKey){const choice=players.serverChoices().find(item=>item.key===target.serverKey);if(!choice)throw new Error('Không tìm thấy server');server=choice.label;}
-      if(target.language && sites.translationKey(server)!==target.language){const matches=[...new Set(choices.filter(ep=>sites.translationKey(ep.server)===target.language).map(ep=>ep.server))];if(matches.length!==1)throw new Error('Hãy chọn đúng server cho bản dịch');server=matches[0];}
-      const matches=choices.filter(ep=>ep.server===server);if(matches.length!==1)throw new Error('Chưa có tập trên server đang chọn');
-      const episode=matches[0],src=new URL('/embed/'+episode.id,original.source).href;
-      if(!sites.knownEmbedPage(src))throw new Error('Nguồn nhúng chưa cấp quyền');
-      if(target.intent==='server' && !target.historySelection && sites.translationKey(server)!==sourcePage.language){
-        // Native server buttons and the translation component must apply the
-        // same saved-target policy, before warming or replacing any resource.
-        document.dispatchEvent(new Event('mc-before-server-change'));
-        const before=key(),media=currentMedia,mediaId=media?.state?.mediaId;
-        const stored=await lookupMotchillHistoryProgress({...sourcePage,...target,server,language:sites.translationKey(server),episodeKey:sites.episodeKey(route.episode)},{signal});
-        if(signal.aborted || key()!==before || currentMedia!==media || media?.state?.mediaId!==mediaId || state()?.episode.id!==original.episode.id)throw new Error('Nguồn đã đổi trong lúc đọc lịch sử');
-        if(!['found','missing','unavailable'].includes(stored.status))throw new Error('Chưa đọc được lịch sử bản dịch. Hãy thử lại');
-        if(stored.status==='found')target.resume=stored.value;
-      }
-      const frame=document.createElement('iframe');frame.className=original.frame.className+' mc-native-prepared';frame.title='Chuẩn bị nguồn phim';
-      frame.dataset.mcManaged='provider';frame.dataset.mcRole='prepared';frame.allow='autoplay; fullscreen; picture-in-picture; encrypted-media';frame.allowFullscreen=true;
-      frame.referrerPolicy=original.frame.referrerPolicy || 'strict-origin-when-cross-origin';frame.src=src;shell.append(frame);
-      const candidate={frame,src,episode,target,sourceKey:key(),remote:null,activated:false};
-      const abort=()=>{if(!candidate.activated)frame.remove();};signal.addEventListener('abort',abort,{once:true});
-      try{await wait(()=>{
-        if(key()!==candidate.sourceKey)throw new Error('Trang đã đổi nguồn');
-        const remote=bridge.getFrame(frame);if(remote?.state?.error)throw new Error('Nguồn tập bị lỗi');
-        if(!ready(remote) || remote.state.role!=='prepared')return false;
-        candidate.remote=remote;candidate.mediaId=remote.state.mediaId;remote.muted=true;remote.pause();return true;
-      },signal);return candidate;}catch(error){frame.remove();throw error;}finally{signal.removeEventListener('abort',abort);}
-    },
-    async activate(candidate,_target,{signal}){
-      if(!current(candidate) || key()!==candidate.sourceKey)throw new Error('Nguồn chuẩn bị đã đổi');
-      const persistent=!!(currentMedia?.state.localPresentation && currentMedia?.state.nativeEnhanced && currentMedia?.state.playlist);
-      rollback={media:currentMedia,muted:!!currentMedia?.muted,paused:!!currentMedia && currentMedia.paused!==false,persistent};
-      // The visible mobile engine loads/seeks/confirms this playlist during
-      // commit. Starting the disposable iframe first triggers the provider's
-      // captured native resume handler and can undo seek-zero. Keep this
-      // descriptor paused/silent; never claim that it has started at zero.
-      if(persistent)return {deferred:'persistent'};
-      bridge.setRole(candidate.frame,'current');candidate.remote.command('start-zero');
-      // The child verifies seek-zero and its first actual Play before setting
-      // startedAtZero. A delayed parent poll may observe >3s; requiring that
-      // transient position again loses a valid acknowledgement on Android.
-      await wait(()=>{if(!current(candidate))throw new Error('Nguồn không còn sẵn sàng');return candidate.remote.state.startedAtZero && !candidate.remote.paused;},signal);
-      const resume=candidate.target.resume;
-      if(resume && ['server','translation'].includes(candidate.target.intent) && Number.isFinite(resume.position) && resume.position>=0 && Number.isFinite(resume.duration) && Math.abs(resume.duration-candidate.remote.duration)<=Math.max(30,candidate.remote.duration*.03)){
-        const position=Math.min(resume.position,candidate.remote.duration-1);candidate.remote.currentTime=position;
-        await wait(()=>{if(!current(candidate))throw new Error('Nguồn đã thay đổi');return Math.abs(candidate.remote.currentTime-position)<3;},signal);
-      }
-      return {playing:true,startedAt:0};
-    },
-    async commit(candidate,target,result,operation){
-      if(operation.signal.aborted || !operation.isCurrent() || !current(candidate) || key()!==candidate.sourceKey)throw new Error('Tác vụ không còn hiện hành');
-      const old=state()?.frame;if(!old)throw new Error('Khung cũ đã đổi');
-      if(result?.deferred==='persistent'){
-        const original=currentMedia,previousFile=original?.state.playlist?.file,provider=candidate.remote.state.provider,playlist=candidate.remote.state.playlist;
-        if(!original?.state.localPresentation || !original.state.nativeEnhanced || !previousFile || !playlist || !provider || provider.movieId!==original.state.provider?.movieId || provider.season!==original.state.provider?.season || provider.id!==String(candidate.episode.id) || provider.server!==candidate.episode.server)throw new Error('Nguồn không cùng phim/mùa/server');
-        document.dispatchEvent(new Event('mc-before-server-change'));
-        // History must not bind a new media URL to the previous route during
-        // an asynchronous engine load. The same visible document stays full.
-        transferring=true;old.dataset.mcManaged='provider';bridge.setRole(old,'current');old.dataset.mcRole='prepared';
-        const resume=target.resume,compatible=resume && ['server','translation'].includes(target.intent) && Number.isFinite(resume.position) && Number.isFinite(resume.duration) && Math.abs(resume.duration-candidate.remote.duration)<=Math.max(30,candidate.remote.duration*.03);
-        try{
-          await original.replaceMedia({playlist,provider,position:compatible?resume.position:0,paused:['server','translation'].includes(target.intent) && !!rollback?.paused,muted:rollback?.muted ?? false,volume:Number.isFinite(original.volume)?original.volume:1},operation.signal);
-          if(operation.signal.aborted || !operation.isCurrent() || old.src!==original.session.src)throw Object.assign(new Error('Đã hủy chuyển tập'),{name:'AbortError'});
-          const route=sites.route(target.url,sites.families.NEXT);
-          old.dataset.mcProviderSource=old.src;old.dataset.mcProviderPath=route.path;old.dataset.mcProviderId=String(candidate.episode.id);old.dataset.mcProviderFile=playlist.file;
-          History.prototype[target.pop?'replaceState':'pushState'].call(history,{...history.state,mcNativeEpisode:true},'',target.url);
-          // This controller has already confirmed its seek (zero or resume).
-          // Only an explicit history-card selection hands that seek to history.
-          old.dataset.mcRole='current';old.dataset.mcStartZero=target.historySelection?'0':'1';currentMedia=original;
-          candidate.remote.pause();candidate.remote.muted=true;candidate.frame.remove();candidate.activated=true;
-          try{sessionStorage.setItem('active-server-'+state().data.movie.slug,candidate.episode.server);sessionStorage.setItem('active-server-type','m3u8');}catch{/* storage disabled */}
-          const info=page();document.title=info.title+' · '+info.episode;document.dispatchEvent(new CustomEvent('mc-episode-changed',{detail:info}));
-          syncButtons();rollback=null;override=null;identity=key();lastURL=location.href;bridge.poll();hooks.poll?.(currentMedia,identity);return {confirmed:true};
-        }catch(error){
-          // Reveal a rolled-back resource only after its actual playlist is
-          // confirmed. An unknown/late result stays isolated from history.
-          recovering={frame:old,remote:original,file:previousFile};
-          if(original.state.playlist?.file===previousFile && !original.state.changing){old.dataset.mcRole='current';recovering=null;}
-          throw error;
-        }finally{transferring=false;}
-      }
-      document.dispatchEvent(new Event('mc-before-server-change'));rollback?.media?.pause();
-      bridge.setRole(old,'prepared');old.dataset.mcRole='prepared';old.hidden=true;old.style.display='none';
-      candidate.frame.classList.remove('mc-native-prepared');candidate.frame.dataset.mcRole='current';candidate.frame.dataset.mcStartZero=target.historySelection?'0':'1';candidate.frame.title='Trình phát phim';candidate.activated=true;
-      bridge.setRole(candidate.frame,'current');
-      currentMedia=candidate.remote;currentMedia.muted=rollback?.muted ?? false;
-      // Keep Pause for an explicit server change; Next starts the new episode.
-      if(['server','translation'].includes(target.intent) && rollback?.paused)currentMedia.pause();
-      History.prototype[target.pop?'replaceState':'pushState'].call(history,{...history.state,mcNativeEpisode:true},'',target.url);if(old.dataset.mcManaged==='provider')old.remove();else{old.dataset.mcManaged='provider';old.dataset.mcNativeRetired='1';}
-      try{sessionStorage.setItem('active-server-'+state().data.movie.slug,candidate.episode.server);sessionStorage.setItem('active-server-type','m3u8');}catch{/* storage disabled */}
-      const info=page();document.title=info.title+' · '+info.episode;document.dispatchEvent(new CustomEvent('mc-episode-changed',{detail:info}));
-      syncButtons();
-      rollback=null;override=null;identity=key();lastURL=location.href;
-      // Publish the new visible frame and episode context immediately.
-      bridge.poll();
-      hooks.poll?.(currentMedia,identity);
-    },
-    // A persistent child owns its rollback, including Pause/audio. Parent
-    // commands here could unmute or resume an unconfirmed intermediate source.
-    rollback(){if(rollback?.media && !rollback.persistent){rollback.media.muted=rollback.muted;if(!rollback.paused)rollback.media.play()?.catch(()=>{});}rollback=null;},
-    discard(candidate){if(!candidate.activated){try{if(candidate.remote){candidate.remote.muted=true;candidate.remote.pause();}}catch{/* ignore */}candidate.frame.remove();}},
-  },{commitTimeoutMs:45000,activateInCommit:true});
-  const style=document.createElement('style');style.dataset.mcNativeNavigation='1';style.textContent='.mc-native-prepared{position:fixed!important;left:-10000px!important;top:0!important;width:640px!important;height:360px!important;opacity:0!important;pointer-events:none!important}.player-frame-stable:fullscreen{width:100vw!important;height:100vh!important;padding:0!important;background:#000}';
-  function syncButtons(){
-    const current=state(),nodes=sites.nextProviderButtons();if(!current || !nodes.length)return;
-    const label=node=>node.dataset.mcNativeLabel || node.textContent.trim();
-    if(!buttonClasses){const selected=nodes.find(node=>label(node)===current.episode.server),other=nodes.filter(node=>label(node)!==current.episode.server);if(selected && other.length && other.every(node=>node.className===other[0].className) && selected.className!==other[0].className)buttonClasses={active:selected.className,idle:other[0].className};}
-    for(const node of nodes){const selected=label(node)===current.episode.server;node.setAttribute('aria-pressed',String(selected));if(buttonClasses)node.className=selected?buttonClasses.active:buttonClasses.idle;}
-  }
-  function poll(){
-    if(transferring)return true;
-    // The result message can arrive before the parent's next state heartbeat.
-    // Restore history eligibility only when the old resource is confirmed,
-    // including recovery that finishes after the outer operation was aborted.
-    if(recovering){
-      const {frame,remote,file}=recovering;
-      if(!frame.isConnected || frame.src!==remote.session.src)recovering=null;
-      else if(remote.state.playlist?.file===file && !remote.state.changing){frame.dataset.mcRole='current';recovering=null;}
-    }
-    const source=state();if(!source){if(active){machine.cancel();identity='';active=false;}return false;}
-    active=true;shell=source.frame.parentElement;if(!style.isConnected)(document.head || document.documentElement).append(style);
-    const newKey=key();
-    const sameEpisode=identity && identity.split('|').slice(0,3).join('|')===newKey.split('|').slice(0,3).join('|');
-    const keepError=!!sameEpisode && machine.state.phase==='error';
-    if(identity && identity!==newKey && !keepError){machine.cancel();override=null;}
-    if(!keepError)identity=newKey;
-    lastURL=location.href;syncButtons();
-    currentMedia=bridge.getFrame(source.frame) || null;
-    if(currentMedia)hooks.poll?.(currentMedia,newKey);
-    if(!machine.busy && (!keepError || currentMedia?.ended)){
-      const info=page(),target=override || info?.next;
-      let tickOpts={};
-      if(skipPrefsStore && info && SharedPlayer.filmKeyFromContext){
-        const fk=SharedPlayer.filmKeyFromContext({film:info.film,slug:info.slug,url:info.url});
-        if(fk){const outroRem=skipPrefsStore.getOutroRemaining(fk),sp=skipPrefsStore.get(fk);if(outroRem!==null)tickOpts={autoNextRemaining:outroRem,autoNextEnabled:sp.autoSkipOutro};}
-      }
-      machine.tick({currentTime:currentMedia?.currentTime,duration:currentMedia?.duration,paused:currentMedia?.paused!==false,ended:currentMedia?.ended,ad:currentMedia?.state.ad},keepError?identity:newKey,target,tickOpts);
-    }
-    return true;
-  }
-  async function transitionTo(target,reason='manual'){
-    if(!state() || machine.busy)return false;
-    override={...target,intent:target.intent || reason};machine.reset(key(),override);
-    const success=await machine.go(reason);override=null;return success;
-  }
-  function goNext(reason='manual'){if(!machine.busy)clicked=null;const info=page();return info?.next?transitionTo(info.next,reason):Promise.resolve(false);}
-  function toggleFullscreen(){return shell?fullscreen.toggle(shell):Promise.resolve('unavailable');}
-  document.addEventListener('click',event=>{
-    const source=state();if(!source || !active)return;
-    const button=sites.nextProviderButtons().find(node=>node===event.target || node.contains(event.target));
-    if(button){
-      event.preventDefault();event.stopImmediatePropagation();const server=button.dataset.mcNativeLabel || button.textContent.trim();
-      if(server===source.episode.server || machine.busy)return;
-      clicked=button;button.dataset.mcNativeLabel=server;
-      const historySelection=button.dataset.mcHistoryResume==='1';
-      // History's pending-selection flow has deliberately detached its old
-      // watcher; it restores the verified saved target after this commit.
-      transitionTo({...page(),server,historySelection,resume:historySelection?null:{position:currentMedia?.currentTime,duration:currentMedia?.duration},language:sites.translationKey(server),intent:'server'},'server');return;
-    }
-    const link=event.target.closest?.('a[href]');if(!link || link.closest('.mh-continue') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button!==0 || link.target==='_blank')return;
-    const target=sites.url(link.href),route=target && sites.route(target.href,sites.families.NEXT),info=page();
-    if(target?.origin!==location.origin || route?.slug!==info.slug || route.episode===source.episode.slug)return;
-    event.preventDefault();event.stopImmediatePropagation();transitionTo({url:target.href,server:source.episode.server,language:info.language},'manual');
-  },true);
-  addEventListener('message',event=>{if(active && ['NEXT_EPISODE','CHANGE_EPISODE'].includes(event.data?.type)){event.stopImmediatePropagation();}},true);
-  addEventListener('popstate',event=>{
-    if(!active || !lastURL)return;
-    const destination=location.href,before=sites.route(lastURL,sites.families.NEXT),after=sites.route(destination,sites.families.NEXT);
-    if(!before || !after || before.slug!==after.slug)return;
-    event.stopImmediatePropagation();machine.cancel();override=null;
-    History.prototype.replaceState.call(history,history.state,'',lastURL);
-    const current=state();if(current)transitionTo({url:destination,server:current.episode.server,language:sites.translationKey(current.episode.server),pop:true},'pop');
-  },true);
-  addEventListener('pagehide',event=>{machine.cancel();if(!event.persisted){disposed=true;style.remove();}});
-  return {poll,goNext,transitionTo,toggleFullscreen,machine,get active(){return active && !disposed;},get shell(){return shell;},get media(){return currentMedia;}};
-}
-
-
-// ---- lib/translations.js ----
-// A single per-film translation component below server controls. Source parsing
-// belongs to sites.js; transition/fullscreen/source refresh belongs to controller.
-function startMotchillTranslations(sites, controller, options = {}) {
-  if (window.top !== window) return null;
-  const labels = Object.freeze({ vietsub: 'Vietsub', 'long-tieng': 'Lồng tiếng', 'thuyet-minh': 'Thuyết minh' });
-  let component = null;
-  let generation = 0;
-  let busy = false;
-  let signature = '';
-  let destroyed = false;
-  const pendingLookups = new Set();
-  const style = document.createElement('style');
-  style.dataset.mcTranslationStyle = '1';
-  style.textContent = '.mc-translations{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;padding:10px 12px;border:1px solid #444;border-radius:7px;background:#181818;color:#eee;font:14px/1.4 sans-serif}.mc-translations button{padding:8px 12px;min-height:38px;border:1px solid #777;border-radius:6px;background:#303030;color:#fff;font:inherit;cursor:pointer}.mc-translations button:disabled{opacity:.6;cursor:wait}.mc-translation-status{flex-basis:100%;font-size:13px}.mc-translations[hidden]{display:none!important}';
-  // Provider identity comes from the actual server label after removing only
-  // its translation and the generic Server prefix, never from DOM position.
-  const provider = (label) => sites.normalize(label).replace(/(?:^|-)(?:vietsub|phu-de|long-tieng|thuyet-minh)(?=-|$)/g, '-')
-    .replace(/^server-/, '').replace(/^-+|-+$/g, '');
-  function snapshot() {
-    const doc = controller.getDocument?.() || document;
-    const page = controller.page;
-    if (!page?.episodeKey || !labels[page.language]) return null;
-    const detail = sites.readDetail(doc, page.url);
-    if (!detail || !sites.sameFilm(page, detail)) return null;
-    const variants = new Map();
-    for (const ep of detail.episodes || []) {
-      if (!labels[ep.language] || ep.language === page.language) continue;
-      const target = sites.url(ep.url, page.url);
-      if (!target || target.origin !== location.origin || !sites.route(target.href, page.family)) continue;
-      const list = variants.get(ep.language) || [];
-      list.push({ ...ep, url: target.href }); variants.set(ep.language, list);
-    }
-    const choices = controller.players?.serverChoices(doc, page.family, controller.media) || [];
-    const selected = choices.filter((choice) => choice.selected || choice.matchesMedia);
-    const current = controller.players?.chosenServer?.(doc, page.family, controller.media)
-      || (selected.length === 1 ? selected[0] : null);
-    const serverVariants = new Map();
-    for (const server of choices) {
-      const language = sites.translationKey(server.label);
-      if (!language || language === page.language) continue;
-      const list = serverVariants.get(language) || [];
-      // A language selected by an actual server button uses the same real route
-      // plus its explicit server identity, not a fabricated alternate route.
-      list.push({ url: page.url, path: page.path, episode: page.episode,
-        episodeKey: page.episodeKey, language, serverKey: server.key, provider: provider(server.label) });
-      serverVariants.set(language, list);
-    }
-    for (const [language, entries] of serverVariants) variants.set(language, [...entries, ...(variants.get(language) || [])]);
-    return { page, doc, variants, currentProvider: current ? provider(current.label) : '' };
-  }
-  function lookupProgress(target) {
-    if (destroyed) return Promise.resolve({ status: 'cancelled' });
-    return lookupMotchillHistoryProgress(target, { ...options, pending: pendingLookups });
-  }
-
-  function message(text) {
-    if (!component) return;
-    let status = component.querySelector('.mc-translation-status');
-    if (!status) { status = document.createElement('div'); status.className = 'mc-translation-status'; status.setAttribute('role', 'status'); component.append(status); }
-    status.textContent = text;
-  }
-  async function select(language) {
-    if (destroyed || busy) return false;
-    if ((controller.activeMachine || controller.machine)?.busy) { message('Đang chuyển tập, vui lòng đợi player sẵn sàng.'); return false; }
-    const state = snapshot();
-    if (!state || language === state.page.language || !state.variants.has(language)) return false;
-    const entries = state.variants.get(language);
-    const matching = entries.filter((ep) => ep.episodeKey === state.page.episodeKey);
-    const episode = (state.currentProvider && matching.find((ep) => ep.serverKey && ep.provider === state.currentProvider))
-      || matching.find((ep) => ep.serverKey) || matching[0];
-    if (!episode) { message(`Bản ${labels[language]} chưa có ${state.page.episode || 'tập đang xem'}.`); return false; }
-    const epoch = generation;
-    const oldUrl = state.page.url;
-    const fallback = { position: Number(controller.media?.currentTime) || 0, duration: Number(controller.media?.duration) || 0 };
-    const target = { ...state.page, ...episode, language };
-    busy = true;
-    component?.querySelectorAll('button').forEach((button) => { button.disabled = true; });
-    message(`Đang chuyển sang ${labels[language]}…`);
-    document.dispatchEvent(new Event('mc-before-server-change'));
-    try {
-      const stored = await lookupProgress(target);
-      if (epoch !== generation || controller.page?.url !== oldUrl || controller.page?.episodeKey !== state.page.episodeKey) return false;
-      if ((controller.activeMachine || controller.machine)?.busy) { message('Đang chuyển tập, vui lòng đợi player sẵn sàng.'); return false; }
-      if (!['found', 'missing', 'unavailable'].includes(stored.status)) {
-        if (stored.status !== 'cancelled') message('Chưa đọc được lịch sử của bản dịch. Hãy bấm bản dịch để thử lại; vẫn giữ tập đang xem.');
-        return false;
-      }
-      const resume = stored.status === 'found' ? stored.value : fallback;
-      const changed = await controller.switchTarget(target, { reason: 'translation', resume, serverKey: episode.serverKey });
-      if (epoch === generation) message(changed ? `Đã chuyển sang ${labels[language]}.` : `Không chuyển được sang ${labels[language]}. Bạn có thể thử lại.`);
-      return !!changed;
-    } catch (_) {
-      if (epoch === generation) message(`Không chuyển được sang ${labels[language]}. Bạn có thể thử lại.`);
-      return false;
-    } finally {
-      if (epoch === generation) { busy = false; signature = ''; render(); }
-    }
-  }
-  function render() {
-    if (destroyed) return;
-    // Tampermonkey document-start can run before <html> exists. Keep the
-    // controller alive; DOMContentLoaded/polling will mount after parsing.
-    const styleHost=document.head || document.documentElement;
-    if (!styleHost) return;
-    if (!style.isConnected) styleHost.append(style);
-    const state = snapshot();
-    const anchor = controller.players?.serverContainer(document);
-    const key = state ? [state.page.url, state.page.language, state.currentProvider,
-      ...[...state.variants].map(([lang, eps]) => lang + ':' + eps.map((ep) => [ep.url, ep.serverKey || ''].join('@')).join(','))].join('|') : '';
-    if (!state?.variants.size || !anchor?.isConnected) {
-      if (component) { component.remove(); component = null; generation++; busy = false; }
-      signature = ''; return;
-    }
-    if (signature && key !== signature) { generation++; busy = false; }
-    if (!component) {
-      component = document.createElement('section'); component.className = 'mc-translations'; component.setAttribute('aria-label', 'Chuyển bản dịch');
-    }
-    if (component.previousElementSibling !== anchor) anchor.after(component);
-    if (key === signature) return;
-    signature = key;
-    const existingMessage = component.querySelector('.mc-translation-status')?.textContent || '';
-    component.replaceChildren();
-    const title = document.createElement('span'); title.textContent = 'Chuyển bản dịch:'; component.append(title);
-    for (const language of Object.keys(labels)) {
-      if (!state.variants.has(language)) continue;
-      const button = document.createElement('button'); button.type = 'button'; button.textContent = labels[language]; button.disabled = busy;
-      button.dataset.language = language; button.addEventListener('click', () => select(language)); component.append(button);
-    }
-    if (existingMessage) message(existingMessage);
-  }
-  const pageChanged = () => { generation++; busy = false; signature = ''; render(); };
-  document.addEventListener('mc-episode-changed', pageChanged);
-  document.addEventListener('mc-player-controls-updated', render);
-  addEventListener('popstate', pageChanged);
-  const interval = setInterval(render, 1000);
-  if (document.documentElement) render();
-  else document.addEventListener('DOMContentLoaded', render, { once: true });
-  return { render, select, snapshot, lookupProgress, destroy() {
-    destroyed = true; generation++; busy = false;
-    clearInterval(interval);
-    document.removeEventListener('DOMContentLoaded', render);
-    document.removeEventListener('mc-episode-changed', pageChanged);
-    document.removeEventListener('mc-player-controls-updated', render);
-    removeEventListener('popstate', pageChanged);
-    for (const cancel of [...pendingLookups]) cancel();
-    component?.remove(); style.remove();
-  } };
-}
-
-
-// ---- lib/custom-player.js ----
-// Site orchestration stays in player-controller. SharedPlayer owns all custom
-// controls; remote commands still cross the existing authenticated MC bridge.
-function createMotchillCustomPlayer(sites,bridge,hooks){
-  if(typeof SharedPlayer==='undefined')return null;
-  const pageWin=typeof unsafeWindow==='undefined'?window:unsafeWindow;
-  const nativeContract=video=>video.matches('#video') && video.closest('#player-wrap')?.querySelector('#controls #fs-btn') ? video.closest('#player-wrap'):false;
-  // #video_mask is a loading poster: the provider removes it on JW ready.
-  // Only persistent layout nodes identify this native controls contract.
-  const enhancementRoot=()=>document.querySelector('#rp-player:has(.main-player > #player):has(#video_eps):has(#player_top)');
-  const candidate=()=>SharedPlayer.playerCandidate(window,pageWin,{nativeContract});
-  let mounted=null,probe=null,probeSource='',guardOff=null,disposed=false,observer=null,rootObserver=null;
-  let localFullscreen=null,localRoot=null,persistent=null,changing=false,providerIdentity=null,resumeAlias=null,statusPanel=null,preservePause=false;
-  const mobile=()=>window.matchMedia?.('(pointer: coarse)').matches===true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const persistentProvider=()=>window.top!==window && mobile() && !!enhancementRoot() && candidate()?.kind==='jw' && typeof candidate()?.api.load==='function';
-  const presentationRoot=found=>found?SharedPlayer.mediaPresentationRoot(window,found.video,enhancementRoot() || found.root || document.body):null;
-  const localPresentation=()=>{if(window.top===window || !mobile() || bridge.managed)return false;const found=candidate();return !!found && !!presentationRoot(found);};
-  const waiting=new Map();
-  let storage;try{storage=window.localStorage;}catch{/* storage disabled */}
-  const audioPreferences=SharedPlayer.audioPreferenceStore(storage,'media-userscripts:motchill:audio:v1');
-  function guardedFrames(){
-    // These extra slots receive status UI only. They do not authorize a new
-    // origin, open a bridge session or infer an engine from the server label.
-    const slots=[...document.querySelectorAll('#player iframe,#videoFrame,#player-wrapper iframe,#embed-player,.player-ratio iframe,.watch-player-viewport iframe,iframe.watch-player-embed,.mc-player-stage>iframe')]
-      .filter(frame=>frame.tagName==='IFRAME' && sites.visible(frame) && !sites.isPrepared(frame) && sites.url(frame.getAttribute('src')));
-    const providerFrame=sites.nextProviderState?.()?.frame;
-    return [...new Set([...sites.playerFrames(),...slots,...(providerFrame?[providerFrame]:[])])];
-  }
-  function prepareFrames(){
-    if(disposed || window.top!==window)return;
-    const frames=guardedFrames();
-    for(const frame of frames){
-      if(waiting.has(frame))continue;
-      const reset=()=>{
-        frame.dataset.mcDisplay='loading';const record=waiting.get(frame);if(!record)return;
-        record.panel?.dispose();const host=frame.parentElement;
-        if(host){
-          if(getComputedStyle(host).position==='static')host.style.position='relative';
-          record.host=host;record.panel=SharedPlayer.loadingPanel(window,host,{onRetry:()=>{if(frame.isConnected){reset();frame.src=frame.src;}}});
-          if(!sites.playerFrames().includes(frame))record.panel.fail('Nguồn phát này chưa được hỗ trợ. Hãy chọn server khác.');
-        }
-      };
-      const error=()=>waiting.get(frame)?.panel?.fail('Chưa tải được nguồn phim. Hãy thử lại hoặc đổi server.');
-      const record={panel:null,host:null,reset,error,src:frame.src};waiting.set(frame,record);frame.addEventListener('load',reset);frame.addEventListener('error',error);reset();
-    }
-    for(const [frame,record] of waiting){
-      if(!frame.isConnected || sites.isPrepared(frame) || !frames.includes(frame)){record.panel?.dispose();frame.removeEventListener('load',record.reset);frame.removeEventListener('error',record.error);waiting.delete(frame);}
-      else if(frame.src!==record.src || frame.parentElement!==record.host){record.src=frame.src;record.reset();}
-    }
-  }
-  function guard(){
-    if(disposed || !document.documentElement)return;
-    if(guardOff)return;
-    // Only known engine contracts are hidden. Ad/challenge UI is independent.
-    guardOff=SharedPlayer.playerStartupGuard(window);
-    const style=document.createElement('style');style.dataset.mcCustomGuard='1';
-    style.textContent='iframe[data-mc-display="loading"],html[data-mc-custom-owner] #player iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #videoFrame:not([data-mc-display="custom"]),html[data-mc-custom-owner] #player-wrapper iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #embed-player:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-ratio iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .watch-player-viewport iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .mc-player-stage>iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-frame-stable>iframe:not([data-mc-display="custom"]){opacity:0!important;pointer-events:none!important}html[data-rp-controls-boot] #player-wrap>#controls,html[data-rp-controls-boot] #player-wrap>#play-overlay,html[data-rp-controls-boot] #player-wrap>#spinner,html[data-rp-controls-boot] #player-wrap>#next-overlay,html[data-rp-controls-boot] #player-wrap>#toast,html[data-rp-controls-boot] #rp-player .custom-control,html[data-rp-controls-boot] #rp-player #player_top,html[data-rp-controls-boot] #rp-player #video_eps,html[data-rp-controls-boot] #rp-player #video_pop,html[data-rp-controls-boot] #rp-player #video_mask{display:none!important;pointer-events:none!important}';
-    (document.head || document.documentElement).append(style);
-    if(window.top===window){document.documentElement.dataset.mcCustomOwner='1';observer=new MutationObserver(prepareFrames);observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['src','data-mc-role']});prepareFrames();}
-  }
-  if(!document.documentElement){rootObserver=new MutationObserver(()=>{if(document.documentElement){rootObserver.disconnect();guard();}});rootObserver.observe(document,{childList:true});}
-  function detach(){mounted?.ui.dispose();mounted?.player.dispose?.();mounted=null;if(probe && !candidate()){probe.dispose();probe=null;probeSource='';}}
-  function clearLocalPresentation(){detach();statusPanel?.dispose();statusPanel=null;if(localRoot){delete localRoot.dataset.mcLocalFsRoot;localRoot=null;}}
-  function localState(video){
-    const found=candidate();
-    const fingerprint=found?SharedPlayer.playerFingerprint(found):'';
-    if(probe && (!found || probe.video!==found.video || probe.api!==found.api || probeSource!==fingerprint)){probe.dispose();probe=null;}
-    if(found && !probe){probe=SharedPlayer.attachPlayer(found,{canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(found.video)});probeSource=fingerprint;}
-    const own=found?.video===video,state=own?probe.state():null;
-    const transfer=own && !!enhancementRoot() && found.kind==='jw' && typeof found.api.load==='function';
-    const localPres=own && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role!=='prepared';
-    const provider=providerIdentity || (transfer && pageWin.episode && {id:String(pageWin.episode.id),movieId:String(pageWin.episode.movieId),server:pageWin.episode.server,season:pageWin.episode.season_number});
-    return {nativeEnhanced:!!own && !!enhancementRoot(),customCapable:!!own,localPresentation:localPres,playlist:transfer && state?.ready?SharedPlayer.mediaPlaylist(found.api.getPlaylistItem?.()):null,provider,changing,tracks:own?SharedPlayer.playerTracks(found):{},adBreaks:own && state?.ready && !state.ad?SharedPlayer.readPlayerAdBreaks(found):[],...(state?{ad:state.ad,initializable:state.initializable===true,load:state.load,...probe.audio()}: {})};
-  }
-  function commandTrack(video,group,id){const found=candidate(),state=localState(video);return !changing && state.customCapable && !state.ad && !video.error && video.readyState>=1 && found?.video===video && SharedPlayer.selectPlayerTrack(found,group,id);}
-  function playAudible(video){const state=localState(video);return !changing && state.customCapable && !state.ad && probe?.video===video && probe.command('play-audible');}
-  function initializePlayAudible(video){const state=localState(video);return !changing && state.customCapable && !state.ad && bridge.role!=='prepared' && !sites.isPrepared(video) && probe?.video===video && probe.command('initialize-play-audible');}
-  function setMute(video,value){const state=localState(video);return !changing && state.customCapable && !state.ad && probe?.video===video && probe.command('mute',value);}
-  function restoreAudio(video,value){const state=localState(video);return !changing && state.customCapable && !state.ad && bridge.role!=='prepared' && !sites.isPrepared(video) && probe?.video===video && probe.command('restore-audio',value);}
-  function enhanceLocal(video){
-    guard();
-    const found=candidate();
-    if(localPresentation() && found?.video===video && bridge.parentContext && bridge.parentPresented && bridge.role!=='prepared'){
-      const root=presentationRoot(found);
-      if(root){
-        if(localRoot && localRoot!==root)delete localRoot.dataset.mcLocalFsRoot;
-        localRoot=root;
-        if(root.dataset.mcLocalFsRoot!=='1')root.dataset.mcLocalFsRoot='1';
-        if(!localFullscreen)localFullscreen=SharedPlayer.fullscreenController(window,{onChange:()=>mounted?.ui.update()});
-        const style=document.querySelector('[data-mc-local-fullscreen]') || document.createElement('style');
-        if(!style.isConnected){style.dataset.mcLocalFullscreen='1';style.textContent='#rp-player:fullscreen{width:100vw!important;height:100vh!important;margin:0!important;background:#000}#rp-player:fullscreen>.main-player,#rp-player:fullscreen>.main-player>#player{width:100%!important;height:100%!important;position:absolute!important;inset:0!important}[data-mc-local-fs-root="1"]:fullscreen{width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;background:#000!important}[data-mc-local-fs-root="1"]:fullscreen video{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important}[data-mc-local-fs-root="1"].jwplayer:fullscreen .jw-wrapper,[data-mc-local-fs-root="1"].jwplayer:fullscreen .jw-media{width:100%!important;height:100%!important;position:absolute!important;inset:0!important}';document.documentElement.append(style);}
-        update(video,root,bridge.parentContext);
-        const state=mounted?.player.state();
-        if(state && !state.ready && !state.initializable){
-          if(!statusPanel)statusPanel=SharedPlayer.loadingPanel(window,root,{onRetry:()=>{const current=candidate();if(!current || current.video.closest('.jw-flag-ads,[data-ad]'))return;if(current.kind==='jw'){const item=SharedPlayer.mediaPlaylist(current.api.getPlaylistItem?.());if(item){current.api.setMute(false);current.api.load(item);current.api.play(true)?.catch?.(()=>{});}}else{current.video.load?.();current.video.play?.()?.catch?.(()=>{});}}});
-          if(state.failed)statusPanel.fail();
-          statusPanel.update(state.load);
-        }else{statusPanel?.dispose();statusPanel=null;}
-        return true;
-      }
-    }
-    clearLocalPresentation();
-    return !!enhancementRoot() && found?.video===video;
-  }
-  function replaceMedia(video,value,signal){
-    const found=candidate(),provider=value?.provider,playlist=SharedPlayer.mediaPlaylist(value?.playlist);
-    const original=providerIdentity || pageWin.episode && {movieId:String(pageWin.episode.movieId),season:pageWin.episode.season_number};
-    if(!persistentProvider() || found?.video!==video || !playlist || !provider || !/^[1-9]\d*$/.test(provider.id) || provider.movieId!==original?.movieId || provider.season!==original?.season || !sites.translationKey(provider.server))return Promise.reject(new Error('Không xác minh được tập mới'));
-    // This provider captures resumeData once at ready. Reusing its engine must
-    // not save episode 3 into episode 2's native key, including onunload's
-    // bracket assignment. Only that captured key is redirected; other storage
-    // and our separate GM history keep their original identity and contents.
-    if(!resumeAlias){
-      try{
-        const descriptor=Object.getOwnPropertyDescriptor(pageWin,'localStorage'),target=pageWin.localStorage;
-        if(!descriptor?.configurable || !/^[1-9]\d*$/.test(String(pageWin.episode?.id)))throw new Error('Không thể giữ định danh tiến độ');
-        const initial='PlayerPosition-'+pageWin.episode.id,active=()=>providerIdentity?'PlayerPosition-'+providerIdentity.id:initial;
-        const get=key=>String(key)===initial?changing?null:target.getItem(active()):target.getItem(key);
-        const set=(key,text)=>{if(String(key)!==initial)target.setItem(key,text);else if(!changing)target.setItem(active(),text);};
-        const remove=key=>{if(String(key)!==initial)target.removeItem(key);else if(!changing)target.removeItem(active());};
-        const proxy=new Proxy(target,{get(object,key){if(key==='getItem')return get;if(key==='setItem')return set;if(key==='removeItem')return remove;if(key===initial)return get(key);const result=Reflect.get(object,key,object);return typeof result==='function'?result.bind(object):result;},set(object,key,text){if(key===initial){set(key,text);return true;}return Reflect.set(object,key,text,object);},deleteProperty(object,key){if(key===initial){remove(key);return true;}return Reflect.deleteProperty(object,key);}});
-        const getter=()=>proxy;Object.defineProperty(pageWin,'localStorage',{...descriptor,get:getter});resumeAlias={descriptor,getter};
-      }catch(error){return Promise.reject(error);}
-    }
-    // A fresh source can have empty played ranges after its muted warmup.
-    // Keep the caller's Pause across UI remounts instead of treating that as
-    // permission for the new controls to autoplay. Explicit Play still works.
-    const wasPaused=found.video.paused===true;
-    preservePause=value.paused===true;
-    if(!persistent)persistent=SharedPlayer.persistentMediaSession(window,{candidate,onPending:value=>{changing=value;},onIdentity:identity=>{providerIdentity=identity;}});
-    const root=enhancementRoot(),panel=SharedPlayer.loadingPanel(window,root,{});
-    return persistent.replace(playlist,{signal,identity:provider,position:value.position,paused:value.paused,muted:value.muted,volume:value.volume}).catch(error=>{preservePause=wasPaused || signal?.aborted===true;throw error;}).finally(()=>panel.dispose());
-  }
-  function update(media,root,page){
-    if(disposed)return false;
-    guard();prepareFrames();
-    const local=!media?.frame && candidate(),remote=media?.frame && media.state?.customCapable===true;
-    if(remote && media.state.localPresentation===true){
-      detach();media.frame.dataset.mcDisplay='custom';const record=waiting.get(media.frame);record?.panel?.dispose();if(record)record.panel=null;return true;
-    }
-    if(!root?.isConnected || !media || !(remote || local?.video===media)) {detach();return false;}
-    const signature=remote?[media.session?.token,media.frame.src,media.state.mediaId].join('|'):SharedPlayer.playerFingerprint(local);
-    if(mounted && (mounted.media!==media || mounted.root!==root || mounted.signature!==signature || !mounted.ui.shell.isConnected || local && (mounted.player.api!==local.api || mounted.player.nativeRoot!==local.root)))detach();
-    if(!mounted){
-      let player;
-      if(remote){
-        const current=()=>media.isConnected && media.state?.customCapable===true && bridge.getFrame(media.frame)===media && signature===[media.session?.token,media.frame.src,media.state.mediaId].join('|');
-        const state=()=>{const value=media.state || {},ad=value.ad===true,duration=media.duration,time=media.currentTime;
-          const ready=current() && !ad && !value.error && Number.isFinite(duration) && duration>0 && Number.isFinite(time) && media.readyState>=1;
-          const initializable=current() && !ad && !value.error && !ready && value.initializable===true;
-          return {kind:'remote',failed:!!value.error,initializable,ready,ad,time,duration,rate:media.playbackRate,paused:media.paused,ended:media.ended,played:value.played===true,load:SharedPlayer.validLoadMetrics(value.load)?value.load:null};};
-        const command=(action,value)=>{
-          const currentState=state();
-          if(action==='initialize-play-audible')return currentState.initializable ? media.command('initialize-play-audible') : false;
-          if(!currentState.ready)return false;
-          switch(action){
-            case 'seek':if(!Number.isFinite(value))return false;media.currentTime=Math.max(0,Math.min(value,media.duration-.25));break;
-            case 'rate':if(!Number.isFinite(value) || value<.25 || value>4)return false;media.playbackRate=value;break;
-            case 'mute':if(typeof value!=='boolean')return false;media.muted=value;break;
-            case 'play':media.play();break;
-            case 'play-audible':return media.command('play-audible');
-            case 'restore-audio':return media.command('restore-audio',value);
-            case 'pause':media.pause();break;
-            default:return false;
-          }return true;
-        };
-        player={root,video:media,state,command,audio:()=>({muted:media.muted,volume:media.volume}),bounds:()=>root.getBoundingClientRect(),fingerprint:()=>[media.session?.token,media.frame.src,media.state.mediaId].join('|'),adBreaks:()=>Array.isArray(media.state?.adBreaks)?media.state.adBreaks:[],tracks:()=>media.state?.tracks || {},selectTrack(group,id){if(!state().ready || !['quality','audio','captions'].includes(group) || !Number.isInteger(id) || !media.state?.tracks?.[group]?.some(item=>item.id===id))return false;media.command('track-'+group,id);return true;}};
-      }else{
-        // The bridge probe owns loading telemetry/tuning for this media. A
-        // second monitor on the presentation would capture an already-tuned
-        // value as its "native" config and undo the other monitor's rollback.
-        localState(local.video);
-        player=SharedPlayer.attachPlayer(local,{monitorLoad:false,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(local.video)});player.nativeRoot=local.root;player.root=root;
-        const mediaState=player.state;
-        player.state=()=>{const value={...mediaState(),load:probe?.video===local.video && probe.api===local.api?probe.state().load:null};return changing?{...value,ready:false,initializable:false}:value;};
-      }
-      const ui=SharedPlayer.customPlayerControls(window,player,{autoPlay:true,nextTimeoutMs:localPresentation() || remote && media.state.nativeEnhanced?45000:undefined,
-        canAutoPlay:()=>!changing && !preservePause,
-        audioPreferences,canRestoreAudio:()=>!changing && bridge.role!=='prepared' && bridge.parentPresented && !sites.isPrepared(media) && media.state?.role!=='prepared',
-        introSeconds:()=>localPresentation()?bridge.parentContext?.introSeconds ?? 90:hooks.introSeconds(),onIntro:()=>localPresentation()?bridge.requestIntro():hooks.onIntro(),onNext:()=>localPresentation()?bridge.requestNext():Promise.resolve(hooks.onNext()).then(ok=>ok===true || ok==='navigating'?'navigating':ok==='error'?'error':'missing'),
-        isFullscreen:()=>localPresentation()?document.fullscreenElement===root:hooks.isFullscreen(),onFullscreen:()=>localPresentation()?localFullscreen.toggle(root):hooks.onFullscreen()});
-      mounted={media,root,signature,player,ui};
-    }
-    mounted.ui.setContext({url:page.url,film:page.film,slug:page.slug,episodeID:page.episodeKey,lane:page.language,server:localPresentation()?page.server:hooks.serverKey(),next:page.next});
-    if(remote){
-      const record=waiting.get(media.frame),currentState=mounted.player.state(),ready=(currentState.ready || currentState.initializable) && !mounted.ui.shell.hidden;
-      if(ready){media.frame.dataset.mcDisplay='custom';record?.panel?.dispose();if(record)record.panel=null;}
-      else{if(media.frame.dataset.mcDisplay==='custom')record?.reset();if(currentState.failed)record?.panel?.fail();record?.panel?.update(currentState.load);}
-    }
-    return true;
-  }
-  return {guard,enhanceLocal,clearLocal:clearLocalPresentation,localPresentation,replaceMedia,get nativeRoot(){return enhancementRoot();},localState,commandTrack,playAudible,initializePlayAudible,setMute,restoreAudio,update,get active(){return !!mounted;},refresh(){mounted?.ui.update();},dispose(){disposed=true;clearLocalPresentation();persistent?.dispose();localFullscreen?.dispose();probe?.dispose();probe=null;observer?.disconnect();rootObserver?.disconnect();for(const [frame,record] of waiting){record.panel?.dispose();frame.removeEventListener('load',record.reset);frame.removeEventListener('error',record.error);}waiting.clear();guardOff?.();document.querySelector('[data-mc-custom-guard]')?.remove();document.querySelector('[data-mc-local-fullscreen]')?.remove();delete document.documentElement.dataset.mcCustomOwner;}};
-}
-
-// END MOTCHILL SITES
-
-  const sites = createMotchillSites();
-  const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
-  if(window.parent!==window || sites.route(location.href) || /^\/(?:xem-phim|phim|tap-phim|phim-le|play)\//.test(location.pathname))SharedPlayer.observeHlsOwners(pageWin);
-  MediaSiteOwner.runFamily(window,{family:'motchill',feature:'gestures',isSiteURL:value=>{const parsed=sites.url(value);return !!parsed && sites.isMotchill(parsed.hostname);},isFrameURL:value=>sites.knownEmbedPage(value),isFrameOrigin:value=>{const parsed=sites.url(value);return !!parsed && sites.embedHosts.has(parsed.hostname);}},()=>{
-  sites.runWhenAllowed(() => {
-  const controller = startMotchillPlayerController(sites);
-  startMotchillTranslations(sites, controller);
-  // END MOTCHILL ENTRY
-  });
-});
 })();

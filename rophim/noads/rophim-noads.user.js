@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RoPhim — Chặn quảng cáo
 // @namespace    rophim-userscripts.local
-// @version      0.4.32
+// @version      1.0.0
 // @author       zic
 // @description  Chặn quảng cáo cho trang xem RoPhim.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/rophim
@@ -11,20 +11,33 @@
 // @include      /^https:\/\/(?:[a-z0-9-]+\.)*[a-z0-9-]*rophim[a-z0-9-]*(?:\.[a-z0-9-]+)+(?::\d+)?\//
 // @match        https://player.phimapi.com/player/*
 // @match        https://api.clubc.org/embed/*
-// @match        https://api.rophim10.ink/embed/*
 // @match        https://dora.nobitayeuxuka.xyz/temp*
+// @match        https://api.rophim10.ink/embed/*
+// @match        https://drive.vrss.stream/drive/*
 // @run-at       document-start
 // @grant        unsafeWindow
 // ==/UserScript==
 
 (() => {
   // rophim/lib/core.js
-  var FRAME_ORIGINS = /* @__PURE__ */ new Set(["https://player.phimapi.com", "https://api.clubc.org", "https://dora.nobitayeuxuka.xyz", "https://api.rophim10.ink"]);
+  var FRAME_PROVIDERS = [
+    { origin: "https://player.phimapi.com", match: "https://player.phimapi.com/player/*" },
+    { origin: "https://api.clubc.org", match: "https://api.clubc.org/embed/*" },
+    { origin: "https://dora.nobitayeuxuka.xyz", match: "https://dora.nobitayeuxuka.xyz/temp*" },
+    {
+      origin: "https://api.rophim10.ink",
+      match: "https://api.rophim10.ink/embed/*",
+      path: /^\/embed\/[1-9]\d*\/?$/
+    },
+    { origin: "https://drive.vrss.stream", match: "https://drive.vrss.stream/drive/*", path: /^\/drive\// }
+  ];
+  var FRAME_ORIGINS = new Set(FRAME_PROVIDERS.map(({ origin }) => origin));
   var ROPHIM_HOST = /(^|\.)[a-z\d-]*rophim[a-z\d-]*(?:\.[a-z\d-]+)+$/i;
   function isFrameURL(value) {
     const url = safeURL(value);
     if (!url) return false;
-    if (FRAME_ORIGINS.has(url.origin)) return url.origin !== "https://api.rophim10.ink" || /^\/embed\/[1-9]\d*\/?$/.test(url.pathname);
+    const provider = FRAME_PROVIDERS.find(({ origin }) => origin === url.origin);
+    if (provider) return !provider.path || provider.path.test(url.pathname);
     return ROPHIM_HOST.test(url.hostname) && /^\/embed\/\d+\/[1-9]\d*\/?$/.test(url.pathname);
   }
   function isFrameOrigin(value) {
@@ -46,7 +59,6 @@
   }
   var normalize = (value) => String(value || "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
   var bounded = (value, max = 200) => String(value || "").slice(0, max);
-  var token = (win) => Array.from(win.crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(16).padStart(8, "0")).join("");
   function diagnostic(doc, feature, state) {
     const node = doc.documentElement;
     if (node) node.dataset["rp" + feature[0].toUpperCase() + feature.slice(1)] = bounded(state, 160);
@@ -54,52 +66,526 @@
   function watchDOM(win, callback) {
     let timer = 0;
     const schedule = () => {
-      if (!timer) timer = win.setTimeout(() => {
-        timer = 0;
-        callback();
-      }, 100);
+      if (!timer)
+        timer = win.setTimeout(() => {
+          timer = 0;
+          callback();
+        }, 100);
     };
     const observer = new win.MutationObserver((records) => {
-      if (records.some((r) => !r.target.closest?.("[data-rp-ui]") && !(r.type === "attributes" && r.attributeName?.startsWith("data-rp")))) schedule();
+      if (records.some(
+        (r) => !r.target.closest?.("[data-rp-ui]") && !(r.type === "attributes" && r.attributeName?.startsWith("data-rp"))
+      ))
+        schedule();
     });
-    observer.observe(win.document, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "class", "data-panel"] });
+    observer.observe(win.document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["src", "class", "data-panel"]
+    });
     return () => {
       observer.disconnect();
       win.clearTimeout(timer);
     };
   }
-  function storageAPI(win) {
+
+  // rophim/lib/identity.js
+  var identityText = (value) => normalize(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
+  function laneKey(value) {
+    const text = identityText(value);
+    if (["subtitle", "vietsub", "phu de", "vs"].includes(text)) return "subtitle";
+    if (["dubbed", "long tieng"].includes(text)) return "dubbed";
+    if (["voiceover", "thuyet minh", "tm"].includes(text)) return "voiceover";
+    return text;
+  }
+  function episodeKey(value) {
+    const text = identityText(value);
+    if (/^(full|tap full|trailer)$/.test(text)) return text === "trailer" ? "trailer" : "full";
+    const number = text.match(/^(?:(?:tap|episode|ep) )?(\d+)(?: (\d+))?$/);
+    return number ? String(Number(number[1])) + (number[2] ? "." + Number(number[2]) : "") : text;
+  }
+  function movieIdentity(movie = {}) {
+    const type = movie.type === "movie" ? "movie" : movie.type === "series" ? "tv" : "";
     return {
-      get: (k, d) => typeof GM_getValue === "function" ? GM_getValue(k, d) : d,
-      set: (k, v) => {
-        if (typeof GM_setValue !== "function") throw new Error("Thi\u1EBFu quy\u1EC1n l\u01B0u userscript");
-        GM_setValue(k, v);
-      },
-      keys: () => typeof GM_listValues === "function" ? GM_listValues() : [],
-      remove: (k) => {
-        if (typeof GM_deleteValue === "function") GM_deleteValue(k);
-      }
+      originalTitle: bounded(movie.origin_name || movie.originalTitle || ""),
+      year: /^(19|20)\d{2}$/.test(String(movie.publish_year || movie.year)) ? String(movie.publish_year || movie.year) : "",
+      mediaType: type,
+      externalImdb: /^tt\d+$/.test(movie.imdb_id || "") ? movie.imdb_id : "",
+      externalTmdb: type && /^\d+$/.test(String(movie.tmdb_id || "")) ? type + ":" + movie.tmdb_id : "",
+      poster: bounded(movie.thumbnail || movie.poster || "", 2048)
     };
   }
+
+  // rophim/lib/sites/adapter.js
+  var WATCH_PREFIX = "/xem-phim/";
+  function siteAutoNext(win) {
+    try {
+      return win.localStorage.getItem("autoNextEpisode") === "true";
+    } catch {
+      return false;
+    }
+  }
+  var defineAdapter = (spec) => Object.freeze({
+    pageLoads: false,
+    autoNext: siteAutoNext,
+    isWatch: (url) => url.pathname.startsWith(WATCH_PREFIX),
+    filmSlug: (url) => url.pathname.slice(WATCH_PREFIX.length).replace(/\.\d+$/, "").replace(/-tap-\d+$/, ""),
+    ...spec
+  });
+
+  // rophim/lib/sites/inertia.js
+  var WATCH = /^\/phim\/([^/]+)\/(tap-[^/]+|full)\/?$/i;
+  var PLAYER = ".art-video-player";
+  function readProps(doc) {
+    try {
+      const { component, props } = JSON.parse(
+        doc.querySelector('script[data-page][type="application/json"]').textContent
+      );
+      return component === "Movies/Watch" && props.movie?.slug && Array.isArray(props.episodes) ? props : null;
+    } catch {
+      return null;
+    }
+  }
+  var slugOf = (url) => url.pathname.match(WATCH)?.[2];
+  var episodeURL = (url, slug, server) => {
+    const target = new URL(url.pathname.replace(/[^/]+\/?$/, slug), url);
+    if (server) target.searchParams.set("server", server);
+    return target.href;
+  };
+  var inertia = defineAdapter({
+    kind: "inertia",
+    pageLoads: true,
+    autoNext: () => true,
+    // The site has no such switch.
+    isWatch: (url) => WATCH.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH)[1],
+    detect({ data, url }) {
+      const props = readProps(data);
+      const episode = props?.episodes.find((entry) => entry.slug === slugOf(url));
+      if (!episode || props.movie.slug !== inertia.filmSlug(url)) return null;
+      return { url, movie: props.movie, episodes: props.episodes, episode, server: serverOf(url, props), player: PLAYER };
+    },
+    playerBox: ({ player }, doc) => doc.querySelector(player)?.closest("section"),
+    context: ({ kind, url, movie, episode, server }) => ({
+      source: kind,
+      movie: bounded(movie.slug),
+      movieID: String(movie.id),
+      title: bounded(movie.name),
+      episode: bounded(episode.name),
+      episodeID: String(episode.id),
+      season: movie.name.match(/phần\s*(\d+)/i)?.[1] || "1",
+      lane: bounded(server.name),
+      server: bounded(server.slug),
+      url: episodeURL(url, episode.slug, server.slug),
+      ...movieIdentity({
+        origin_name: movie.original_name,
+        year: movie.release_year,
+        poster: movie.poster_url
+      })
+    }),
+    async nextURL({ url, episodes, episode, server }) {
+      const number = (entry) => Number(episodeKey(entry.name));
+      const next = episodes.filter((entry) => number(entry) === number(episode) + 1);
+      return next.length === 1 ? episodeURL(url, next[0].slug, server.slug) : null;
+    },
+    async findEpisode(row, { site }) {
+      if (laneKey(row.lane) !== laneKey(site.server.name)) return null;
+      const matches = site.episodes.filter((entry) => episodeKey(entry.name) === episodeKey(row.episode));
+      return matches.length === 1 ? { url: episodeURL(site.url, matches[0].slug, site.server.slug), lane: site.server.name } : null;
+    }
+  });
+  function serverOf(url, { episode, movie, keyServers }) {
+    const slug = url.searchParams.get("server") || episode?.server_slug || "";
+    const listed = (Array.isArray(keyServers) ? keyServers : []).find((entry) => entry?.slug === slug);
+    return { slug, name: listed?.name || slug.replace(/-/g, " ") || movie.language || "" };
+  }
+
+  // rophim/lib/sites/legacy-panels.js
+  var episodeLinks = (doc, lane) => [...doc.querySelectorAll(`.btn-episode.chapter${lane}`)];
+  var linksTo = (target) => (link) => safeURL(link.getAttribute("href"), target.href)?.pathname === target.pathname;
+  var panelName = (lane) => lane === "tm" ? "thuyetminh" : "vietsub";
+  var panels = (doc) => [...doc.querySelectorAll(".server-picker[data-panel]")];
+  function setCookie(doc, name, value) {
+    for (const path of ["/", "/xem-phim"]) doc.cookie = `${name}=${value}; path=${path}; SameSite=Lax`;
+  }
+  var legacyPanels = defineAdapter({
+    kind: "legacy-panels",
+    detect({ doc, url, transition }) {
+      const frame = doc.querySelector("iframe#player.player-iframe");
+      const hasServers = panels(doc).some((panel) => panel.querySelector("[data-server][data-value]"));
+      if (!frame || !hasServers || !doc.querySelector(".btn-episode.chaptervs,.btn-episode.chaptertm")) return null;
+      const preferences = transition?.frameSrc === frame.src ? { preferences: transition.preferences } : {};
+      return { frame, url, ...preferences };
+    },
+    context: readContext,
+    async nextURL(site, context, win) {
+      const links = episodeLinks(win.document, context.lane === "tm" ? "tm" : "vs");
+      let index = links.findIndex(linksTo(site.url));
+      if (index < 0) index = links.findIndex((link) => link.classList.contains("on-air"));
+      const url = index >= 0 && safeURL(links[index + 1]?.getAttribute("href"), site.url);
+      return url && url.origin === site.url.origin ? url.href : null;
+    },
+    async findEpisode(row, { context, doc, url, win }) {
+      const lane = laneKey(row.lane);
+      if (String(context.season || "1") !== String(row.season || "1")) return null;
+      if (!["subtitle", "voiceover"].includes(lane)) return null;
+      const name = (link) => link.querySelector(".v-title,.info")?.textContent.trim() || link.textContent.trim();
+      const matches = episodeLinks(doc, lane === "voiceover" ? "tm" : "vs").filter(
+        (link) => episodeKey(name(link)) === episodeKey(row.episode)
+      );
+      const target = matches.length === 1 ? safeURL(matches[0].getAttribute("href"), url) : null;
+      return target?.origin === win.location.origin ? { url: target.href, lane } : null;
+    },
+    keepSelection({ parsed, nextSite, current, target }) {
+      if (![...parsed.querySelectorAll(".btn-episode.on-air")].some(linksTo(target))) return "unavailable";
+      if (!episodeLinks(parsed, current.lane === "tm" ? "tm" : "vs").some(linksTo(target))) return "missing";
+      nextSite.preferences = { selectedVidTypeRophim: current.lane, selectedServerRophim: current.server };
+      const panel = panels(parsed).find((node) => node.dataset.panel === panelName(current.lane));
+      const server = [...panel?.querySelectorAll("[data-server][data-value]") || []].find(
+        (node) => node.dataset.server === current.server
+      );
+      if (!server || !isFrameURL(server.dataset.value)) return "unavailable";
+      nextSite.frame.src = server.dataset.value;
+      return null;
+    },
+    syncControls({ doc, parsed, target }) {
+      for (const source of panels(parsed)) {
+        const live = panels(doc).find((panel) => panel.dataset.panel === source.dataset.panel);
+        const buttons = [...live?.querySelectorAll("[data-server]") || []];
+        for (const button of source.querySelectorAll("[data-server]")) {
+          const match = buttons.find((node) => node.dataset.server === button.dataset.server);
+          if (!match) continue;
+          if (button.dataset.value && isFrameURL(button.dataset.value)) match.dataset.value = button.dataset.value;
+          const href = safeURL(button.getAttribute("href"), target.href);
+          if (href?.origin === target.origin && legacyPanels.isWatch(href))
+            match.setAttribute("href", href.pathname + href.search);
+        }
+      }
+    },
+    isOtherLane: (link, { lane }) => link.classList.contains("chaptertm") && lane !== "tm" || link.classList.contains("chaptervs") && lane !== "vs",
+    rememberLane(doc, { lane, server }) {
+      if (server) setCookie(doc, "selectedServerRophim", encodeURIComponent(server));
+      setCookie(doc, "selectedVidTypeRophim", lane === "tm" || laneKey(lane) === "voiceover" ? "tm" : "vs");
+    }
+  });
+  function parseCookies(raw) {
+    const out = {};
+    for (const part of String(raw || "").split(";")) {
+      const eq = part.indexOf("=");
+      if (eq <= 0) continue;
+      const key = part.slice(0, eq).trim();
+      if (!key || Object.hasOwn(out, key)) continue;
+      out[key] = part.slice(eq + 1).trim();
+    }
+    return out;
+  }
+  function readContext(site, doc) {
+    const cookies = site.preferences || parseCookies(doc.cookie);
+    const lane = cookies.selectedVidTypeRophim === "tm" ? "tm" : "vs";
+    const links = [...doc.querySelectorAll(lane === "tm" ? ".chaptertm" : ".chaptervs")];
+    const active = links.find((n) => safeURL(n.getAttribute("href"), site.url)?.pathname === site.url.pathname) || links.find((n) => n.classList.contains("on-air"));
+    const panel = doc.querySelector(`.server-picker[data-panel="${lane === "tm" ? "thuyetminh" : "vietsub"}"]`);
+    if (!active || !panel) return null;
+    const server = site.preferences?.selectedServerRophim || panel.querySelector("[data-server].current")?.dataset.server || "";
+    const title = (doc.querySelector('meta[property="og:title"]')?.content || doc.title).split("|")[0].trim();
+    const movie = site.url.pathname.split("/").at(-1).replace(/-tap-\d+(?:\.[^/]*)?$/, "");
+    const rawTitle = doc.querySelector('meta[property="og:title"]')?.content || doc.title;
+    const original = rawTitle.split("|")[1]?.trim() || "";
+    const episode = bounded(active.querySelector(".v-title,.info")?.textContent?.trim() || active.textContent?.trim());
+    const mediaType = links.length === 1 && /^(?:full|hd|sd|cam|fhd)$/i.test(episode) && !/-tap-\d+(?:\.[^/]*)?$/i.test(site.url.pathname) ? "movie" : "tv";
+    return {
+      source: site.kind,
+      movie,
+      movieID: movie,
+      title: bounded(title.replace(/\s*-\s*Tập\s*\d+.*$/i, "")),
+      episode,
+      episodeID: site.url.pathname,
+      season: title.match(/phần\s*(\d+)/i)?.[1] || "1",
+      lane,
+      server,
+      url: site.url.origin + site.url.pathname,
+      originalTitle: bounded(original.replace(/\s+(?:season|phần)\s*\d+/gi, "").replace(/\s+(?:19|20)\d{2}\s*$/, "")),
+      year: original.match(/\b((?:19|20)\d{2})\s*$/)?.[1] || "",
+      mediaType,
+      externalImdb: "",
+      externalTmdb: "",
+      poster: bounded(doc.querySelector('meta[property="og:image"]')?.content || "", 2048)
+    };
+  }
+
+  // rophim/lib/sites/rsc.js
+  function jsonFragment(text, offset) {
+    const start = text[offset];
+    if (start !== "{" && start !== "[" && start !== '"') return null;
+    let depth = 0, quoted = start === '"', escaped = false;
+    for (let i = offset + (quoted ? 1 : 0); i < Math.min(text.length, offset + 15e5); i++) {
+      const c = text[i];
+      if (quoted) {
+        if (escaped) escaped = false;
+        else if (c === "\\") escaped = true;
+        else if (c === '"') {
+          quoted = false;
+          if (start === '"') {
+            try {
+              return JSON.parse(text.slice(offset, i + 1));
+            } catch {
+              return null;
+            }
+          }
+        }
+      } else if (c === '"') quoted = true;
+      else if (c === "{" || c === "[") depth++;
+      else if (c === "}" || c === "]") {
+        if (--depth === 0) {
+          try {
+            return JSON.parse(text.slice(offset, i + 1));
+          } catch {
+            return null;
+          }
+        }
+      }
+    }
+    return null;
+  }
+  var rscCache = /* @__PURE__ */ new WeakMap();
+  function rscTexts(doc, page = {}) {
+    const inline = [];
+    for (const script of doc.querySelectorAll("script:not([src])")) {
+      const raw = script.textContent || "";
+      if (!raw.includes("__next_f.push")) continue;
+      let cached = rscCache.get(script);
+      if (!cached || cached.raw !== raw) {
+        const texts = [...raw.matchAll(/self\.__next_f\.push\(\[1,\s*/g)].map((match) => jsonFragment(raw, match.index + match[0].length)).filter((value) => typeof value === "string");
+        cached = { raw, texts };
+        rscCache.set(script, cached);
+      }
+      inline.push(...cached.texts);
+    }
+    const transitions = [];
+    try {
+      for (const item of (page.__next_f || []).slice(-100))
+        if (Array.isArray(item) && item[0] === 1 && typeof item[1] === "string") transitions.push(item[1]);
+    } catch {
+    }
+    return [inline.join(""), transitions.join("")].filter(Boolean);
+  }
+  function rscValues(doc, page, key) {
+    return rscTexts(doc, page).flatMap(
+      (text) => [...text.matchAll(new RegExp(`"${key}":\\s*(?=\\{)`, "g"))].map((match) => jsonFragment(text, match.index + match[0].length)).filter(Boolean)
+    );
+  }
+  function rscObjects(doc, page) {
+    const isNamed = (value) => value.id && value.slug && value.name;
+    return {
+      episodes: rscValues(doc, page, "episode").filter(isNamed),
+      movies: rscValues(doc, page, "movie").filter(isNamed)
+    };
+  }
+
+  // rophim/lib/sites/next-common.js
+  var MAX_EPISODES = 1e4;
+  var defineNextAdapter = ({ kind, apiPrefix, accepts }) => defineAdapter({
+    kind,
+    detect(input) {
+      const candidate = readCandidate(input);
+      return candidate && accepts(candidate, input.doc) ? candidate : null;
+    },
+    context: readNextContext,
+    async nextURL(site, context, win) {
+      const next = episodeNext(await fetchEpisodes(win, apiPrefix, context), context);
+      return next && isNumeric(next.id) ? episodeURL2(context, next, site.url) : null;
+    },
+    async findEpisode(row, { context, win }) {
+      const matches = (await fetchEpisodes(win, apiPrefix, context)).filter(
+        (entry) => laneKey(laneOf(entry)) === laneKey(row.lane) && String(entry.season_number || 1) === row.season && episodeKey(entry.name) === episodeKey(row.episode)
+      );
+      if (matches.length !== 1 || !isNumeric(matches[0].id)) return null;
+      return { url: episodeURL2(context, matches[0], win.location.href), lane: laneOf(matches[0]) };
+    }
+  });
+  var isNumeric = (value) => /^\d+$/.test(String(value));
+  var laneOf = (entry) => entry.server_type || entry.server;
+  var episodeURL2 = (context, entry, base) => new URL(`/xem-phim/${encodeURIComponent(context.movie)}.${entry.id}`, base).href;
+  async function fetchEpisodes(win, apiPrefix, context) {
+    const response = await win.fetch(`${apiPrefix}/api/v1/episodes/by-idMovie/${encodeURIComponent(context.movieID)}`, {
+      credentials: "same-origin"
+    });
+    if (!response.ok) throw new Error("Kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c danh s\xE1ch t\u1EADp");
+    const data = await response.json();
+    const entries = Array.isArray(data) ? data : data.result;
+    return Array.isArray(entries) && entries.length <= MAX_EPISODES ? entries : [];
+  }
+  function readCandidate({ doc, data: source, url, page, transition }) {
+    const frame = doc.querySelector(".player-ratio iframe#embed-player");
+    if (!frame) return null;
+    const data = transition?.frameSrc === frame.src && transition.episode && transition.movie ? { episodes: [transition.episode], movies: [transition.movie] } : rscObjects(source, page);
+    const routeID = url.pathname.match(/\.(\d+)$/)?.[1];
+    const embedID = safeURL(frame.src)?.pathname.match(/^\/embed\/(\d+)\/?$/)?.[1];
+    const wantedID = routeID || embedID;
+    const episode = data.episodes.filter((e) => wantedID ? String(e.id) === wantedID : e.link === frame.src).at(-1);
+    if (!episode || typeof episode.server !== "string") return null;
+    const isPlaying = episode.type === "embed" && episode.link === frame.src || episode.type === "m3u8" && String(episode.id) === embedID;
+    if (!isPlaying) return null;
+    const slug = url.pathname.slice("/xem-phim/".length).replace(/\.\d+$/, "");
+    const movie = data.movies.findLast((m) => m.slug === slug && typeof m.id === "number");
+    return movie ? { frame, url, episode, movie } : null;
+  }
+  function readNextContext(site) {
+    const { episode: e, movie: m, url } = site;
+    const latest = Array.isArray(m.latestEpisodes) ? m.latestEpisodes : [];
+    const season = e.season_number || latest.find((item) => item.id === e.id)?.season_number || m.partNumber || 1;
+    return {
+      source: site.kind,
+      movie: bounded(m.slug),
+      movieID: String(m.id),
+      title: bounded(m.name),
+      episode: bounded(e.name),
+      episodeID: String(e.id),
+      season: String(season),
+      lane: bounded(e.server_type || e.server),
+      server: bounded(e.server),
+      url: url.origin + url.pathname,
+      ...movieIdentity(m)
+    };
+  }
+  function episodeNext(entries, current) {
+    const season = entries.filter((e) => String(e.season_number || 1) === current.season);
+    const lane = season.filter((e) => laneKey(e.server_type || e.server) === laneKey(current.lane));
+    const order = (e) => Number.isFinite(e.episode_order) ? e.episode_order : /^(?:tập\s*)?\d+(?:\.\d+)?$/i.test(e.name || "") ? Number(e.name.match(/[\d.]+/)[0]) : null;
+    const active = lane.find((e) => String(e.id) === current.episodeID), position = active ? order(active) : null;
+    if (position === null) return null;
+    const positions = season.map(order).filter((value) => value !== null && value > position);
+    if (!positions.length) return null;
+    const nextPosition = Math.min(...positions);
+    const next = lane.filter((e) => order(e) === nextPosition);
+    return next.length === 1 ? next[0] : null;
+  }
+
+  // rophim/lib/sites/next-basic.js
+  var nextBasic = defineNextAdapter({
+    kind: "next-basic",
+    apiPrefix: "/api/baseapi",
+    accepts: ({ frame, episode }, doc) => !!doc.querySelector(".player-frame-stable") && frame.classList.contains("player-frame-content") || Number.isFinite(episode.order_index)
+  });
+
+  // rophim/lib/sites/next-ordered.js
+  var isFull = (name) => /^(?:tập\s*)?full$/i.test(name);
+  var nextOrdered = defineNextAdapter({
+    kind: "next-ordered",
+    apiPrefix: "/baseapi",
+    accepts: ({ episode }) => typeof episode.server_type === "string" && Number.isFinite(episode.season_number) && (Number.isFinite(episode.episode_order) || episode.episode_order === null && isFull(episode.name))
+  });
+
+  // rophim/lib/sites/title-app.js
+  var WATCH2 = /^\/([a-z]{2}(?:-[A-Z]{2})?)\/watch\/([\da-f]{32})\/?$/;
+  var numberOf = (url) => url.searchParams.get("ep") || "1";
+  var episodeURL3 = (url, number) => {
+    const target = new URL(url.pathname, url);
+    target.searchParams.set("ep", number);
+    return target.href;
+  };
+  var readTitle = (doc, page) => rscValues(doc, page, "title").find((title) => Array.isArray(title.episodes) && title.episodes[0]?.episodeNumber);
+  var titleApp = defineAdapter({
+    kind: "title-app",
+    pageLoads: true,
+    autoNext: () => true,
+    // The site has no such switch.
+    isWatch: (url) => WATCH2.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH2)[2],
+    detect({ doc, data, url, page }) {
+      const frame = [...doc.querySelectorAll("iframe[src]")].find((node) => isFrameURL(node.src));
+      const title = frame && readTitle(data, page);
+      const episode = title?.episodes.find((entry) => String(entry.episodeNumber) === numberOf(url));
+      return episode ? { url, frame, movie: title, episode, episodes: title.episodes } : null;
+    },
+    playerBox: ({ frame }) => frame.parentElement,
+    context: ({ kind, url, movie, episode }, doc) => ({
+      source: kind,
+      movie: titleApp.filmSlug(url),
+      movieID: String(movie.id),
+      title: bounded(movie.title),
+      episode: "T\u1EADp " + episode.episodeNumber,
+      episodeID: String(episode.id),
+      season: String(movie.seasonNumber || 1),
+      lane: "Vietsub",
+      // Subtitles are chosen inside the player; the page offers one translation.
+      server: "",
+      url: episodeURL3(url, episode.episodeNumber),
+      ...movieIdentity({
+        type: movie.type === "movie" ? "movie" : "series",
+        origin_name: movie.originalTitle,
+        year: String(movie.releaseDate || "").slice(0, 4),
+        poster: doc.querySelector('meta[property="og:image"]')?.content,
+        tmdb_id: movie.tmdbId
+      })
+    }),
+    async nextURL({ url, episodes, episode }) {
+      const wanted = String(Number(episode.episodeNumber) + 1);
+      const next = episodes.find((entry) => String(entry.episodeNumber) === wanted && entry.hasVideo !== false);
+      return next ? episodeURL3(url, wanted) : null;
+    },
+    async findEpisode(row, { site }) {
+      const match = site.episodes.find((entry) => episodeKey(entry.episodeNumber) === episodeKey(row.episode));
+      return match ? { url: episodeURL3(site.url, match.episodeNumber), lane: row.lane } : null;
+    }
+  });
+
+  // rophim/lib/sites.js
+  var ADAPTERS = [legacyPanels, nextOrdered, nextBasic, inertia, titleApp];
+  function isWatchURL(value) {
+    const url = safeURL(String(value));
+    return !!url && ADAPTERS.some((adapter) => adapter.isWatch(url));
+  }
+  var EPISODE_FIELDS = "id slug name server server_type episode_order order_index season_number type link".split(" ");
+  var MOVIE_FIELDS = "id slug name origin_name originalTitle publish_year year type imdb_id tmdb_id thumbnail poster partNumber".split(
+    " "
+  );
 
   // rophim/lib/advertising-slots.js
   function sponsorDirectories(doc) {
     return [...doc.querySelectorAll(".topics-list.topics-grid")].filter((node) => {
       const headings = [...node.querySelectorAll(".heading-sm,.heading-md,h2,h3")];
       const named = headings.some((heading) => /nhà\s+(?:cái|tài\s+trợ)\s+uy\s+tín/i.test(heading.textContent || ""));
-      return named && !!node.querySelector(".row-topic.adserver,.row-topic-ad,ins[data-revive-id]") && !node.querySelector("video,audio,iframe#embed-player,iframe#player,.server-picker,form,a.row-topic:not(.adserver):not(.row-topic-ad)");
+      return named && !!node.querySelector(".row-topic.adserver,.row-topic-ad,ins[data-revive-id]") && !node.querySelector(
+        "video,audio,iframe#embed-player,iframe#player,.server-picker,form,a.row-topic:not(.adserver):not(.row-topic-ad)"
+      );
     });
   }
 
   // rophim/lib/ads.js
   var AD_RULES = [
     { id: "revive-zone", selector: "ins[data-revive-id][data-z]", proof: () => true },
-    { id: "revive-wrapper", selector: ".adserver,.catfish-bottom,.banner-bottom-double", proof: (n) => !!n.querySelector('ins[data-revive-id],a[rel~="sponsored"]') },
-    { id: "component-banner", selector: ".sspp-area,.is-catfish,.top-middle-banner-offset,.ads-banner,.sspp-modal", proof: (n) => !!n.querySelector('a[rel~="sponsored"],img') },
-    { id: "legacy-sponsored-overlay", selector: "#overlay.heroup1", proof: (n) => !!n.querySelector('a[rel~="sponsored"]') },
-    { id: "legacy-footer", selector: "#footer_fixed_heroes,.hero-sticky-footer-wrapper", proof: (n) => !!n.querySelector('a[rel~="sponsored"]') },
-    { id: "sponsor-card", selector: ".row-topic.adserver", proof: (n) => !!n.querySelector('ins[data-revive-id][data-z],a[rel~="sponsored"]') },
-    { id: "sponsor-directory", selector: ".topics-list.topics-grid", proof: (n) => sponsorDirectories(n.ownerDocument).includes(n) }
+    {
+      id: "revive-wrapper",
+      selector: ".adserver,.catfish-bottom,.banner-bottom-double",
+      proof: (n) => !!n.querySelector('ins[data-revive-id],a[rel~="sponsored"]')
+    },
+    {
+      id: "component-banner",
+      selector: ".sspp-area,.is-catfish,.top-middle-banner-offset,.ads-banner,.sspp-modal",
+      proof: (n) => !!n.querySelector('a[rel~="sponsored"],img')
+    },
+    {
+      id: "legacy-sponsored-overlay",
+      selector: "#overlay.heroup1",
+      proof: (n) => !!n.querySelector('a[rel~="sponsored"]')
+    },
+    {
+      id: "legacy-footer",
+      selector: "#footer_fixed_heroes,.hero-sticky-footer-wrapper",
+      proof: (n) => !!n.querySelector('a[rel~="sponsored"]')
+    },
+    {
+      id: "sponsor-card",
+      selector: ".row-topic.adserver",
+      proof: (n) => !!n.querySelector('ins[data-revive-id][data-z],a[rel~="sponsored"]')
+    },
+    {
+      id: "sponsor-directory",
+      selector: ".topics-list.topics-grid",
+      proof: (n) => sponsorDirectories(n.ownerDocument).includes(n)
+    }
   ];
   var exposeTo = (fn, target) => {
     try {
@@ -110,8 +596,11 @@
   };
   function filterAdCarousel(doc) {
     const changed = /* @__PURE__ */ new Set();
-    for (const node of doc.querySelectorAll("#top_slider .top-slide-main .swiper-slide,#top_slider .top-slide-small .swiper-slide")) {
-      if (!node.querySelector("ins[data-revive-id][data-z]") || node.querySelector("video,audio,iframe#embed-player,iframe#player,form")) continue;
+    for (const node of doc.querySelectorAll(
+      "#top_slider .top-slide-main .swiper-slide,#top_slider .top-slide-small .swiper-slide"
+    )) {
+      if (!node.querySelector("ins[data-revive-id][data-z]") || node.querySelector("video,audio,iframe#embed-player,iframe#player,form"))
+        continue;
       if (node.dataset.rpAdRule !== "sponsored-hero-slide") {
         node.style.setProperty("display", "none", "important");
         node.setAttribute("aria-hidden", "true");
@@ -137,8 +626,9 @@
   function containsPlayback(node) {
     const selector = "video,audio,iframe#embed-player,iframe#player,.player-ratio,.art-video-player,.jwplayer,.server-picker,.btn-episode,form,input,textarea";
     if (node.matches(selector) || node.querySelector(selector)) return true;
-    for (const frame of node.querySelectorAll("iframe[src]")) if (FRAME_ORIGINS.has(safeURL(frame.src)?.origin)) return true;
-    return [...node.querySelectorAll("a[href]")].some((a) => safeURL(a.href)?.pathname.startsWith("/xem-phim/"));
+    for (const frame of node.querySelectorAll("iframe[src]"))
+      if (FRAME_ORIGINS.has(safeURL(frame.src)?.origin)) return true;
+    return [...node.querySelectorAll("a[href]")].some((a) => isWatchURL(a.href));
   }
   function applyAdRules(doc) {
     const applied = /* @__PURE__ */ new Set();
@@ -146,7 +636,8 @@
     for (const rule of AD_RULES) {
       for (const node of doc.querySelectorAll(rule.selector)) {
         if (!rule.proof(node) || containsPlayback(node)) continue;
-        if (node.style.getPropertyValue("display") !== "none" || node.style.getPropertyPriority("display") !== "important") node.style.setProperty("display", "none", "important");
+        if (node.style.getPropertyValue("display") !== "none" || node.style.getPropertyPriority("display") !== "important")
+          node.style.setProperty("display", "none", "important");
         if (node.getAttribute("aria-hidden") !== "true") node.setAttribute("aria-hidden", "true");
         if (node.dataset.rpAdRule !== rule.id) node.dataset.rpAdRule = rule.id;
         applied.add(rule.id);
@@ -193,9 +684,14 @@
       const descriptor = Object.getOwnPropertyDescriptor(page, "jwplayer");
       if (descriptor && (!descriptor.configurable || descriptor.get || descriptor.set)) return false;
       let current = wrap(page.jwplayer);
-      Object.defineProperty(page, "jwplayer", { configurable: true, enumerable: descriptor?.enumerable ?? true, get: exposeTo(() => current, page), set: exposeTo((value) => {
-        current = wrap(value);
-      }, page) });
+      Object.defineProperty(page, "jwplayer", {
+        configurable: true,
+        enumerable: descriptor?.enumerable ?? true,
+        get: exposeTo(() => current, page),
+        set: exposeTo((value) => {
+          current = wrap(value);
+        }, page)
+      });
       return true;
     } catch {
       return false;
@@ -208,7 +704,8 @@
     try {
       proto.click = exposeTo(function(...args) {
         const url = safeURL(this.href, page.location.href);
-        if (this.relList?.contains("sponsored") && this.target === "_blank" && url && url.origin !== page.location.origin) return;
+        if (this.relList?.contains("sponsored") && this.target === "_blank" && url && url.origin !== page.location.origin)
+          return;
         return Reflect.apply(original, this, args);
       }, page);
       return true;
@@ -234,7 +731,11 @@
     const scan = () => {
       if (top) kill();
       const rules = applyAdRules(win.document);
-      diagnostic(win.document, "noads", [...rules, jwHook ? "jw-config-hook" : "jw-hook-unavailable"].join(",") || "unknown-preserved");
+      diagnostic(
+        win.document,
+        "noads",
+        [...rules, jwHook ? "jw-config-hook" : "jw-hook-unavailable"].join(",") || "unknown-preserved"
+      );
     };
     const off = watchDOM(win, scan);
     win.addEventListener("DOMContentLoaded", scan, { once: true });
@@ -244,11 +745,30 @@
     });
   }
 
+  // shared/bridge/parent-origin.js
+  function referrerOrigin(win) {
+    let origin;
+    try {
+      origin = new URL(win.document.referrer).origin;
+    } catch {
+      return "";
+    }
+    if (origin !== win.location.origin || win.parent === win) return origin;
+    try {
+      return win.parent.location.origin === origin ? origin : "";
+    } catch {
+      return "";
+    }
+  }
+
   // shared/bridge/ownership.js
   function runFamily(win, { family, feature, isSiteURL, isFrameURL: isFrameURL2, isFrameOrigin: isFrameOrigin2 = () => false }, start) {
     const tag = "media-userscripts-owner-v1";
     let active = false, disposed = false, timer = 0, blankTimer = 0, blankTicks = 0;
-    const challenge = Array.from(win.crypto.getRandomValues(new Uint32Array(4)), (value) => value.toString(16).padStart(8, "0")).join("");
+    const challenge = Array.from(
+      win.crypto.getRandomValues(new Uint32Array(4)),
+      (value) => value.toString(16).padStart(8, "0")
+    ).join("");
     const allowed = (value) => {
       try {
         return !!(isSiteURL(value) || isFrameURL2(value));
@@ -256,15 +776,10 @@
         return false;
       }
     };
-    const parentOrigin = () => {
-      try {
-        return win.document.referrer ? new URL(win.document.referrer).origin : null;
-      } catch {
-        return null;
-      }
-    };
+    const parentOrigin = () => referrerOrigin(win) || null;
     const ask = () => {
-      if (!active && !disposed) win.parent.postMessage({ tag, type: "ready", family, feature, challenge }, parentOrigin() || "*");
+      if (!active && !disposed)
+        win.parent.postMessage({ tag, type: "ready", family, feature, challenge }, parentOrigin() || "*");
     };
     const stopBlank = () => {
       if (blankTimer) {
@@ -279,7 +794,9 @@
       active = true;
       stopBlank();
       win.clearInterval(timer);
-      for (const frame of win.document.querySelectorAll("iframe[src]")) if (allowed(frame.src)) frame.contentWindow?.postMessage({ tag, type: "probe", family, feature }, new URL(frame.src).origin);
+      for (const frame of win.document.querySelectorAll("iframe[src]"))
+        if (allowed(frame.src))
+          frame.contentWindow?.postMessage({ tag, type: "probe", family, feature }, new URL(frame.src).origin);
       start();
     };
     const checkLocation = () => {
@@ -314,7 +831,9 @@
       }
       if (typeof data.challenge !== "string" || !/^[a-f0-9]{32}$/.test(data.challenge)) return;
       if (data.type === "ready" && active) {
-        const frame = [...win.document.querySelectorAll("iframe[src]")].find((node) => node.isConnected && node.contentWindow === event.source);
+        const frame = [...win.document.querySelectorAll("iframe[src]")].find(
+          (node) => node.isConnected && node.contentWindow === event.source
+        );
         if (!frame || !allowed(frame.src)) return;
         let origin;
         try {
@@ -354,16 +873,20 @@
       dispose();
     };
     win.addEventListener("pagehide", hide);
-    return { get active() {
-      return active;
-    }, dispose };
+    return {
+      get active() {
+        return active;
+      },
+      dispose
+    };
   }
 
   // shared/navigation/guard.js
   function navigationKind(value, base) {
     try {
       const url = new URL(value, base);
-      if (["http:", "https:"].includes(url.protocol)) return url.origin === new URL(base).origin ? "internal" : "external";
+      if (["http:", "https:"].includes(url.protocol))
+        return url.origin === new URL(base).origin ? "internal" : "external";
       if (["mailto:", "tel:"].includes(url.protocol)) return "external";
     } catch {
     }
@@ -389,7 +912,13 @@
     if (!["http:", "https:"].includes(url.protocol) || url.origin === doc.location.origin) return false;
     const had = frame.hasAttribute("sandbox");
     const tokens = had ? (frame.getAttribute("sandbox") || "").split(/\s+/).filter(Boolean) : ["allow-scripts", "allow-same-origin", "allow-forms", "allow-presentation", "allow-orientation-lock"];
-    const forbidden = /* @__PURE__ */ new Set(["allow-popups", "allow-popups-to-escape-sandbox", "allow-top-navigation", "allow-top-navigation-by-user-activation", "allow-top-navigation-to-custom-protocols"]);
+    const forbidden = /* @__PURE__ */ new Set([
+      "allow-popups",
+      "allow-popups-to-escape-sandbox",
+      "allow-top-navigation",
+      "allow-top-navigation-by-user-activation",
+      "allow-top-navigation-to-custom-protocols"
+    ]);
     const sandbox = tokens.filter((t) => !forbidden.has(t.toLowerCase())).join(" ");
     if (frame.getAttribute("sandbox") !== sandbox) frame.setAttribute("sandbox", sandbox);
     return true;
@@ -422,8 +951,13 @@
     let openDescriptor;
     try {
       openDescriptor = Object.getOwnPropertyDescriptor(page, "open");
-      Object.defineProperty(page, "open", { configurable: true, enumerable: openDescriptor?.enumerable ?? true, get: exposeTo2(() => exposedOpen, page), set: exposeTo2(() => {
-      }, page) });
+      Object.defineProperty(page, "open", {
+        configurable: true,
+        enumerable: openDescriptor?.enumerable ?? true,
+        get: exposeTo2(() => exposedOpen, page),
+        set: exposeTo2(() => {
+        }, page)
+      });
     } catch {
     }
     const stop = (event) => {
@@ -520,7 +1054,8 @@
       if (!allowConfirm || !allowed(url.href, event.isTrusted)) return;
       approved = url.href;
       try {
-        if (event.type === "auxclick" || effectiveTarget && effectiveTarget.toLowerCase() !== "_self") Reflect.apply(originalOpen, page, [url.href, "_blank", "noopener,noreferrer"]);
+        if (event.type === "auxclick" || effectiveTarget && effectiveTarget.toLowerCase() !== "_self")
+          Reflect.apply(originalOpen, page, [url.href, "_blank", "noopener,noreferrer"]);
         else page.location.assign(url.href);
       } finally {
         approved = null;
@@ -540,7 +1075,12 @@
       const wrapped = exposeTo2(makeWrapper(orig), targetWin);
       try {
         if (!ownDesc || ownDesc.configurable) {
-          Object.defineProperty(proto, key, { configurable: true, enumerable: ownDesc ? ownDesc.enumerable : false, writable: true, value: wrapped });
+          Object.defineProperty(proto, key, {
+            configurable: true,
+            enumerable: ownDesc ? ownDesc.enumerable : false,
+            writable: true,
+            value: wrapped
+          });
         } else {
           proto[key] = wrapped;
         }
@@ -589,19 +1129,38 @@
       patchMethod(targetWin, htmlElemProto, "dispatchEvent", makeAnchorDispatch, trackRestore);
       patchMethod(targetWin, anchorProto, "dispatchEvent", makeAnchorDispatch, trackRestore);
       patchMethod(targetWin, areaProto, "dispatchEvent", makeAnchorDispatch, trackRestore);
-      patchMethod(targetWin, formProto, "submit", (orig) => function(...args) {
-        if (!disposed && shouldBlockForm(this, null, targetWin, false)) return;
-        return Reflect.apply(orig, this, args);
-      }, trackRestore);
-      patchMethod(targetWin, formProto, "requestSubmit", (orig) => function(...args) {
-        if (!disposed && shouldBlockForm(this, args[0], targetWin, false)) return;
-        return Reflect.apply(orig, this, args);
-      }, trackRestore);
-      patchMethod(targetWin, formProto, "dispatchEvent", (orig) => function(...args) {
-        const event = args[0];
-        if (!disposed && event?.type === "submit" && shouldBlockForm(this, event?.submitter, targetWin, false)) return false;
-        return Reflect.apply(orig, this, args);
-      }, trackRestore);
+      patchMethod(
+        targetWin,
+        formProto,
+        "submit",
+        (orig) => function(...args) {
+          if (!disposed && shouldBlockForm(this, null, targetWin, false)) return;
+          return Reflect.apply(orig, this, args);
+        },
+        trackRestore
+      );
+      patchMethod(
+        targetWin,
+        formProto,
+        "requestSubmit",
+        (orig) => function(...args) {
+          if (!disposed && shouldBlockForm(this, args[0], targetWin, false)) return;
+          return Reflect.apply(orig, this, args);
+        },
+        trackRestore
+      );
+      patchMethod(
+        targetWin,
+        formProto,
+        "dispatchEvent",
+        (orig) => function(...args) {
+          const event = args[0];
+          if (!disposed && event?.type === "submit" && shouldBlockForm(this, event?.submitter, targetWin, false))
+            return false;
+          return Reflect.apply(orig, this, args);
+        },
+        trackRestore
+      );
       const collectBlankFrames = (node, out) => {
         if (disposed || !node || node.nodeType !== 1 && node.nodeType !== 11) return;
         if (isBlankFrame(node)) {
@@ -615,41 +1174,60 @@
       };
       const guardFrames = (frames) => {
         for (const frame of frames) {
-          if (frame.isConnected && isBlankFrame(frame)) try {
-            const child = frame.contentWindow;
-            if (child) guardChildWindow(child);
-          } catch {
-          }
+          if (frame.isConnected && isBlankFrame(frame))
+            try {
+              const child = frame.contentWindow;
+              if (child) guardChildWindow(child);
+            } catch {
+            }
         }
       };
       const nodeProto = targetWin.Node?.prototype, elemProto = targetWin.Element?.prototype;
       for (const key of ["appendChild", "insertBefore"]) {
-        patchMethod(targetWin, nodeProto, key, (orig) => function(...args) {
-          const frames = [];
-          if (!disposed && args[0]) collectBlankFrames(args[0], frames);
-          const res = Reflect.apply(orig, this, args);
-          if (!disposed && frames.length) guardFrames(frames);
-          return res;
-        }, trackRestore);
+        patchMethod(
+          targetWin,
+          nodeProto,
+          key,
+          (orig) => function(...args) {
+            const frames = [];
+            if (!disposed && args[0]) collectBlankFrames(args[0], frames);
+            const res = Reflect.apply(orig, this, args);
+            if (!disposed && frames.length) guardFrames(frames);
+            return res;
+          },
+          trackRestore
+        );
       }
       for (const key of ["append", "prepend", "before", "after", "replaceWith", "replaceChildren"]) {
-        patchMethod(targetWin, elemProto, key, (orig) => function(...args) {
+        patchMethod(
+          targetWin,
+          elemProto,
+          key,
+          (orig) => function(...args) {
+            const frames = [];
+            if (!disposed) {
+              for (const arg of args) if (arg && typeof arg === "object") collectBlankFrames(arg, frames);
+            }
+            const res = Reflect.apply(orig, this, args);
+            if (!disposed && frames.length) guardFrames(frames);
+            return res;
+          },
+          trackRestore
+        );
+      }
+      patchMethod(
+        targetWin,
+        elemProto,
+        "insertAdjacentElement",
+        (orig) => function(...args) {
           const frames = [];
-          if (!disposed) {
-            for (const arg of args) if (arg && typeof arg === "object") collectBlankFrames(arg, frames);
-          }
+          if (!disposed && args[1]) collectBlankFrames(args[1], frames);
           const res = Reflect.apply(orig, this, args);
           if (!disposed && frames.length) guardFrames(frames);
           return res;
-        }, trackRestore);
-      }
-      patchMethod(targetWin, elemProto, "insertAdjacentElement", (orig) => function(...args) {
-        const frames = [];
-        if (!disposed && args[1]) collectBlankFrames(args[1], frames);
-        const res = Reflect.apply(orig, this, args);
-        if (!disposed && frames.length) guardFrames(frames);
-        return res;
-      }, trackRestore);
+        },
+        trackRestore
+      );
       const iframeProto = targetWin.HTMLIFrameElement?.prototype;
       if (iframeProto) {
         for (const prop of ["contentWindow", "contentDocument"]) {
@@ -670,11 +1248,17 @@
             return val;
           }, targetWin);
           try {
-            Object.defineProperty(iframeProto, prop, { configurable: true, enumerable: desc.enumerable, get: wrappedGet, set: desc.set });
+            Object.defineProperty(iframeProto, prop, {
+              configurable: true,
+              enumerable: desc.enumerable,
+              get: wrappedGet,
+              set: desc.set
+            });
             if (trackRestore) {
               restores.push(() => {
                 try {
-                  if (Object.getOwnPropertyDescriptor(iframeProto, prop)?.get === wrappedGet) Object.defineProperty(iframeProto, prop, desc);
+                  if (Object.getOwnPropertyDescriptor(iframeProto, prop)?.get === wrappedGet)
+                    Object.defineProperty(iframeProto, prop, desc);
                 } catch {
                 }
               });
@@ -711,8 +1295,13 @@
         guardedOpens.add(childOpen);
         try {
           const desc = Object.getOwnPropertyDescriptor(raw, "open");
-          Object.defineProperty(raw, "open", { configurable: true, enumerable: desc?.enumerable ?? true, get: exposeTo2(() => childOpen, raw), set: exposeTo2(() => {
-          }, raw) });
+          Object.defineProperty(raw, "open", {
+            configurable: true,
+            enumerable: desc?.enumerable ?? true,
+            get: exposeTo2(() => childOpen, raw),
+            set: exposeTo2(() => {
+            }, raw)
+          });
         } catch {
         }
       }
@@ -769,7 +1358,12 @@
       }
     };
     const observer = new win.MutationObserver(scan);
-    observer.observe(doc, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "srcdoc", "sandbox"] });
+    observer.observe(doc, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["src", "srcdoc", "sandbox"]
+    });
     scan();
     const dispose = () => {
       if (disposed) return;
