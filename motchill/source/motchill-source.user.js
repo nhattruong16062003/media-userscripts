@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - mở bản trực tiếp
 // @namespace    motchill-source
-// @version      7.1.0
+// @version      7.1.1
 // @author       zic
 // @description  Tìm trang Motchill gốc trong iframe và chỉ hiện nút mở khi nguồn tương thích đã được xác minh.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -1341,6 +1341,7 @@
     }),
     yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
     servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
+    nativeStartupFrame: "#sf-player-dock #player > iframe[allowfullscreen]",
     // Let the site mount its own signed embed in the managed episode document.
     stopAutoNext,
     directSource: true,

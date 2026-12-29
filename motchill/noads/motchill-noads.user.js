@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - chặn quảng cáo + tối ưu mạng
 // @namespace    motchill-noads
-// @version      7.1.0
+// @version      7.1.1
 // @author       zic
 // @description  Chặn quảng cáo trên Motchill (mọi tên miền, cả bản WordPress lẫn bản Next.js) và tắt chia sẻ P2P để phim chỉ tải từ máy chủ.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -1852,6 +1852,7 @@
     }),
     yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
     servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
+    nativeStartupFrame: "#sf-player-dock #player > iframe[allowfullscreen]",
     // Let the site mount its own signed embed in the managed episode document.
     stopAutoNext,
     directSource: true,

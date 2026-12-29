@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - lịch sử xem
 // @namespace    motchill-history
-// @version      7.1.0
+// @version      7.1.1
 // @author       zic
 // @description  Nhớ chỗ đang xem của từng phim trên Motchill (mọi tên miền): mở lại là tự tua về chỗ cũ, trang chủ có hàng "Đang xem dở".
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -1334,6 +1334,7 @@
     }),
     yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
     servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
+    nativeStartupFrame: "#sf-player-dock #player > iframe[allowfullscreen]",
     // Let the site mount its own signed embed in the managed episode document.
     stopAutoNext,
     directSource: true,

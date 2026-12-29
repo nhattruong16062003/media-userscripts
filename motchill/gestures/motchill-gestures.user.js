@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      7.1.0
+// @version      7.1.1
 // @author       zic
 // @description  Trình phát Motchill (mọi tên miền): chạm 2 lần tua 10 giây, giữ để xem x2, khóa màn hình khi xem toàn màn hình, nút bỏ qua giới thiệu và tập tiếp theo.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -3747,16 +3747,36 @@ SOFTWARE.
   // motchill/lib/custom-player.js
   function createMotchillCustomPlayer(sites2, bridge, hooks) {
     const pageWin = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+    const signedEmbed = window.top !== window && isSignedPlayer(location);
+    function showProviderError() {
+      const heading = document.querySelector("h1");
+      if (document.title !== "403 Forbidden" || heading?.textContent.trim() !== document.title || document.querySelector("video"))
+        return;
+      Object.assign(document.body.style, {
+        background: "#10131a",
+        color: "#fff",
+        textAlign: "center",
+        font: "16px/1.5 system-ui"
+      });
+      const hint = document.createElement("p");
+      hint.textContent = "M\xE1y ch\u1EE7 t\u1EEB ch\u1ED1i t\u1EA3i video. H\xE3y ch\u1ECDn server kh\xE1c ph\xEDa tr\xEAn.";
+      heading.after(hint);
+    }
+    if (signedEmbed) {
+      if (document.readyState === "loading")
+        document.addEventListener("DOMContentLoaded", showProviderError, { once: true });
+      else showProviderError();
+    }
     function nativeContract(video) {
       const wrap = video.matches("#video") && video.closest("#player-wrap");
       if (wrap && wrap.querySelector("#controls #fs-btn")) return wrap;
-      if (window.top !== window && isSignedPlayer(location) && sites2.findVideo() === video) return video.parentElement;
+      if (signedEmbed && sites2.findVideo() === video) return video.parentElement;
       const { nativePlayer } = sites2.adapter();
       return nativePlayer && video.closest(nativePlayer.root) || false;
     }
     const enhancementRoot = () => document.querySelector("#rp-player:has(.main-player > #player):has(#video_eps):has(#player_top)");
     const candidate = () => playerCandidate(window, pageWin, { nativeContract });
-    let mounted = null, probe = null, probeSource = "", guardOff = null, disposed = false, observer = null, rootObserver = null;
+    let mounted = null, probe = null, probeSource = "", guardStyle = null, guardedVideo = null, guardOff = null, disposed = false, observer = null, rootObserver = null;
     let localFullscreen = null, localRoot = null, persistent = null, changing = false, providerIdentity = null, resumeAlias = null, statusPanel = null, preservePause = false;
     const mobile = () => window.matchMedia?.("(pointer: coarse)").matches === true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     const persistentProvider = () => window.top !== window && mobile() && !!enhancementRoot() && candidate()?.kind === "jw" && typeof candidate()?.api.load === "function";
@@ -3790,14 +3810,20 @@ SOFTWARE.
       for (const frame of frames) {
         if (waiting.has(frame)) continue;
         const reset = () => {
-          frame.dataset.mcDisplay = "loading";
           const record2 = waiting.get(frame);
           if (!record2) return;
           record2.panel?.dispose();
+          record2.panel = null;
           const host = frame.parentElement;
+          record2.host = host;
+          const selector = sites2.adapter().nativeStartupFrame;
+          if (selector && frame.matches(selector) && sites2.playerFrames().includes(frame)) {
+            frame.dataset.mcDisplay = "native";
+            return;
+          }
+          frame.dataset.mcDisplay = "loading";
           if (host) {
             if (getComputedStyle(host).position === "static") host.style.position = "relative";
-            record2.host = host;
             record2.panel = loadingPanel(window, host, {
               onRetry: () => {
                 if (frame.isConnected) {
@@ -3831,11 +3857,13 @@ SOFTWARE.
     }
     function guard() {
       if (disposed || !document.documentElement) return;
-      if (guardOff) return;
-      guardOff = playerStartupGuard(window);
+      if (guardStyle) return;
+      if (signedEmbed) playerUIStyle(document);
+      else guardOff = playerStartupGuard(window);
       const style = document.createElement("style");
+      guardStyle = style;
       style.dataset.mcCustomGuard = "1";
-      style.textContent = 'iframe[data-mc-display="loading"],html[data-mc-custom-owner] #player iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #videoFrame:not([data-mc-display="custom"]),html[data-mc-custom-owner] #player-wrapper iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #embed-player:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-ratio iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .watch-player-viewport iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .mc-player-stage>iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-frame-stable>iframe:not([data-mc-display="custom"]){opacity:0!important;pointer-events:none!important}html[data-rp-controls-boot] #player-wrap>#controls,html[data-rp-controls-boot] #player-wrap>#play-overlay,html[data-rp-controls-boot] #player-wrap>#spinner,html[data-rp-controls-boot] #player-wrap>#next-overlay,html[data-rp-controls-boot] #player-wrap>#toast,html[data-rp-controls-boot] #rp-player .custom-control,html[data-rp-controls-boot] #rp-player #player_top,html[data-rp-controls-boot] #rp-player>.skip-buttons,html[data-rp-controls-boot] #rp-player #video_eps,html[data-rp-controls-boot] #rp-player #video_pop,html[data-rp-controls-boot] #rp-player #video_mask{display:none!important;pointer-events:none!important}';
+      style.textContent = 'iframe[data-mc-display="loading"],html[data-mc-custom-owner] #player iframe:not([data-mc-display="custom"],[data-mc-display="native"]),html[data-mc-custom-owner] #videoFrame:not([data-mc-display="custom"]),html[data-mc-custom-owner] #player-wrapper iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #embed-player:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-ratio iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .watch-player-viewport iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .mc-player-stage>iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-frame-stable>iframe:not([data-mc-display="custom"]){opacity:0!important;pointer-events:none!important}html[data-rp-controls-boot] #player-wrap>#controls,html[data-rp-controls-boot] #player-wrap>#play-overlay,html[data-rp-controls-boot] #player-wrap>#spinner,html[data-rp-controls-boot] #player-wrap>#next-overlay,html[data-rp-controls-boot] #player-wrap>#toast,html[data-rp-controls-boot] #rp-player .custom-control,html[data-rp-controls-boot] #rp-player #player_top,html[data-rp-controls-boot] #rp-player>.skip-buttons,html[data-rp-controls-boot] #rp-player #video_eps,html[data-rp-controls-boot] #rp-player #video_pop,html[data-rp-controls-boot] #rp-player #video_mask{display:none!important;pointer-events:none!important}';
       (document.head || document.documentElement).append(style);
       if (window.top === window) {
         document.documentElement.dataset.mcCustomOwner = "1";
@@ -3877,8 +3905,7 @@ SOFTWARE.
         localRoot = null;
       }
     }
-    function localState(video) {
-      const found = candidate();
+    function probeState(found, video) {
       const fingerprint = found ? playerFingerprint(found) : "";
       if (probe && (!found || probe.video !== found.video || probe.api !== found.api || probeSource !== fingerprint)) {
         probe.dispose();
@@ -3890,9 +3917,16 @@ SOFTWARE.
         });
         probeSource = fingerprint;
       }
-      const own = found?.video === video, state = own ? probe.state() : null;
+      return found && found.video === video ? probe.state() : null;
+    }
+    const signedReady = (state) => !!state?.ready && !!bridge.parentContext;
+    function localState(video) {
+      const found = candidate();
+      const state = probeState(found, video);
+      const own = !!state;
       const transfer = own && !!enhancementRoot() && found.kind === "jw" && typeof found.api.load === "function";
-      const localPres = own && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role !== "prepared";
+      const capable = own && (!signedEmbed || signedReady(state));
+      const localPres = capable && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role !== "prepared";
       const provider = providerIdentity || transfer && pageWin.episode && {
         id: String(pageWin.episode.id),
         movieId: String(pageWin.episode.movieId),
@@ -3901,7 +3935,7 @@ SOFTWARE.
       };
       return {
         nativeEnhanced: !!own && !!enhancementRoot(),
-        customCapable: !!own,
+        customCapable: !!capable,
         localPresentation: localPres,
         playlist: transfer && state?.ready ? mediaPlaylist(found.api.getPlaylistItem?.()) : null,
         provider,
@@ -3930,6 +3964,28 @@ SOFTWARE.
     function restoreAudio(video, value) {
       const state = localState(video);
       return !changing && state.customCapable && !state.ad && bridge.role !== "prepared" && !sites2.isPrepared(video) && probe?.video === video && probe.command("restore-audio", value);
+    }
+    function nativeStartup(video) {
+      if (!signedEmbed) return false;
+      const ready = video && signedReady(probeState(candidate(), video));
+      if (!ready || guardedVideo !== video) {
+        clearLocalPresentation();
+        guardOff?.();
+        guardOff = null;
+        guardedVideo = null;
+      }
+      if (!ready) return true;
+      if (!guardOff) {
+        guardedVideo = video;
+        const controls = video.controls;
+        document.documentElement.dataset.rpControlsBoot = "1";
+        video.controls = false;
+        guardOff = () => {
+          delete document.documentElement.dataset.rpControlsBoot;
+          if (controls) video.controls = true;
+        };
+      }
+      return false;
     }
     function enhanceLocal(video) {
       guard();
@@ -4083,6 +4139,8 @@ SOFTWARE.
       }
       if (!root?.isConnected || !media || !(remote || local?.video === media)) {
         detach();
+        const record = media?.frame && waiting.get(media.frame);
+        if (record && media.frame.dataset.mcDisplay === "custom" && sites2.adapter().nativeStartupFrame) record.reset();
         return false;
       }
       const signature = remote ? [media.session?.token, media.frame.src, media.state.mediaId].join("|") : playerFingerprint(local);
@@ -4219,6 +4277,7 @@ SOFTWARE.
     }
     return {
       guard,
+      nativeStartup,
       enhanceLocal,
       clearLocal: clearLocalPresentation,
       localPresentation,
@@ -4255,7 +4314,7 @@ SOFTWARE.
         }
         waiting.clear();
         guardOff?.();
-        document.querySelector("[data-mc-custom-guard]")?.remove();
+        guardStyle?.remove();
         document.querySelector("[data-mc-local-fullscreen]")?.remove();
         delete document.documentElement.dataset.mcCustomOwner;
       }
@@ -6993,6 +7052,10 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     function childMode() {
       customUI?.guard();
       const local = sites2.findVideo();
+      if (customUI.nativeStartup(local)) {
+        bridge.setNativeGestures(false);
+        return;
+      }
       if (customUI?.nativeRoot) {
         if (local && bridge.role === "prepared") prepareMedia(local);
         if (local) customUI.enhanceLocal(local);
@@ -7306,6 +7369,10 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       }
       const selected = currentFrame ? bridge.getFrame(currentFrame) : found;
       if (!selected || !activePage()) {
+        if (action) action.hidden = true;
+        lastActionKey = "";
+        const surface2 = stage?.querySelector(".mc-gesture-surface");
+        if (surface2) surface2.hidden = true;
         if (customUI) {
           customUI.update(null, stage, null);
           if (stage) stage.dataset.mcCustom = "0";
@@ -8542,6 +8609,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     }),
     yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
     servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
+    nativeStartupFrame: "#sf-player-dock #player > iframe[allowfullscreen]",
     // Let the site mount its own signed embed in the managed episode document.
     stopAutoNext,
     directSource: true,

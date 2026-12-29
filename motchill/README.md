@@ -15,9 +15,10 @@ Nếu Tampermonkey báo **bị loại trừ/không chạy** trên một trang, m
 
 ## MotchillTV (motchill88.space) từ bản 7.1.0
 
-Nếu dùng bản build trong repo, cập nhật bốn tệp `motchill-*.user.js` phiên bản **7.1.0** trong cùng hồ sơ Tampermonkey để giữ lịch sử. Các liên kết bản phát hành ở trên vẫn trỏ tới phiên bản cũ.
+Nếu dùng bản build trong repo, cập nhật bốn tệp `motchill-*.user.js` phiên bản **7.1.1** trong cùng hồ sơ Tampermonkey để giữ lịch sử. Các liên kết bản phát hành ở trên vẫn trỏ tới phiên bản cũ.
 
 - Chọn FMCT, MCT hoặc NC bằng nút của trang. Đổi server có thể làm thay đổi mã cuối địa chỉ dù vẫn đang xem cùng tập.
+- Từ bản 7.1.1, nếu FMCT hoặc MCT hiện nút **Phát** của nguồn, hãy chạm nút đó. Script đợi video sẵn sàng mới thay bộ điều khiển. Nếu thấy **403 Forbidden** hoặc thông báo khóa phiên, hãy thử server khác.
 - Dùng **Chuyển bản dịch** để xem cùng tập ở bản khác. Nút **Tập tiếp theo** dùng danh sách của bản đang phát. Trong menu điện thoại, chọn **LỊCH SỬ XEM** để quay lại phim.
 - Trang tự cấp địa chỉ phát cho từng server. Nếu server từ chối tải, thử server khác. Nút **Mở bản trực tiếp** chỉ dành cho trang phim gốc được nhúng và xác minh, nên không hiện với các iframe chỉ chứa trình phát.
 

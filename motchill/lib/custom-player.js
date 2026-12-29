@@ -5,13 +5,39 @@ import { isSignedPlayer } from './sites/core/hosts.js';
 // controls; remote commands still cross the existing authenticated MC bridge.
 export function createMotchillCustomPlayer(sites, bridge, hooks) {
   const pageWin = typeof unsafeWindow === 'undefined' ? window : unsafeWindow;
+  const signedEmbed = window.top !== window && isSignedPlayer(location);
+  // The provider's plain error document has black text on a transparent
+  // background over a black player. Only annotate an explicit denial.
+  function showProviderError() {
+    const heading = document.querySelector('h1');
+    if (
+      document.title !== '403 Forbidden' ||
+      heading?.textContent.trim() !== document.title ||
+      document.querySelector('video')
+    )
+      return;
+    Object.assign(document.body.style, {
+      background: '#10131a',
+      color: '#fff',
+      textAlign: 'center',
+      font: '16px/1.5 system-ui',
+    });
+    const hint = document.createElement('p');
+    hint.textContent = 'Máy chủ từ chối tải video. Hãy chọn server khác phía trên.';
+    heading.after(hint);
+  }
+  if (signedEmbed) {
+    if (document.readyState === 'loading')
+      document.addEventListener('DOMContentLoaded', showProviderError, { once: true });
+    else showProviderError();
+  }
   // A bare <video> is controlled only inside a player box we know.
   function nativeContract(video) {
     const wrap = video.matches('#video') && video.closest('#player-wrap');
     if (wrap && wrap.querySelector('#controls #fs-btn')) return wrap;
     // These dedicated embeds can expose plain HTML5. playerCandidate already
     // requires a single visible video and checks JW and ArtPlayer first.
-    if (window.top !== window && isSignedPlayer(location) && sites.findVideo() === video) return video.parentElement;
+    if (signedEmbed && sites.findVideo() === video) return video.parentElement;
     const { nativePlayer } = sites.adapter();
     return (nativePlayer && video.closest(nativePlayer.root)) || false;
   }
@@ -23,6 +49,8 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
   let mounted = null,
     probe = null,
     probeSource = '',
+    guardStyle = null,
+    guardedVideo = null,
     guardOff = null,
     disposed = false,
     observer = null,
@@ -83,14 +111,22 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
     for (const frame of frames) {
       if (waiting.has(frame)) continue;
       const reset = () => {
-        frame.dataset.mcDisplay = 'loading';
         const record = waiting.get(frame);
         if (!record) return;
         record.panel?.dispose();
+        record.panel = null;
         const host = frame.parentElement;
+        record.host = host;
+        // A cross-origin load event also fires for a server error. Never cover
+        // the provider's first Play, challenge or error while waiting for video.
+        const selector = sites.adapter().nativeStartupFrame;
+        if (selector && frame.matches(selector) && sites.playerFrames().includes(frame)) {
+          frame.dataset.mcDisplay = 'native';
+          return;
+        }
+        frame.dataset.mcDisplay = 'loading';
         if (host) {
           if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-          record.host = host;
           record.panel = SharedPlayer.loadingPanel(window, host, {
             onRetry: () => {
               if (frame.isConnected) {
@@ -124,13 +160,15 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
   }
   function guard() {
     if (disposed || !document.documentElement) return;
-    if (guardOff) return;
+    if (guardStyle) return;
     // Only known engine contracts are hidden. Ad/challenge UI is independent.
-    guardOff = SharedPlayer.playerStartupGuard(window);
+    if (signedEmbed) SharedPlayer.playerUIStyle(document);
+    else guardOff = SharedPlayer.playerStartupGuard(window);
     const style = document.createElement('style');
+    guardStyle = style;
     style.dataset.mcCustomGuard = '1';
     style.textContent =
-      'iframe[data-mc-display="loading"],html[data-mc-custom-owner] #player iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #videoFrame:not([data-mc-display="custom"]),html[data-mc-custom-owner] #player-wrapper iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #embed-player:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-ratio iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .watch-player-viewport iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .mc-player-stage>iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-frame-stable>iframe:not([data-mc-display="custom"]){opacity:0!important;pointer-events:none!important}html[data-rp-controls-boot] #player-wrap>#controls,html[data-rp-controls-boot] #player-wrap>#play-overlay,html[data-rp-controls-boot] #player-wrap>#spinner,html[data-rp-controls-boot] #player-wrap>#next-overlay,html[data-rp-controls-boot] #player-wrap>#toast,html[data-rp-controls-boot] #rp-player .custom-control,html[data-rp-controls-boot] #rp-player #player_top,html[data-rp-controls-boot] #rp-player>.skip-buttons,html[data-rp-controls-boot] #rp-player #video_eps,html[data-rp-controls-boot] #rp-player #video_pop,html[data-rp-controls-boot] #rp-player #video_mask{display:none!important;pointer-events:none!important}';
+      'iframe[data-mc-display="loading"],html[data-mc-custom-owner] #player iframe:not([data-mc-display="custom"],[data-mc-display="native"]),html[data-mc-custom-owner] #videoFrame:not([data-mc-display="custom"]),html[data-mc-custom-owner] #player-wrapper iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] #embed-player:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-ratio iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .watch-player-viewport iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .mc-player-stage>iframe:not([data-mc-display="custom"]),html[data-mc-custom-owner] .player-frame-stable>iframe:not([data-mc-display="custom"]){opacity:0!important;pointer-events:none!important}html[data-rp-controls-boot] #player-wrap>#controls,html[data-rp-controls-boot] #player-wrap>#play-overlay,html[data-rp-controls-boot] #player-wrap>#spinner,html[data-rp-controls-boot] #player-wrap>#next-overlay,html[data-rp-controls-boot] #player-wrap>#toast,html[data-rp-controls-boot] #rp-player .custom-control,html[data-rp-controls-boot] #rp-player #player_top,html[data-rp-controls-boot] #rp-player>.skip-buttons,html[data-rp-controls-boot] #rp-player #video_eps,html[data-rp-controls-boot] #rp-player #video_pop,html[data-rp-controls-boot] #rp-player #video_mask{display:none!important;pointer-events:none!important}';
     (document.head || document.documentElement).append(style);
     if (window.top === window) {
       document.documentElement.dataset.mcCustomOwner = '1';
@@ -172,8 +210,7 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
       localRoot = null;
     }
   }
-  function localState(video) {
-    const found = candidate();
+  function probeState(found, video) {
     const fingerprint = found ? SharedPlayer.playerFingerprint(found) : '';
     if (probe && (!found || probe.video !== found.video || probe.api !== found.api || probeSource !== fingerprint)) {
       probe.dispose();
@@ -186,11 +223,17 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
       });
       probeSource = fingerprint;
     }
-    const own = found?.video === video,
-      state = own ? probe.state() : null;
+    return found && found.video === video ? probe.state() : null;
+  }
+  const signedReady = (state) => !!state?.ready && !!bridge.parentContext;
+  function localState(video) {
+    const found = candidate();
+    const state = probeState(found, video);
+    const own = !!state;
     const transfer = own && !!enhancementRoot() && found.kind === 'jw' && typeof found.api.load === 'function';
+    const capable = own && (!signedEmbed || signedReady(state));
     const localPres =
-      own && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role !== 'prepared';
+      capable && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role !== 'prepared';
     const provider =
       providerIdentity ||
       (transfer &&
@@ -202,7 +245,7 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
         });
     return {
       nativeEnhanced: !!own && !!enhancementRoot(),
-      customCapable: !!own,
+      customCapable: !!capable,
       localPresentation: localPres,
       playlist: transfer && state?.ready ? SharedPlayer.mediaPlaylist(found.api.getPlaylistItem?.()) : null,
       provider,
@@ -258,6 +301,31 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
       probe?.video === video &&
       probe.command('restore-audio', value)
     );
+  }
+  // The signed player can create an empty video and fetch its source only
+  // after a native tap. Restore its controls again if that source disappears.
+  function nativeStartup(video) {
+    if (!signedEmbed) return false;
+    const ready = video && signedReady(probeState(candidate(), video));
+    if (!ready || guardedVideo !== video) {
+      clearLocalPresentation();
+      guardOff?.();
+      guardOff = null;
+      guardedVideo = null;
+    }
+    if (!ready) return true;
+    if (!guardOff) {
+      guardedVideo = video;
+      const controls = video.controls;
+      // Scope suppression to this video, so a replacement keeps its controls.
+      document.documentElement.dataset.rpControlsBoot = '1';
+      video.controls = false;
+      guardOff = () => {
+        delete document.documentElement.dataset.rpControlsBoot;
+        if (controls) video.controls = true;
+      };
+    }
+    return false;
   }
   function enhanceLocal(video) {
     guard();
@@ -445,6 +513,8 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
     }
     if (!root?.isConnected || !media || !(remote || local?.video === media)) {
       detach();
+      const record = media?.frame && waiting.get(media.frame);
+      if (record && media.frame.dataset.mcDisplay === 'custom' && sites.adapter().nativeStartupFrame) record.reset();
       return false;
     }
     const signature = remote
@@ -623,6 +693,7 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
   }
   return {
     guard,
+    nativeStartup,
     enhanceLocal,
     clearLocal: clearLocalPresentation,
     localPresentation,
@@ -659,7 +730,7 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
       }
       waiting.clear();
       guardOff?.();
-      document.querySelector('[data-mc-custom-guard]')?.remove();
+      guardStyle?.remove();
       document.querySelector('[data-mc-local-fullscreen]')?.remove();
       delete document.documentElement.dataset.mcCustomOwner;
     },

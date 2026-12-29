@@ -102,6 +102,7 @@ export const mct = defineSite({
   }),
   yearText: (doc) => text(doc.querySelector('.sf-wm-origin,.sf-detail-h2 .real-name')),
   servers: { buttons, containers: '#box-player .tip-change-server', areRoutes: true },
+  nativeStartupFrame: '#sf-player-dock #player > iframe[allowfullscreen]',
   // Let the site mount its own signed embed in the managed episode document.
   stopAutoNext,
   directSource: true,

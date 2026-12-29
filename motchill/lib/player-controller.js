@@ -170,6 +170,10 @@ export function startMotchillPlayerController(sites) {
   function childMode() {
     customUI?.guard();
     const local = sites.findVideo();
+    if (customUI.nativeStartup(local)) {
+      bridge.setNativeGestures(false);
+      return;
+    }
     if (customUI?.nativeRoot) {
       if (local && bridge.role === 'prepared') prepareMedia(local);
       if (local) customUI.enhanceLocal(local);
@@ -538,6 +542,10 @@ export function startMotchillPlayerController(sites) {
     }
     const selected = currentFrame ? bridge.getFrame(currentFrame) : found;
     if (!selected || !activePage()) {
+      if (action) action.hidden = true;
+      lastActionKey = '';
+      const surface = stage?.querySelector('.mc-gesture-surface');
+      if (surface) surface.hidden = true;
       if (customUI) {
         customUI.update(null, stage, null);
         if (stage) stage.dataset.mcCustom = '0';
