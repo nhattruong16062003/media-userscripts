@@ -2,6 +2,7 @@
 // for each server. The episode grid keeps one canonical link per translation.
 import { defineSite, pathDetail, pathRoute } from '../core/adapter.js';
 import { text } from '../core/dom.js';
+import { knownEmbedPage } from '../core/hosts.js';
 import { episodeKey, translationKey } from '../core/text.js';
 import { url } from '../core/url.js';
 
@@ -25,34 +26,6 @@ function currentEpisode({ doc, page, route, links }) {
   const id = route.episode.split('-').pop();
   if (![...doc.querySelectorAll(buttons)].some((node) => node.dataset.id === id)) return null;
   return marked.length === 1 ? marked[0] : null;
-}
-
-// The original page's message handler navigates to a fixed URL, even after
-// changing episodes. Let the controller handle completion once it owns playback.
-const listening = new WeakSet();
-function stopAutoNext(doc) {
-  if (listening.has(doc) || !doc.defaultView) return;
-  listening.add(doc);
-  doc.defaultView.addEventListener(
-    'message',
-    (event) => {
-      const data = event.data;
-      if (
-        !(
-          data === 'ended' ||
-          data === 'videoEnded' ||
-          data?.type === 'edgeplayer:ended' ||
-          data?.type === 'ended' ||
-          data?.event === 'ended' ||
-          data?.event === 'complete'
-        )
-      )
-        return;
-      const frame = doc.querySelector('#player.mc-shell > iframe, #player iframe.mc-managed-target');
-      if (frame && event.source === frame.contentWindow) event.stopImmediatePropagation();
-    },
-    true,
-  );
 }
 
 export const mct = defineSite({
@@ -103,8 +76,21 @@ export const mct = defineSite({
   yearText: (doc) => text(doc.querySelector('.sf-wm-origin,.sf-detail-h2 .real-name')),
   servers: { buttons, containers: '#box-player .tip-change-server', areRoutes: true },
   nativeStartupFrame: '#sf-player-dock #player > iframe[allowfullscreen]',
+  persistentEmbed: (source) =>
+    source?.protocol === 'https:' &&
+    !source.port &&
+    source.hostname.endsWith('.streamc.xyz') &&
+    source.pathname === '/embed.php' &&
+    !!source.searchParams.get('hash') &&
+    knownEmbedPage(source.href),
   // Let the site mount its own signed embed in the managed episode document.
-  stopAutoNext,
+  isCompletionMessage: (data) =>
+    data === 'ended' ||
+    data === 'videoEnded' ||
+    data?.type === 'edgeplayer:ended' ||
+    data?.type === 'ended' ||
+    data?.event === 'ended' ||
+    data?.event === 'complete',
   directSource: true,
   syncEpisode(doc, page) {
     for (const node of doc.querySelectorAll('.sf-watch-title span,.sf-mini-ep')) node.textContent = page.episode;

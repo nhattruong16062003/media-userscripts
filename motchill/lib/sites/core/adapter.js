@@ -54,8 +54,10 @@ import { url } from './url.js';
  * @property {boolean} lockable  The site's own JW player supports our screen lock.
  * @property {boolean} nativeCompletion  Site navigates by itself when a video completes.
  * @property {(doc: Document) => void} [stopAutoNext]  Turns off the site's own switch that leaves before the end.
+ * @property {(message: unknown) => boolean} [isCompletionMessage]  Native player completion handled by the episode machine.
  * @property {string} embedFrame  Player iframe that may change episode by changing `src`.
  * @property {string} [nativeStartupFrame]  Keep this player interactive until custom controls are available.
+ * @property {(source: URL) => boolean} [persistentEmbed]  Mobile JW embeds that can load the next verified playlist in place.
  * @property {boolean} spaEpisodeLinks  Clicking an episode link swaps the player without a page load.
  * @property {string} legacyPositionKey  Site's own resume key that collides between films.
  * @property {boolean} directSource  An original film page worth linking to when another site embeds it.

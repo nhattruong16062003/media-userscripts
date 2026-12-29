@@ -4225,7 +4225,7 @@ SOFTWARE.
 
   // shared/player/fullscreen.js
   function fullscreenController(win, { onChange = () => {
-  } } = {}) {
+  }, retainOnPlayback = false } = {}) {
     const doc = win.document, orientation = win.screen?.orientation;
     let target = null, epoch = 0, attempt = -1, owned = false, inFlight = null, disposed = false, pending = null;
     let recoveryTimer = 0, recheck = false, recoveryAttempts = [];
@@ -4327,6 +4327,18 @@ SOFTWARE.
       onChange();
     };
     doc.addEventListener("fullscreenchange", changed);
+    const retain = (event) => {
+      const video = event.target;
+      if (!owned || !active() || video.tagName !== "VIDEO" || !target.contains(video)) return;
+      const session = epoch;
+      win.queueMicrotask(() => {
+        if (session === epoch && owned && active() && target.contains(video)) lock(true);
+      });
+    };
+    if (retainOnPlayback) {
+      doc.addEventListener("pause", retain, true);
+      doc.addEventListener("play", retain, true);
+    }
     orientation?.addEventListener?.("change", scheduleRecovery);
     win.addEventListener("orientationchange", scheduleRecovery);
     win.addEventListener("resize", scheduleRecovery);
@@ -4376,6 +4388,8 @@ SOFTWARE.
         unlock();
         target = null;
         doc.removeEventListener("fullscreenchange", changed);
+        doc.removeEventListener("pause", retain, true);
+        doc.removeEventListener("play", retain, true);
         orientation?.removeEventListener?.("change", scheduleRecovery);
         win.removeEventListener("orientationchange", scheduleRecovery);
         win.removeEventListener("resize", scheduleRecovery);

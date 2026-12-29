@@ -1,7 +1,7 @@
 // Orientation belongs to the stable presentation host. Iframe integrations
 // must keep the real video and custom controls in that host's document; a
 // parent-only shell cannot supply Firefox Android with media dimensions.
-export function fullscreenController(win, { onChange = () => {} } = {}) {
+export function fullscreenController(win, { onChange = () => {}, retainOnPlayback = false } = {}) {
   const doc = win.document,
     orientation = win.screen?.orientation;
   let target = null,
@@ -124,6 +124,21 @@ export function fullscreenController(win, { onChange = () => {} } = {}) {
     onChange();
   };
   doc.addEventListener('fullscreenchange', changed);
+  // Some mobile players release orientation on Pause before the viewport
+  // reports portrait. Reassert our existing lock after their event handlers,
+  // without exiting fullscreen or unlocking between Pause and Play.
+  const retain = (event) => {
+    const video = event.target;
+    if (!owned || !active() || video.tagName !== 'VIDEO' || !target.contains(video)) return;
+    const session = epoch;
+    win.queueMicrotask(() => {
+      if (session === epoch && owned && active() && target.contains(video)) lock(true);
+    });
+  };
+  if (retainOnPlayback) {
+    doc.addEventListener('pause', retain, true);
+    doc.addEventListener('play', retain, true);
+  }
   orientation?.addEventListener?.('change', scheduleRecovery);
   win.addEventListener('orientationchange', scheduleRecovery);
   win.addEventListener('resize', scheduleRecovery);
@@ -175,6 +190,8 @@ export function fullscreenController(win, { onChange = () => {} } = {}) {
       unlock();
       target = null;
       doc.removeEventListener('fullscreenchange', changed);
+      doc.removeEventListener('pause', retain, true);
+      doc.removeEventListener('play', retain, true);
       orientation?.removeEventListener?.('change', scheduleRecovery);
       win.removeEventListener('orientationchange', scheduleRecovery);
       win.removeEventListener('resize', scheduleRecovery);

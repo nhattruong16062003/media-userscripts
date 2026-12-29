@@ -89,6 +89,24 @@ export function startMotchillPlayerController(sites) {
     restoreAudio: (video, value) => customUI?.restoreAudio(video, value),
     replaceMedia: (video, value, signal) => customUI?.replaceMedia(video, value, signal),
   });
+  // Register at document-start. The site's own capture listener navigates
+  // to a fixed URL before our first player poll can install a listener.
+  window.addEventListener(
+    'message',
+    (event) => {
+      if (event.data?.tag || !event.source) return;
+      const frame = bridge.remote?.frame;
+      if (
+        frame?.contentWindow !== event.source ||
+        sites.url(frame.src)?.origin !== event.origin ||
+        !bridge.getFrame(frame) ||
+        !sites.adapter().isCompletionMessage?.(event.data)
+      )
+        return;
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
   const players = createPlayerServers(sites);
   const skipPreferences = SharedPlayer.createSkipPreferences(window);
   // A page is controlled when its site is known, or when it is a player document
@@ -496,22 +514,33 @@ export function startMotchillPlayerController(sites) {
   };
   const episodeSwitch = createEpisodeSwitch(player);
   let leaving = false;
-  const machine = createMotchillEpisodeMachine({
-    ...episodeSwitch,
-    rollback(candidate) {
-      leaving = episodeSwitch.rollback(candidate);
+  const machine = createMotchillEpisodeMachine(
+    {
+      ...episodeSwitch,
+      rollback(candidate) {
+        leaving = episodeSwitch.rollback(candidate);
+      },
+      onState(state) {
+        showState(state);
+        if (state.phase === 'idle') episodeSwitch.forget();
+        // Không chuyển được trong khung thì mở hẳn trang đích, không để kẹt ở tập cũ.
+        if (state.phase !== 'error' || leaving) return;
+        // Full page navigation destroys the active mobile player. Keep its
+        // retry controls available if the verified playlist failed to load.
+        if (
+          document.fullscreenElement &&
+          media?.state?.localPresentation &&
+          sites.adapter().persistentEmbed?.(sites.url(media.frame.src))
+        )
+          return;
+        const opensNext = ['ended', 'manual', 'auto'].includes(state.reason) && !transitionTarget;
+        const target = opensNext ? activePage()?.next : sites.adapter().needsPageLoad && transitionTarget;
+        const url = target && sites.url(target.url);
+        if (url?.origin === location.origin && url.href !== location.href) location.assign(url.href);
+      },
     },
-    onState(state) {
-      showState(state);
-      if (state.phase === 'idle') episodeSwitch.forget();
-      // Không chuyển được trong khung thì mở hẳn trang đích, không để kẹt ở tập cũ.
-      if (state.phase !== 'error' || leaving) return;
-      const opensNext = ['ended', 'manual', 'auto'].includes(state.reason) && !transitionTarget;
-      const target = opensNext ? activePage()?.next : sites.adapter().needsPageLoad && transitionTarget;
-      const url = target && sites.url(target.url);
-      if (url?.origin === location.origin && url.href !== location.href) location.assign(url.href);
-    },
-  });
+    { activateInCommit: true, commitTimeoutMs: 45000 },
+  );
   function poll() {
     if (!supported()) return;
     ensureStyle();

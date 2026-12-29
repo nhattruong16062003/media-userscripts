@@ -50,12 +50,14 @@ export function createEpisodeSwitch(player) {
       before ||= { media, muted: !!media?.muted, paused: media?.paused !== false };
       return candidate.activate(signal, before);
     },
-    commit(candidate, _target, _result, { signal, isCurrent }) {
+    async commit(candidate, _target, result, { signal, isCurrent }) {
       if (signal.aborted || !isCurrent()) throw Object.assign(new Error('Tác vụ đã thay đổi'), { name: 'AbortError' });
       candidate.validate();
-      candidate.committed = true;
-      candidate.commit(before);
-      before = null;
+      if (result?.deferred !== 'persistent') candidate.committed = true;
+      const saved = before;
+      const committed = await candidate.commit(saved, { signal, isCurrent });
+      if (saved === before) before = null;
+      return committed;
     },
     /** @returns true when the page is being left for the target episode. */
     rollback(candidate) {

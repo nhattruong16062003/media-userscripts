@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - chặn quảng cáo + tối ưu mạng
 // @namespace    motchill-noads
-// @version      7.1.1
+// @version      7.1.2
 // @author       zic
 // @description  Chặn quảng cáo trên Motchill (mọi tên miền, cả bản WordPress lẫn bản Next.js) và tắt chia sẻ P2P để phim chỉ tải từ máy chủ.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -1796,22 +1796,6 @@
     if (![...doc.querySelectorAll(buttons)].some((node) => node.dataset.id === id)) return null;
     return marked.length === 1 ? marked[0] : null;
   }
-  var listening = /* @__PURE__ */ new WeakSet();
-  function stopAutoNext(doc) {
-    if (listening.has(doc) || !doc.defaultView) return;
-    listening.add(doc);
-    doc.defaultView.addEventListener(
-      "message",
-      (event) => {
-        const data = event.data;
-        if (!(data === "ended" || data === "videoEnded" || data?.type === "edgeplayer:ended" || data?.type === "ended" || data?.event === "ended" || data?.event === "complete"))
-          return;
-        const frame = doc.querySelector("#player.mc-shell > iframe, #player iframe.mc-managed-target");
-        if (frame && event.source === frame.contentWindow) event.stopImmediatePropagation();
-      },
-      true
-    );
-  }
   var mct = defineSite({
     id: "mct",
     detect: ({ assets, has }) => /\/js\/mct-stream-boot\.js(?:\n|$)/.test(assets) || has(".sf-page") && (has("#sf-player-slot") || /\/js\/mct-ui-core\.js(?:\n|$)/.test(assets)),
@@ -1853,8 +1837,9 @@
     yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
     servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
     nativeStartupFrame: "#sf-player-dock #player > iframe[allowfullscreen]",
+    persistentEmbed: (source) => source?.protocol === "https:" && !source.port && source.hostname.endsWith(".streamc.xyz") && source.pathname === "/embed.php" && !!source.searchParams.get("hash") && knownEmbedPage(source.href),
     // Let the site mount its own signed embed in the managed episode document.
-    stopAutoNext,
+    isCompletionMessage: (data) => data === "ended" || data === "videoEnded" || data?.type === "edgeplayer:ended" || data?.type === "ended" || data?.event === "ended" || data?.event === "complete",
     directSource: true,
     syncEpisode(doc, page) {
       for (const node of doc.querySelectorAll(".sf-watch-title span,.sf-mini-ep")) node.textContent = page.episode;

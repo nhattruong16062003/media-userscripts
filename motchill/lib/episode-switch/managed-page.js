@@ -1,5 +1,6 @@
 // Works for every known site: the next episode's whole page loads in a hidden iframe, which
 // replaces the visible player once it really plays the requested episode and server.
+import { embeddedPlaylist } from './embedded-playlist.js';
 import { continuesEpisode, pressPlay, resumePosition, waitFor } from './support.js';
 
 /** A hidden iframe our bridge recognises as "next episode, muted, start at zero". */
@@ -98,6 +99,11 @@ export async function prepareManagedPage(player, request) {
 
   try {
     await waitFor(readyEpisode, signal);
+    const persistent = embeddedPlaylist(player, request, { page, server, validate, sourceDoc: childDocument() });
+    if (persistent) {
+      frame.remove();
+      return persistent;
+    }
   } catch (error) {
     frame.remove();
     throw error;

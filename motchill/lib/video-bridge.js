@@ -431,6 +431,13 @@ export function createMotchillVideoBridge(sites, channel, options = {}) {
         const video = sites.findVideo(),
           value = data.value,
           provider = providerIdentity(value?.provider),
+          nextUrl =
+            !provider &&
+            typeof value?.nextUrl === 'string' &&
+            value.nextUrl === parentContext?.next?.url &&
+            sites.adapter(parentContext.family).persistentEmbed?.(new URL(location.href))
+              ? value.nextUrl
+              : null,
           playlist = mediaPlaylist(value?.playlist);
         if (
           localReplacement ||
@@ -443,7 +450,7 @@ export function createMotchillVideoBridge(sites, channel, options = {}) {
           typeof data.id !== 'string' ||
           !/^[a-f0-9-]{16,100}$/.test(data.id) ||
           !playlist ||
-          !provider ||
+          (!provider && !nextUrl) ||
           !Number.isFinite(value.position) ||
           value.position < 0 ||
           typeof value.paused !== 'boolean' ||
@@ -461,6 +468,7 @@ export function createMotchillVideoBridge(sites, channel, options = {}) {
             {
               playlist,
               provider,
+              nextUrl,
               position: value.position,
               paused: value.paused,
               muted: value.muted,
@@ -481,6 +489,17 @@ export function createMotchillVideoBridge(sites, channel, options = {}) {
             },
             () => {
               if (localReplacement === job && upstream?.token === job.token) {
+                // A JW rollback recreates the original playlist with a new
+                // blob URL. Its old next-result will be rejected as stale.
+                // Release just the matching request so Retry works at once.
+                if (nextUrl) {
+                  for (const [id, request] of nextRequests) {
+                    if (request.token !== job.token || request.mediaId !== data.mediaId) continue;
+                    clearTimeout(request.timer);
+                    nextRequests.delete(id);
+                    request.resolve('error');
+                  }
+                }
                 sendState();
                 window.parent.postMessage(
                   { tag: channel, type: 'replace-result', token: job.token, id: job.id, ok: false },

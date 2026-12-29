@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      7.1.1
+// @version      7.1.2
 // @author       zic
 // @description  Trình phát Motchill (mọi tên miền): chạm 2 lần tua 10 giây, giữ để xem x2, khóa màn hình khi xem toàn màn hình, nút bỏ qua giới thiệu và tập tiếp theo.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -2945,7 +2945,7 @@ SOFTWARE.
 
   // shared/player/fullscreen.js
   function fullscreenController(win, { onChange = () => {
-  } } = {}) {
+  }, retainOnPlayback = false } = {}) {
     const doc = win.document, orientation = win.screen?.orientation;
     let target = null, epoch = 0, attempt = -1, owned = false, inFlight = null, disposed = false, pending = null;
     let recoveryTimer = 0, recheck = false, recoveryAttempts = [];
@@ -3047,6 +3047,18 @@ SOFTWARE.
       onChange();
     };
     doc.addEventListener("fullscreenchange", changed);
+    const retain = (event) => {
+      const video = event.target;
+      if (!owned || !active() || video.tagName !== "VIDEO" || !target.contains(video)) return;
+      const session = epoch;
+      win.queueMicrotask(() => {
+        if (session === epoch && owned && active() && target.contains(video)) lock(true);
+      });
+    };
+    if (retainOnPlayback) {
+      doc.addEventListener("pause", retain, true);
+      doc.addEventListener("play", retain, true);
+    }
     orientation?.addEventListener?.("change", scheduleRecovery);
     win.addEventListener("orientationchange", scheduleRecovery);
     win.addEventListener("resize", scheduleRecovery);
@@ -3096,6 +3108,8 @@ SOFTWARE.
         unlock();
         target = null;
         doc.removeEventListener("fullscreenchange", changed);
+        doc.removeEventListener("pause", retain, true);
+        doc.removeEventListener("play", retain, true);
         orientation?.removeEventListener?.("change", scheduleRecovery);
         win.removeEventListener("orientationchange", scheduleRecovery);
         win.removeEventListener("resize", scheduleRecovery);
@@ -3779,6 +3793,7 @@ SOFTWARE.
     let mounted = null, probe = null, probeSource = "", guardStyle = null, guardedVideo = null, guardOff = null, disposed = false, observer = null, rootObserver = null;
     let localFullscreen = null, localRoot = null, persistent = null, changing = false, providerIdentity = null, resumeAlias = null, statusPanel = null, preservePause = false;
     const mobile = () => window.matchMedia?.("(pointer: coarse)").matches === true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const playlistEmbed = () => window.top !== window && mobile() && !!bridge.parentContext && !!sites2.adapter(bridge.parentContext.family).persistentEmbed?.(new URL(location.href));
     const persistentProvider = () => window.top !== window && mobile() && !!enhancementRoot() && candidate()?.kind === "jw" && typeof candidate()?.api.load === "function";
     const presentationRoot = (found) => found ? mediaPresentationRoot(window, found.video, enhancementRoot() || found.root || document.body) : null;
     const localPresentation = () => {
@@ -3924,10 +3939,11 @@ SOFTWARE.
       const found = candidate();
       const state = probeState(found, video);
       const own = !!state;
-      const transfer = own && !!enhancementRoot() && found.kind === "jw" && typeof found.api.load === "function";
+      const transfer = own && found.kind === "jw" && typeof found.api.load === "function";
+      const nativeTransfer = transfer && !!enhancementRoot();
       const capable = own && (!signedEmbed || signedReady(state));
       const localPres = capable && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role !== "prepared";
-      const provider = providerIdentity || transfer && pageWin.episode && {
+      const provider = providerIdentity || nativeTransfer && pageWin.episode && {
         id: String(pageWin.episode.id),
         movieId: String(pageWin.episode.movieId),
         server: pageWin.episode.server,
@@ -3937,7 +3953,7 @@ SOFTWARE.
         nativeEnhanced: !!own && !!enhancementRoot(),
         customCapable: !!capable,
         localPresentation: localPres,
-        playlist: transfer && state?.ready ? mediaPlaylist(found.api.getPlaylistItem?.()) : null,
+        playlist: transfer && state?.ready && (nativeTransfer || playlistEmbed()) ? mediaPlaylist(found.api.getPlaylistItem?.()) : null,
         provider,
         changing,
         tracks: own ? playerTracks(found) : {},
@@ -3997,7 +4013,10 @@ SOFTWARE.
           localRoot = root;
           if (root.dataset.mcLocalFsRoot !== "1") root.dataset.mcLocalFsRoot = "1";
           if (!localFullscreen)
-            localFullscreen = fullscreenController(window, { onChange: () => mounted?.ui.update() });
+            localFullscreen = fullscreenController(window, {
+              onChange: () => mounted?.ui.update(),
+              retainOnPlayback: playlistEmbed()
+            });
           const style = document.querySelector("[data-mc-local-fullscreen]") || document.createElement("style");
           if (!style.isConnected) {
             style.dataset.mcLocalFullscreen = "1";
@@ -4041,6 +4060,11 @@ SOFTWARE.
     }
     function replaceMedia(video, value, signal) {
       const found = candidate(), provider = value?.provider, playlist = mediaPlaylist(value?.playlist);
+      if (value?.nextUrl) {
+        if (!playlistEmbed() || !localPresentation() || !bridge.parentPresented || bridge.role !== "current" || bridge.parentContext.next?.url !== value.nextUrl || found?.video !== video || found.kind !== "jw" || !playlist || !localRoot?.contains(video) || value.position !== 0 || value.paused)
+          return Promise.reject(new Error("Kh\xF4ng x\xE1c minh \u0111\u01B0\u1EE3c t\u1EADp ti\u1EBFp theo"));
+        return loadPlaylist(found, localRoot, playlist, value, signal);
+      }
       const original = providerIdentity || pageWin.episode && { movieId: String(pageWin.episode.movieId), season: pageWin.episode.season_number };
       if (!persistentProvider() || found?.video !== video || !playlist || !provider || !/^[1-9]\d*$/.test(provider.id) || provider.movieId !== original?.movieId || provider.season !== original?.season || !sites2.translationKey(provider.server))
         return Promise.reject(new Error("Kh\xF4ng x\xE1c minh \u0111\u01B0\u1EE3c t\u1EADp m\u1EDBi"));
@@ -4090,6 +4114,9 @@ SOFTWARE.
           return Promise.reject(error);
         }
       }
+      return loadPlaylist(found, enhancementRoot(), playlist, value, signal);
+    }
+    function loadPlaylist(found, root, playlist, value, signal) {
       const wasPaused = found.video.paused === true;
       preservePause = value.paused === true;
       if (!persistent)
@@ -4102,10 +4129,10 @@ SOFTWARE.
             providerIdentity = identity;
           }
         });
-      const root = enhancementRoot(), panel = loadingPanel(window, root, {});
+      const panel = loadingPanel(window, root, {});
       return persistent.replace(playlist, {
         signal,
-        identity: provider,
+        identity: value.provider,
         position: value.position,
         paused: value.paused,
         muted: value.muted,
@@ -4711,6 +4738,105 @@ SOFTWARE.
     };
   }
 
+  // motchill/lib/episode-switch/player-frame.js
+  var START_MARK_LIFETIME = 4e3;
+  function keepStartMark(frame) {
+    setTimeout(() => {
+      delete frame.dataset.mcStartZero;
+    }, START_MARK_LIFETIME);
+  }
+  async function preparePlayerFrame(player, request) {
+    const { sites: sites2, bridge } = player;
+    const selector = sites2.adapter().embedFrame;
+    const frame = !player.currentFrame && player.media?.frame;
+    if (!selector || !frame?.matches?.(selector)) return null;
+    const isPlayer = ({ kind, source: source2 }) => kind === "embed" && !!source2 && sites2.knownEmbedPage(source2);
+    const source = await readEpisodeSource(player, request, isPlayer);
+    if (!source) return null;
+    const { target } = request;
+    return {
+      replacesSource: true,
+      validate() {
+        if (!player.shell?.isConnected || !frame.isConnected) throw new Error("Khung ph\xE1t tr\u1EF1c ti\u1EBFp \u0111\xE3 thay \u0111\u1ED5i");
+      },
+      async activate(signal, before) {
+        const previousMedia = player.media?.state?.mediaId;
+        frame.dataset.mcStartZero = "1";
+        frame.src = source.server.source;
+        const media = await waitFor(() => {
+          bridge.poll();
+          const remote = bridge.getFrame(frame);
+          if (!remote || previousMedia && remote.state.mediaId === previousMedia) return null;
+          if (remote.state.error) throw new Error("Server c\u1EE7a t\u1EADp m\u1EDBi b\u1ECB l\u1ED7i");
+          if (remote.state.ad) return null;
+          if (remote.duration > 0) return remote;
+          if (remote.state.initializable) remote.command("initialize-play-audible");
+          return null;
+        }, signal);
+        player.media = media;
+        const position = resumePosition(target, media.duration);
+        if (position) media.currentTime = position;
+        media.muted = before.muted;
+        if (continuesEpisode(target) && before.paused) media.pause();
+        else media.play();
+        return { playing: true, startedAt: 0, resumedTo: position };
+      },
+      commit() {
+        keepStartMark(frame);
+        commitInPlace(player, source, target);
+      }
+    };
+  }
+
+  // motchill/lib/episode-switch/embedded-playlist.js
+  function embeddedPlaylist(player, request, { page, server, validate, sourceDoc }) {
+    const { sites: sites2, bridge, media } = player;
+    const { target, preferredServer } = request;
+    const supports = sites2.adapter().persistentEmbed;
+    if (!supports || player.currentFrame || !media?.state?.localPresentation || !supports(sites2.url(media.frame.src)) || continuesEpisode(target) || target.url !== player.page.next?.url)
+      return null;
+    const state = validate();
+    const previous = media.state.playlist?.file;
+    const playlist = state.playlist;
+    if (!previous || !preferredServer || !playlist || state.role !== "prepared" || playlist.file === previous || !sourceDoc || !supports(sites2.url(server?.source)) || !state.sourceFrames?.includes(server.source) || !page.language || page.language !== player.page.language)
+      throw new Error("Ch\u01B0a x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c ngu\u1ED3n c\u1EE7a t\u1EADp ti\u1EBFp theo");
+    const controls = sourceDoc.cloneNode(true);
+    const current2 = () => player.media === media && bridge.getFrame(media.frame) === media && player.page?.next?.url === target.url && player.selectedServer === preferredServer;
+    return {
+      validate() {
+        if (!current2() || media.state.playlist?.file !== previous || media.state.ad || media.state.changing)
+          throw new Error("Ngu\u1ED3n \u0111ang ph\xE1t \u0111\xE3 thay \u0111\u1ED5i");
+      },
+      activate: () => ({ deferred: "persistent" }),
+      async commit(before, { signal, isCurrent }) {
+        document.dispatchEvent(new Event("mc-before-server-change"));
+        media.frame.dataset.mcChanging = "1";
+        try {
+          await media.replaceMedia(
+            {
+              playlist,
+              nextUrl: target.url,
+              position: 0,
+              paused: false,
+              muted: before.muted,
+              volume: media.volume ?? 1
+            },
+            signal
+          );
+          if (signal.aborted || !isCurrent() || !current2() || media.state.playlist?.file !== playlist.file)
+            throw new Error("Kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c t\u1EADp m\u1EDBi");
+          media.frame.dataset.mcStartZero = "1";
+          keepStartMark(media.frame);
+          player.switchedInPlace = true;
+          player.adoptEpisode({ page: { ...page, url: target.url }, server: preferredServer, sourceDoc: controls });
+          return { confirmed: true };
+        } finally {
+          delete media.frame.dataset.mcChanging;
+        }
+      }
+    };
+  }
+
   // motchill/lib/episode-switch/managed-page.js
   function createHiddenFrame(src) {
     const frame = document.createElement("iframe");
@@ -4785,6 +4911,11 @@ SOFTWARE.
     }
     try {
       await waitFor(readyEpisode, signal);
+      const persistent = embeddedPlaylist(player, request, { page, server, validate, sourceDoc: childDocument() });
+      if (persistent) {
+        frame.remove();
+        return persistent;
+      }
     } catch (error) {
       frame.remove();
       throw error;
@@ -4837,56 +4968,6 @@ SOFTWARE.
         } catch (_) {
         }
         frame.remove();
-      }
-    };
-  }
-
-  // motchill/lib/episode-switch/player-frame.js
-  var START_MARK_LIFETIME = 4e3;
-  function keepStartMark(frame) {
-    setTimeout(() => {
-      delete frame.dataset.mcStartZero;
-    }, START_MARK_LIFETIME);
-  }
-  async function preparePlayerFrame(player, request) {
-    const { sites: sites2, bridge } = player;
-    const selector = sites2.adapter().embedFrame;
-    const frame = !player.currentFrame && player.media?.frame;
-    if (!selector || !frame?.matches?.(selector)) return null;
-    const isPlayer = ({ kind, source: source2 }) => kind === "embed" && !!source2 && sites2.knownEmbedPage(source2);
-    const source = await readEpisodeSource(player, request, isPlayer);
-    if (!source) return null;
-    const { target } = request;
-    return {
-      replacesSource: true,
-      validate() {
-        if (!player.shell?.isConnected || !frame.isConnected) throw new Error("Khung ph\xE1t tr\u1EF1c ti\u1EBFp \u0111\xE3 thay \u0111\u1ED5i");
-      },
-      async activate(signal, before) {
-        const previousMedia = player.media?.state?.mediaId;
-        frame.dataset.mcStartZero = "1";
-        frame.src = source.server.source;
-        const media = await waitFor(() => {
-          bridge.poll();
-          const remote = bridge.getFrame(frame);
-          if (!remote || previousMedia && remote.state.mediaId === previousMedia) return null;
-          if (remote.state.error) throw new Error("Server c\u1EE7a t\u1EADp m\u1EDBi b\u1ECB l\u1ED7i");
-          if (remote.state.ad) return null;
-          if (remote.duration > 0) return remote;
-          if (remote.state.initializable) remote.command("initialize-play-audible");
-          return null;
-        }, signal);
-        player.media = media;
-        const position = resumePosition(target, media.duration);
-        if (position) media.currentTime = position;
-        media.muted = before.muted;
-        if (continuesEpisode(target) && before.paused) media.pause();
-        else media.play();
-        return { playing: true, startedAt: 0, resumedTo: position };
-      },
-      commit() {
-        keepStartMark(frame);
-        commitInPlace(player, source, target);
       }
     };
   }
@@ -4988,12 +5069,14 @@ SOFTWARE.
         before || (before = { media, muted: !!media?.muted, paused: media?.paused !== false });
         return candidate.activate(signal, before);
       },
-      commit(candidate, _target, _result, { signal, isCurrent }) {
+      async commit(candidate, _target, result, { signal, isCurrent }) {
         if (signal.aborted || !isCurrent()) throw Object.assign(new Error("T\xE1c v\u1EE5 \u0111\xE3 thay \u0111\u1ED5i"), { name: "AbortError" });
         candidate.validate();
-        candidate.committed = true;
-        candidate.commit(before);
-        before = null;
+        if (result?.deferred !== "persistent") candidate.committed = true;
+        const saved = before;
+        const committed = await candidate.commit(saved, { signal, isCurrent });
+        if (saved === before) before = null;
+        return committed;
       },
       /** @returns true when the page is being left for the target episode. */
       rollback(candidate) {
@@ -6522,8 +6605,8 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
           return;
         }
         if (data.type === "replace-media" && upstream?.token === data.token) {
-          const video = sites2.findVideo(), value2 = data.value, provider = providerIdentity(value2?.provider), playlist = mediaPlaylist(value2?.playlist);
-          if (localReplacement || !options.replaceMedia || !video || video.closest(".jw-flag-ads,[data-ad]") || typeof data.mediaId !== "string" || !data.mediaId || data.mediaId !== (video.currentSrc || video.src || "") || typeof data.id !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.id) || !playlist || !provider || !Number.isFinite(value2.position) || value2.position < 0 || typeof value2.paused !== "boolean" || typeof value2.muted !== "boolean" || !Number.isFinite(value2.volume) || value2.volume < 0 || value2.volume > 1)
+          const video = sites2.findVideo(), value2 = data.value, provider = providerIdentity(value2?.provider), nextUrl = !provider && typeof value2?.nextUrl === "string" && value2.nextUrl === parentContext?.next?.url && sites2.adapter(parentContext.family).persistentEmbed?.(new URL(location.href)) ? value2.nextUrl : null, playlist = mediaPlaylist(value2?.playlist);
+          if (localReplacement || !options.replaceMedia || !video || video.closest(".jw-flag-ads,[data-ad]") || typeof data.mediaId !== "string" || !data.mediaId || data.mediaId !== (video.currentSrc || video.src || "") || typeof data.id !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.id) || !playlist || !provider && !nextUrl || !Number.isFinite(value2.position) || value2.position < 0 || typeof value2.paused !== "boolean" || typeof value2.muted !== "boolean" || !Number.isFinite(value2.volume) || value2.volume < 0 || value2.volume > 1)
             return;
           const job = { id: data.id, token: data.token, controller: new AbortController() };
           localReplacement = job;
@@ -6533,6 +6616,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
               {
                 playlist,
                 provider,
+                nextUrl,
                 position: value2.position,
                 paused: value2.paused,
                 muted: value2.muted,
@@ -6552,6 +6636,14 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
             },
             () => {
               if (localReplacement === job && upstream?.token === job.token) {
+                if (nextUrl) {
+                  for (const [id, request] of nextRequests) {
+                    if (request.token !== job.token || request.mediaId !== data.mediaId) continue;
+                    clearTimeout(request.timer);
+                    nextRequests.delete(id);
+                    request.resolve("error");
+                  }
+                }
                 sendState();
                 window.parent.postMessage(
                   { tag: channel, type: "replace-result", token: job.token, id: job.id, ok: false },
@@ -6993,6 +7085,17 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       restoreAudio: (video, value) => customUI?.restoreAudio(video, value),
       replaceMedia: (video, value, signal) => customUI?.replaceMedia(video, value, signal)
     });
+    window.addEventListener(
+      "message",
+      (event) => {
+        if (event.data?.tag || !event.source) return;
+        const frame = bridge.remote?.frame;
+        if (frame?.contentWindow !== event.source || sites2.url(frame.src)?.origin !== event.origin || !bridge.getFrame(frame) || !sites2.adapter().isCompletionMessage?.(event.data))
+          return;
+        event.stopImmediatePropagation();
+      },
+      true
+    );
     const players = createPlayerServers(sites2);
     const skipPreferences = createSkipPreferences(window);
     const supported = () => sites2.adapter().supported || isEmbeddedPlayer(sites2);
@@ -7329,21 +7432,26 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     };
     const episodeSwitch = createEpisodeSwitch(player);
     let leaving = false;
-    const machine = createMotchillEpisodeMachine({
-      ...episodeSwitch,
-      rollback(candidate) {
-        leaving = episodeSwitch.rollback(candidate);
+    const machine = createMotchillEpisodeMachine(
+      {
+        ...episodeSwitch,
+        rollback(candidate) {
+          leaving = episodeSwitch.rollback(candidate);
+        },
+        onState(state) {
+          showState(state);
+          if (state.phase === "idle") episodeSwitch.forget();
+          if (state.phase !== "error" || leaving) return;
+          if (document.fullscreenElement && media?.state?.localPresentation && sites2.adapter().persistentEmbed?.(sites2.url(media.frame.src)))
+            return;
+          const opensNext = ["ended", "manual", "auto"].includes(state.reason) && !transitionTarget;
+          const target = opensNext ? activePage()?.next : sites2.adapter().needsPageLoad && transitionTarget;
+          const url2 = target && sites2.url(target.url);
+          if (url2?.origin === location.origin && url2.href !== location.href) location.assign(url2.href);
+        }
       },
-      onState(state) {
-        showState(state);
-        if (state.phase === "idle") episodeSwitch.forget();
-        if (state.phase !== "error" || leaving) return;
-        const opensNext = ["ended", "manual", "auto"].includes(state.reason) && !transitionTarget;
-        const target = opensNext ? activePage()?.next : sites2.adapter().needsPageLoad && transitionTarget;
-        const url2 = target && sites2.url(target.url);
-        if (url2?.origin === location.origin && url2.href !== location.href) location.assign(url2.href);
-      }
-    });
+      { activateInCommit: true, commitTimeoutMs: 45e3 }
+    );
     function poll() {
       if (!supported()) return;
       ensureStyle();
@@ -8553,22 +8661,6 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     if (![...doc.querySelectorAll(buttons)].some((node) => node.dataset.id === id)) return null;
     return marked.length === 1 ? marked[0] : null;
   }
-  var listening = /* @__PURE__ */ new WeakSet();
-  function stopAutoNext(doc) {
-    if (listening.has(doc) || !doc.defaultView) return;
-    listening.add(doc);
-    doc.defaultView.addEventListener(
-      "message",
-      (event) => {
-        const data = event.data;
-        if (!(data === "ended" || data === "videoEnded" || data?.type === "edgeplayer:ended" || data?.type === "ended" || data?.event === "ended" || data?.event === "complete"))
-          return;
-        const frame = doc.querySelector("#player.mc-shell > iframe, #player iframe.mc-managed-target");
-        if (frame && event.source === frame.contentWindow) event.stopImmediatePropagation();
-      },
-      true
-    );
-  }
   var mct = defineSite({
     id: "mct",
     detect: ({ assets, has }) => /\/js\/mct-stream-boot\.js(?:\n|$)/.test(assets) || has(".sf-page") && (has("#sf-player-slot") || /\/js\/mct-ui-core\.js(?:\n|$)/.test(assets)),
@@ -8610,8 +8702,9 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
     servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
     nativeStartupFrame: "#sf-player-dock #player > iframe[allowfullscreen]",
+    persistentEmbed: (source) => source?.protocol === "https:" && !source.port && source.hostname.endsWith(".streamc.xyz") && source.pathname === "/embed.php" && !!source.searchParams.get("hash") && knownEmbedPage(source.href),
     // Let the site mount its own signed embed in the managed episode document.
-    stopAutoNext,
+    isCompletionMessage: (data) => data === "ended" || data === "videoEnded" || data?.type === "edgeplayer:ended" || data?.type === "ended" || data?.event === "ended" || data?.event === "complete",
     directSource: true,
     syncEpisode(doc, page) {
       for (const node of doc.querySelectorAll(".sf-watch-title span,.sf-mini-ep")) node.textContent = page.episode;

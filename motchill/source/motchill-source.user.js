@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - mở bản trực tiếp
 // @namespace    motchill-source
-// @version      7.1.1
+// @version      7.1.2
 // @author       zic
 // @description  Tìm trang Motchill gốc trong iframe và chỉ hiện nút mở khi nguồn tương thích đã được xác minh.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -1285,22 +1285,6 @@
     if (![...doc.querySelectorAll(buttons)].some((node) => node.dataset.id === id)) return null;
     return marked.length === 1 ? marked[0] : null;
   }
-  var listening = /* @__PURE__ */ new WeakSet();
-  function stopAutoNext(doc) {
-    if (listening.has(doc) || !doc.defaultView) return;
-    listening.add(doc);
-    doc.defaultView.addEventListener(
-      "message",
-      (event) => {
-        const data = event.data;
-        if (!(data === "ended" || data === "videoEnded" || data?.type === "edgeplayer:ended" || data?.type === "ended" || data?.event === "ended" || data?.event === "complete"))
-          return;
-        const frame = doc.querySelector("#player.mc-shell > iframe, #player iframe.mc-managed-target");
-        if (frame && event.source === frame.contentWindow) event.stopImmediatePropagation();
-      },
-      true
-    );
-  }
   var mct = defineSite({
     id: "mct",
     detect: ({ assets, has }) => /\/js\/mct-stream-boot\.js(?:\n|$)/.test(assets) || has(".sf-page") && (has("#sf-player-slot") || /\/js\/mct-ui-core\.js(?:\n|$)/.test(assets)),
@@ -1342,8 +1326,9 @@
     yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
     servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
     nativeStartupFrame: "#sf-player-dock #player > iframe[allowfullscreen]",
+    persistentEmbed: (source) => source?.protocol === "https:" && !source.port && source.hostname.endsWith(".streamc.xyz") && source.pathname === "/embed.php" && !!source.searchParams.get("hash") && knownEmbedPage(source.href),
     // Let the site mount its own signed embed in the managed episode document.
-    stopAutoNext,
+    isCompletionMessage: (data) => data === "ended" || data === "videoEnded" || data?.type === "edgeplayer:ended" || data?.type === "ended" || data?.event === "ended" || data?.event === "complete",
     directSource: true,
     syncEpisode(doc, page) {
       for (const node of doc.querySelectorAll(".sf-watch-title span,.sf-mini-ep")) node.textContent = page.episode;
@@ -2426,8 +2411,8 @@
           return;
         }
         if (data.type === "replace-media" && upstream?.token === data.token) {
-          const video = sites2.findVideo(), value2 = data.value, provider = providerIdentity(value2?.provider), playlist = mediaPlaylist(value2?.playlist);
-          if (localReplacement || !options.replaceMedia || !video || video.closest(".jw-flag-ads,[data-ad]") || typeof data.mediaId !== "string" || !data.mediaId || data.mediaId !== (video.currentSrc || video.src || "") || typeof data.id !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.id) || !playlist || !provider || !Number.isFinite(value2.position) || value2.position < 0 || typeof value2.paused !== "boolean" || typeof value2.muted !== "boolean" || !Number.isFinite(value2.volume) || value2.volume < 0 || value2.volume > 1)
+          const video = sites2.findVideo(), value2 = data.value, provider = providerIdentity(value2?.provider), nextUrl = !provider && typeof value2?.nextUrl === "string" && value2.nextUrl === parentContext?.next?.url && sites2.adapter(parentContext.family).persistentEmbed?.(new URL(location.href)) ? value2.nextUrl : null, playlist = mediaPlaylist(value2?.playlist);
+          if (localReplacement || !options.replaceMedia || !video || video.closest(".jw-flag-ads,[data-ad]") || typeof data.mediaId !== "string" || !data.mediaId || data.mediaId !== (video.currentSrc || video.src || "") || typeof data.id !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.id) || !playlist || !provider && !nextUrl || !Number.isFinite(value2.position) || value2.position < 0 || typeof value2.paused !== "boolean" || typeof value2.muted !== "boolean" || !Number.isFinite(value2.volume) || value2.volume < 0 || value2.volume > 1)
             return;
           const job = { id: data.id, token: data.token, controller: new AbortController() };
           localReplacement = job;
@@ -2437,6 +2422,7 @@
               {
                 playlist,
                 provider,
+                nextUrl,
                 position: value2.position,
                 paused: value2.paused,
                 muted: value2.muted,
@@ -2456,6 +2442,14 @@
             },
             () => {
               if (localReplacement === job && upstream?.token === job.token) {
+                if (nextUrl) {
+                  for (const [id, request] of nextRequests) {
+                    if (request.token !== job.token || request.mediaId !== data.mediaId) continue;
+                    clearTimeout(request.timer);
+                    nextRequests.delete(id);
+                    request.resolve("error");
+                  }
+                }
                 sendState();
                 window.parent.postMessage(
                   { tag: channel, type: "replace-result", token: job.token, id: job.id, ok: false },
