@@ -28,7 +28,6 @@ export function createHomeSection(sites, store, finder, resume) {
   let activeLookup = null;
   const style = document.createElement('style');
   style.id = 'mh-style'; // The player script uses this id to know history is installed.
-  style.textContent = CSS;
 
   function go(targetUrl) {
     const target = sites.url(targetUrl, location.href);
@@ -191,7 +190,9 @@ export function createHomeSection(sites, store, finder, resume) {
   }
 
   function ensureStyle() {
-    if (!style.isConnected) (document.head || document.documentElement).append(style);
+    if (style.isConnected) return;
+    style.textContent = CSS + (sites.adapter().historyCss || '');
+    (document.head || document.documentElement).append(style);
   }
 
   function render() {
@@ -299,13 +300,25 @@ export function createHomeSection(sites, store, finder, resume) {
       '.phoneContent .main-menu,.apx-primary-nav,.head-main-nav ul,.myui-header__menu,header nav,.main-menu,#main_header,.main-header ul',
     );
   function addMenu() {
-    if (window.top !== window || document.querySelector('.mh-menu') || !sites.adapter().historyInMenu) return;
+    if (window.top !== window) return;
+    const { historyInMenu, historyDrawer } = sites.adapter();
+    if (!historyInMenu) return;
     const nav = menuNav();
-    if (!nav) return;
+    const drawer = historyDrawer && document.querySelector(historyDrawer.selector);
+    const needsDrawer = drawer && !drawer.querySelector('.mh-menu');
+    const needsMenu = nav && !nav.querySelector('.mh-menu');
+    if (!needsMenu && !needsDrawer) return;
     const link = document.createElement('a');
     link.className = 'mh-menu';
     link.href = '/?lich-su#dang-xem-do';
     link.textContent = 'LỊCH SỬ XEM';
+    if (needsDrawer) {
+      const item = document.createElement('li');
+      item.className = historyDrawer.itemClass;
+      item.append(link.cloneNode(true));
+      drawer.insertBefore(item, drawer.children[1] || null);
+    }
+    if (!needsMenu) return;
     const list = /^(UL|OL)$/.test(nav.tagName) ? nav : nav.querySelector(':scope > ul');
     if (list) {
       const li = document.createElement('li');

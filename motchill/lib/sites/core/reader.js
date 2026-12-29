@@ -24,7 +24,8 @@ const CARD_SELECTOR =
   'article,li,.item,.film-item,.movie-card,.apx-card,.myui-vodlist__box,.sw-cover,.sw-item,.h-item,.swiper-slide';
 
 const episodeNumber = (value) => Number(episodeKey(value).replace('ep:', ''));
-const episodeLabel = (node, fallback) => text(node?.querySelector?.('.ep-sort,.media-title')) || text(node) || fallback;
+const episodeLabel = (adapter, node, fallback) =>
+  adapter.episodeLabel?.(node) || text(node?.querySelector?.('.ep-sort,.media-title')) || text(node) || fallback;
 const withoutSlash = (path) => path.replace(/\/$/, '');
 
 export function structured(doc = document) {
@@ -115,7 +116,7 @@ export function readFilm(adapter, slug, doc = document, pageUrl = location.href)
 /** Translation of an episode link, from the nearest evidence outwards. */
 export function linkLanguage(link, doc, variant, data, fallbackLabel = '', adapter) {
   const address = url(link?.getAttribute?.('href'), doc?.URL || location.href);
-  const named = address && adapter?.linkLanguage?.(address);
+  const named = address && adapter?.linkLanguage?.(address, link);
   if (named) return named;
   const tab = link?.closest?.('.tab-pane');
   const tabLink = tab?.id && [...doc.querySelectorAll('a[href]')].find((a) => a.getAttribute('href') === '#' + tab.id);
@@ -157,6 +158,7 @@ function currentEpisodeLink(adapter, links, page, route) {
 }
 
 function nextEpisodeLink(adapter, links, current, page, route) {
+  if (adapter.currentEpisode && !current) return null;
   const group = current?.closest(EPISODE_GROUP) || current?.parentElement;
   const wanted = episodeNumber(route.episode) + 1;
   for (const node of links) {
@@ -166,7 +168,7 @@ function nextEpisodeLink(adapter, links, current, page, route) {
     if (!parsed || parsed.slug !== route.slug || episodeNumber(parsed.episode) !== wanted) continue;
     return {
       path: parsed.path,
-      episode: episodeLabel(node, parsed.episode),
+      episode: episodeLabel(adapter, node, parsed.episode),
       episodeKey: episodeKey(parsed.episode),
       url: target.href,
     };
@@ -182,14 +184,16 @@ export function readPage(adapter, doc = document, pageUrl = location.href) {
   if (!route) return null;
   const film = readFilm(adapter, route.slug, doc, page.href);
   const links = [...doc.querySelectorAll(adapter.episodeLinks || ':not(*)')];
-  const current = currentEpisodeLink(adapter, links, page, route);
+  const current = adapter.currentEpisode
+    ? adapter.currentEpisode({ doc, page, route, links })
+    : currentEpisodeLink(adapter, links, page, route);
   const chosen = adapter.selectVariant?.({ doc, page, route, film }) || {
     language: currentServerLanguage(adapter, doc, page.href),
   };
-  const episode = chosen.variant?.name || (current ? episodeLabel(current, route.episode) : route.episode);
+  const episode = chosen.variant?.name || (current ? episodeLabel(adapter, current, route.episode) : route.episode);
   const language = chosen.ambiguous
     ? ''
-    : chosen.language || linkLanguage(current, doc, chosen.variant, film.data, episode);
+    : chosen.language || linkLanguage(current, doc, chosen.variant, film.data, episode, adapter);
   const next = chosen.next
     ? { ...chosen.next, language }
     : adapter.nextEpisode
@@ -248,7 +252,7 @@ export function readDetail(adapter, doc = document, pageUrl = location.href) {
     const target = url(a.getAttribute('href'), page.href);
     target.hash = '';
     const parsed = watchRoute(adapter, target.href, page.href);
-    const episode = episodeLabel(a, parsed.episode);
+    const episode = episodeLabel(adapter, a, parsed.episode);
     add({
       url: target.href,
       path: parsed.path,

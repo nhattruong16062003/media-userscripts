@@ -20,6 +20,9 @@ import { url } from './url.js';
  * Page content
  * @property {{selector: string, position: 'before'|'prepend', exclude?: string}[]} home  Where history goes, best first.
  * @property {boolean} historyInMenu  The site's menu has room for the history link.
+ * @property {{selector: string, itemClass: string}} [historyDrawer]  Separate mobile menu list.
+ * @property {string} [historyCss]  Theme adjustments for the history section or menu.
+ * @property {string} [playerCss]  Theme adjustments for the player shell and managed pages.
  * @property {boolean} [homeFallback]  False when mounting in main/body before the layout exists would be wrong.
  * @property {string} episodeLinks  Selector of links to sibling episodes.
  * @property {string} [detailLinks]  Selector covering every translation tab, if wider than `episodeLinks`.
@@ -29,7 +32,10 @@ import { url } from './url.js';
  * @property {(slug, doc, pageUrl) => ?object} [filmData]  Structured film data embedded by the framework.
  * @property {(ctx) => ?object} [selectVariant]  Translation/next taken from `filmData`.
  * @property {(ctx) => object[]} [extraEpisodes]  Episodes that exist only in `filmData`.
- * @property {(target: URL) => string} [linkLanguage]  Translation named by an episode's address.
+ * @property {(target: URL, link: ?Element) => string} [linkLanguage]  Translation named by an episode link.
+ * @property {(ctx) => ?Element} [currentEpisode]  Find the playing link, or null to avoid guessing the next group.
+ * @property {(node: Element) => string} [episodeLabel]  Label when the link contains duplicate responsive text.
+ * @property {(doc: Document, page: object) => void} [syncEpisode]  Refresh theme controls after a switch.
  * @property {(names, doc) => object} [cleanNames]  Removes site branding from film names.
  * @property {(doc) => string} [yearText]
  * @property {(doc) => string} [poster]  When the page has no og:image.

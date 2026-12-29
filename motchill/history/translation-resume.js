@@ -115,6 +115,20 @@ export function createTranslationResume(sites, bridge, finder, { recorder }) {
     const { show } = pending;
     const detail = sites.readDetail(document, location.href);
     if (!detail || !finder.verifiedSameFilm(show, detail)) return;
+    const current = sites.read();
+    // A preferred server may change the episode id on every page load.
+    // Reopening the grid URL again would loop despite the correct translation.
+    if (
+      !selection &&
+      current &&
+      show.language &&
+      current.language === show.language &&
+      current.episodeKey === show.episodeKey &&
+      sites.adapter().servers.areRoutes
+    ) {
+      clear();
+      return;
+    }
     const episode = finder.pickEpisode(detail.episodes, show);
     if (!episode) {
       if (detail.episodes.length) clear();
@@ -126,7 +140,6 @@ export function createTranslationResume(sites, bridge, finder, { recorder }) {
       openEpisode(target, show);
       return;
     }
-    const current = sites.read();
     if (!current || current.episodeKey !== show.episodeKey) return;
     if (selection) superviseSelection(current, show);
     else if (!show.language || current.language === show.language) clear();

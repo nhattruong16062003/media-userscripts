@@ -1,4 +1,5 @@
 import * as SharedPlayer from '../../shared/player/index.js';
+import { isSignedPlayer } from './sites/core/hosts.js';
 
 // Site orchestration stays in player-controller. SharedPlayer owns all custom
 // controls; remote commands still cross the existing authenticated MC bridge.
@@ -8,6 +9,9 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
   function nativeContract(video) {
     const wrap = video.matches('#video') && video.closest('#player-wrap');
     if (wrap && wrap.querySelector('#controls #fs-btn')) return wrap;
+    // These dedicated embeds can expose plain HTML5. playerCandidate already
+    // requires a single visible video and checks JW and ArtPlayer first.
+    if (window.top !== window && isSignedPlayer(location) && sites.findVideo() === video) return video.parentElement;
     const { nativePlayer } = sites.adapter();
     return (nativePlayer && video.closest(nativePlayer.root)) || false;
   }

@@ -5,6 +5,7 @@
 import { apiphim } from './adapters/apiphim.js';
 import { chibiflix } from './adapters/chibiflix.js';
 import { dooplay } from './adapters/dooplay.js';
+import { mct } from './adapters/mct.js';
 import { myui } from './adapters/myui.js';
 import { nextNative } from './adapters/next-native.js';
 import { nextRevive } from './adapters/next-revive.js';
@@ -27,6 +28,7 @@ export const SITE_ADAPTERS = [
   nextjs,
   nuxt,
   vn2,
+  mct,
   ophimClassic,
   ophim,
   wrapper,

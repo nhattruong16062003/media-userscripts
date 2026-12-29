@@ -144,9 +144,10 @@ export function startMotchillPlayerController(sites) {
   const fullscreenManager = SharedPlayer.fullscreenController(window, { onChange: () => customUI?.refresh() });
   const style = document.createElement('style');
   style.dataset.mcPlayerStyle = '2';
-  style.textContent = PLAYER_CSS;
   function ensureStyle() {
-    if (!style.isConnected) (document.head || document.documentElement).append(style);
+    if (style.isConnected) return;
+    style.textContent = PLAYER_CSS + (sites.adapter().playerCss || '');
+    (document.head || document.documentElement).append(style);
   }
   const screenLock = createScreenLock({
     getShell: () => shell,
@@ -736,6 +737,9 @@ export function startMotchillPlayerController(sites) {
       return;
     }
     if (pending.lookupPending) return;
+    // The iframe load event replaces the bridge session. A pre-load receiver
+    // still reports a duration, but can no longer deliver seek/pause commands.
+    if (media.frame && bridge.getFrame(media.frame) !== media) return;
     if (
       (identity === pending.previous && providerSignature(media) === pending.provider) ||
       media.readyState < 1 ||

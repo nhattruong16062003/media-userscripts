@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      7.0.0
+// @version      7.1.0
 // @author       zic
 // @description  Trình phát Motchill (mọi tên miền): chạm 2 lần tua 10 giây, giữ để xem x2, khóa màn hình khi xem toàn màn hình, nút bỏ qua giới thiệu và tập tiếp theo.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -11,6 +11,8 @@
 // @include      /^https?:\/\/[^\/?#]*motchill[^\/?#]*\//
 // @match        https://motchillsa.com/*
 // @match        https://motchilltu.com/*
+// @match        https://tiktok.phimhdc.com/embed/*
+// @match        https://play.streamxemphimhd.site/video/*
 // @match        https://fcloud.live/cinema/*
 // @match        https://player.phimapi.com/player/*
 // @match        https://maztoycdn.xyz/watch/*
@@ -3642,12 +3644,113 @@ SOFTWARE.
     }
   }
 
+  // motchill/lib/sites/core/url.js
+  function url(value, base = location.href) {
+    if (value == null || String(value).trim() === "") return null;
+    try {
+      const result = new URL(value, base);
+      return /^https?:$/.test(result.protocol) ? result : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // motchill/lib/sites/core/hosts.js
+  var shards = (prefix, suffix, count = 30) => Array.from({ length: count }, (_, i) => `${prefix}${i + 1}.${suffix}`);
+  var EMBED_PROVIDERS = [
+    // HDCPlayer mounts these routes after the site signs the selected server URL.
+    {
+      hosts: ["tiktok.phimhdc.com"],
+      path: /^\/embed\/[a-z0-9_-]{8,64}\/?$/i,
+      match: ["https://tiktok.phimhdc.com/embed/*"],
+      playerRoutesOnly: true,
+      signedPlayer: true
+    },
+    {
+      hosts: ["play.streamxemphimhd.site"],
+      path: /^\/video\/[a-f0-9]{32}\/?$/i,
+      match: ["https://play.streamxemphimhd.site/video/*"],
+      playerRoutesOnly: true,
+      signedPlayer: true
+    },
+    { hosts: ["fcloud.live"], path: /^\/cinema\//, match: ["https://fcloud.live/cinema/*"] },
+    { hosts: ["player.phimapi.com"], path: /^\/player\/?$/, match: ["https://player.phimapi.com/player/*"] },
+    { hosts: ["maztoycdn.xyz"], path: /^\/watch\//, match: ["https://maztoycdn.xyz/watch/*"] },
+    { hosts: ["player.cbplay.cc"], path: /^\/embed\//, match: ["https://player.cbplay.cc/embed/*"] },
+    { hosts: ["player.cloudbeta.win"], path: /^\/embed\//, match: ["https://player.cloudbeta.win/embed/*"] },
+    { hosts: ["cdn.loadvid.com"], path: /^\/videos\/play\//, match: ["https://cdn.loadvid.com/videos/play/*"] },
+    { hosts: ["embed13.streamc.xyz"], path: /^\/.+/, match: ["https://embed13.streamc.xyz/*"] },
+    // Stream Panel R25 (JW). Shard numbers rotate per film.
+    {
+      hosts: ["embed.streamc.xyz", ...shards("embed", "streamc.xyz")],
+      path: /^\/embed\.php$/,
+      match: ["https://*.streamc.xyz/embed.php*"]
+    },
+    // VSMOV (JW + origin.js). motchillbi.biz used 23 different shards on 2026-12-22.
+    {
+      hosts: [...shards("v", "streamvsmov.com"), ...shards("s", "streamvsmov.com")],
+      path: /^\/video\//,
+      match: ["https://*.streamvsmov.com/video/*"]
+    },
+    // Relay of motchillhd.io; holds the chosen server in #embed-frame.
+    { hosts: ["api.phimhay.lat"], path: /^\/player\/?$/, match: ["https://api.phimhay.lat/player*"] },
+    { hosts: ["playembed.vip"], path: /^\/player\//, match: ["https://playembed.vip/player/*"] },
+    // JW player of motchillhh.net.
+    { hosts: ["vn2data.com"], path: /^\/play\//, match: ["https://vn2data.com/play/*"] },
+    // Only a real player route counts: this origin also serves unrelated pages.
+    {
+      hosts: ["api.clubc.live"],
+      path: /^\/embed\/[1-9]\d*\/?$/,
+      match: ["https://api.clubc.live/embed/*"],
+      playerRoutesOnly: true
+    }
+  ];
+  var providerFor = (hostname) => EMBED_PROVIDERS.find((provider) => provider.hosts.includes(hostname));
+  var embedHosts = new Set(EMBED_PROVIDERS.flatMap((provider) => provider.hosts));
+  var isMotchill = (host) => /(^|\.)[^.]*motchill[^.]*\./i.test(host);
+  function isSignedPlayer(target) {
+    const provider = providerFor(target.hostname);
+    return !!provider?.signedPlayer && target.origin === "https://" + target.hostname && provider.path.test(target.pathname);
+  }
+  function knownEmbedPage(value = location.href) {
+    const parsed = url(value);
+    if (!parsed || parsed.username || parsed.password) return false;
+    const provider = providerFor(parsed.hostname);
+    return provider?.signedPlayer ? isSignedPlayer(parsed) : !!provider?.path.test(parsed.pathname);
+  }
+  function isPlayerSource(target) {
+    if (isMotchill(target.hostname)) return true;
+    const provider = providerFor(target.hostname);
+    return !!provider && (!provider.playerRoutesOnly || knownEmbedPage(target.href));
+  }
+  function trustedParentOrigin(value) {
+    const parsed = url(value);
+    if (!parsed || parsed.username || parsed.password) return "";
+    return isMotchill(parsed.hostname) || embedHosts.has(parsed.hostname) ? parsed.origin : "";
+  }
+  function mediaSourceMatches(actual, expected) {
+    const source = url(actual), target = url(expected);
+    if (!source || !target || source.username || source.password || target.username || target.password) return false;
+    if (source.href === target.href) return true;
+    if (isSignedPlayer(source) && source.origin === target.origin && source.pathname === target.pathname && !target.search && !target.hash && !source.hash && source.searchParams.has("et") && [...source.searchParams.keys()].every(
+      (key) => /^e[tfkau]$/.test(key) && source.searchParams.getAll(key).length === 1
+    ))
+      return true;
+    if (source.origin === target.origin && source.pathname === target.pathname && isMotchill(source.hostname) && /^\/embed\/\d+\/\d+\/?$/.test(source.pathname))
+      return true;
+    if (source.origin !== "https://player.phimapi.com" || !/^\/player\/?$/.test(source.pathname) || source.searchParams.getAll("url").length !== 1)
+      return false;
+    const declared = url(source.searchParams.get("url"));
+    return !!declared && !declared.username && !declared.password && declared.href === target.href;
+  }
+
   // motchill/lib/custom-player.js
   function createMotchillCustomPlayer(sites2, bridge, hooks) {
     const pageWin = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
     function nativeContract(video) {
       const wrap = video.matches("#video") && video.closest("#player-wrap");
       if (wrap && wrap.querySelector("#controls #fs-btn")) return wrap;
+      if (window.top !== window && isSignedPlayer(location) && sites2.findVideo() === video) return video.parentElement;
       const { nativePlayer } = sites2.adapter();
       return nativePlayer && video.closest(nativePlayer.root) || false;
     }
@@ -4732,9 +4835,9 @@ SOFTWARE.
   // motchill/lib/episode-switch/site-link.js
   async function prepareSiteLink(player, { target, url: url2, episode }) {
     const { sites: sites2, bridge } = player;
-    const { spaEpisodeLinks, episodeLinks } = sites2.adapter();
+    const { spaEpisodeLinks, episodeLinks: episodeLinks2 } = sites2.adapter();
     if (!spaEpisodeLinks || player.currentFrame || continuesEpisode(target)) return null;
-    const link = [...document.querySelectorAll(episodeLinks)].find(
+    const link = [...document.querySelectorAll(episodeLinks2)].find(
       (a) => !a.closest(".mh-continue") && sites2.url(a.getAttribute("href"))?.href === url2.href
     );
     if (!link) return null;
@@ -5659,83 +5762,8 @@ SOFTWARE.
           link.classList.toggle("current", !!selectedRoute && parsed.episode === selectedRoute.episode);
       }
     }
+    sites2.adapter(childFamily).syncEpisode?.(document, page);
     document.dispatchEvent(new CustomEvent("mc-player-controls-updated", { detail: page }));
-  }
-
-  // motchill/lib/sites/core/url.js
-  function url(value, base = location.href) {
-    if (value == null || String(value).trim() === "") return null;
-    try {
-      const result = new URL(value, base);
-      return /^https?:$/.test(result.protocol) ? result : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  // motchill/lib/sites/core/hosts.js
-  var shards = (prefix, suffix, count = 30) => Array.from({ length: count }, (_, i) => `${prefix}${i + 1}.${suffix}`);
-  var EMBED_PROVIDERS = [
-    { hosts: ["fcloud.live"], path: /^\/cinema\//, match: ["https://fcloud.live/cinema/*"] },
-    { hosts: ["player.phimapi.com"], path: /^\/player\/?$/, match: ["https://player.phimapi.com/player/*"] },
-    { hosts: ["maztoycdn.xyz"], path: /^\/watch\//, match: ["https://maztoycdn.xyz/watch/*"] },
-    { hosts: ["player.cbplay.cc"], path: /^\/embed\//, match: ["https://player.cbplay.cc/embed/*"] },
-    { hosts: ["player.cloudbeta.win"], path: /^\/embed\//, match: ["https://player.cloudbeta.win/embed/*"] },
-    { hosts: ["cdn.loadvid.com"], path: /^\/videos\/play\//, match: ["https://cdn.loadvid.com/videos/play/*"] },
-    { hosts: ["embed13.streamc.xyz"], path: /^\/.+/, match: ["https://embed13.streamc.xyz/*"] },
-    // Stream Panel R25 (JW). Shard numbers rotate per film.
-    {
-      hosts: ["embed.streamc.xyz", ...shards("embed", "streamc.xyz")],
-      path: /^\/embed\.php$/,
-      match: ["https://*.streamc.xyz/embed.php*"]
-    },
-    // VSMOV (JW + origin.js). motchillbi.biz used 23 different shards on 2026-12-22.
-    {
-      hosts: [...shards("v", "streamvsmov.com"), ...shards("s", "streamvsmov.com")],
-      path: /^\/video\//,
-      match: ["https://*.streamvsmov.com/video/*"]
-    },
-    // Relay of motchillhd.io; holds the chosen server in #embed-frame.
-    { hosts: ["api.phimhay.lat"], path: /^\/player\/?$/, match: ["https://api.phimhay.lat/player*"] },
-    { hosts: ["playembed.vip"], path: /^\/player\//, match: ["https://playembed.vip/player/*"] },
-    // JW player of motchillhh.net.
-    { hosts: ["vn2data.com"], path: /^\/play\//, match: ["https://vn2data.com/play/*"] },
-    // Only a real player route counts: this origin also serves unrelated pages.
-    {
-      hosts: ["api.clubc.live"],
-      path: /^\/embed\/[1-9]\d*\/?$/,
-      match: ["https://api.clubc.live/embed/*"],
-      playerRoutesOnly: true
-    }
-  ];
-  var providerFor = (hostname) => EMBED_PROVIDERS.find((provider) => provider.hosts.includes(hostname));
-  var embedHosts = new Set(EMBED_PROVIDERS.flatMap((provider) => provider.hosts));
-  var isMotchill = (host) => /(^|\.)[^.]*motchill[^.]*\./i.test(host);
-  function knownEmbedPage(value = location.href) {
-    const parsed = url(value);
-    if (!parsed || parsed.username || parsed.password) return false;
-    return !!providerFor(parsed.hostname)?.path.test(parsed.pathname);
-  }
-  function isPlayerSource(target) {
-    if (isMotchill(target.hostname)) return true;
-    const provider = providerFor(target.hostname);
-    return !!provider && (!provider.playerRoutesOnly || knownEmbedPage(target.href));
-  }
-  function trustedParentOrigin(value) {
-    const parsed = url(value);
-    if (!parsed || parsed.username || parsed.password) return "";
-    return isMotchill(parsed.hostname) || embedHosts.has(parsed.hostname) ? parsed.origin : "";
-  }
-  function mediaSourceMatches(actual, expected) {
-    const source = url(actual), target = url(expected);
-    if (!source || !target || source.username || source.password || target.username || target.password) return false;
-    if (source.href === target.href) return true;
-    if (source.origin === target.origin && source.pathname === target.pathname && isMotchill(source.hostname) && /^\/embed\/\d+\/\d+\/?$/.test(source.pathname))
-      return true;
-    if (source.origin !== "https://player.phimapi.com" || !/^\/player\/?$/.test(source.pathname) || source.searchParams.getAll("url").length !== 1)
-      return false;
-    const declared = url(source.searchParams.get("url"));
-    return !!declared && !declared.username && !declared.password && declared.href === target.href;
   }
 
   // motchill/lib/sites/core/dom.js
@@ -6940,9 +6968,10 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     const fullscreenManager = fullscreenController(window, { onChange: () => customUI?.refresh() });
     const style = document.createElement("style");
     style.dataset.mcPlayerStyle = "2";
-    style.textContent = PLAYER_CSS;
     function ensureStyle() {
-      if (!style.isConnected) (document.head || document.documentElement).append(style);
+      if (style.isConnected) return;
+      style.textContent = PLAYER_CSS + (sites2.adapter().playerCss || "");
+      (document.head || document.documentElement).append(style);
     }
     const screenLock = createScreenLock({
       getShell: () => shell,
@@ -7447,6 +7476,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
         return;
       }
       if (pending.lookupPending) return;
+      if (media.frame && bridge.getFrame(media.frame) !== media) return;
       if (identity === pending.previous && providerSignature(media) === pending.provider || media.readyState < 1 || !Number.isFinite(media.duration))
         return;
       const actualMedia = media.frame ? media : { state: bridge.state(), currentSrc: media.currentSrc, src: media.src };
@@ -7766,7 +7796,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
   var EPISODE_GROUP = ".list-episode,.tab-pane,.apx-episode-grid,ul,.episodios,.de-eps,.de-type";
   var CARD_SELECTOR = "article,li,.item,.film-item,.movie-card,.apx-card,.myui-vodlist__box,.sw-cover,.sw-item,.h-item,.swiper-slide";
   var episodeNumber = (value) => Number(episodeKey(value).replace("ep:", ""));
-  var episodeLabel = (node, fallback) => text(node?.querySelector?.(".ep-sort,.media-title")) || text(node) || fallback;
+  var episodeLabel = (adapter, node, fallback) => adapter.episodeLabel?.(node) || text(node?.querySelector?.(".ep-sort,.media-title")) || text(node) || fallback;
   var withoutSlash = (path) => path.replace(/\/$/, "");
   function structured(doc = document) {
     const nodes = [];
@@ -7835,7 +7865,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
   }
   function linkLanguage(link, doc, variant, data, fallbackLabel = "", adapter) {
     const address2 = url(link?.getAttribute?.("href"), doc?.URL || location.href);
-    const named = address2 && adapter?.linkLanguage?.(address2);
+    const named = address2 && adapter?.linkLanguage?.(address2, link);
     if (named) return named;
     const tab = link?.closest?.(".tab-pane");
     const tabLink = tab?.id && [...doc.querySelectorAll("a[href]")].find((a) => a.getAttribute("href") === "#" + tab.id);
@@ -7866,6 +7896,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     });
   }
   function nextEpisodeLink(adapter, links, current2, page, route) {
+    if (adapter.currentEpisode && !current2) return null;
     const group = current2?.closest(EPISODE_GROUP) || current2?.parentElement;
     const wanted = episodeNumber(route.episode) + 1;
     for (const node of links) {
@@ -7875,7 +7906,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       if (!parsed || parsed.slug !== route.slug || episodeNumber(parsed.episode) !== wanted) continue;
       return {
         path: parsed.path,
-        episode: episodeLabel(node, parsed.episode),
+        episode: episodeLabel(adapter, node, parsed.episode),
         episodeKey: episodeKey(parsed.episode),
         url: target.href
       };
@@ -7889,12 +7920,12 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     if (!route) return null;
     const film = readFilm(adapter, route.slug, doc, page.href);
     const links = [...doc.querySelectorAll(adapter.episodeLinks || ":not(*)")];
-    const current2 = currentEpisodeLink(adapter, links, page, route);
+    const current2 = adapter.currentEpisode ? adapter.currentEpisode({ doc, page, route, links }) : currentEpisodeLink(adapter, links, page, route);
     const chosen = adapter.selectVariant?.({ doc, page, route, film }) || {
       language: currentServerLanguage(adapter, doc, page.href)
     };
-    const episode = chosen.variant?.name || (current2 ? episodeLabel(current2, route.episode) : route.episode);
-    const language = chosen.ambiguous ? "" : chosen.language || linkLanguage(current2, doc, chosen.variant, film.data, episode);
+    const episode = chosen.variant?.name || (current2 ? episodeLabel(adapter, current2, route.episode) : route.episode);
+    const language = chosen.ambiguous ? "" : chosen.language || linkLanguage(current2, doc, chosen.variant, film.data, episode, adapter);
     const next = chosen.next ? { ...chosen.next, language } : adapter.nextEpisode ? adapter.nextEpisode({ doc, page, route, language }) : nextEpisodeLink(adapter, links, current2, page, route);
     return {
       ...route,
@@ -7940,7 +7971,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       const target = url(a.getAttribute("href"), page.href);
       target.hash = "";
       const parsed = watchRoute(adapter, target.href, page.href);
-      const episode = episodeLabel(a, parsed.episode);
+      const episode = episodeLabel(adapter, a, parsed.episode);
       add({
         url: target.href,
         path: parsed.path,
@@ -8433,6 +8464,97 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     servers: { buttons: ".dooplay_player_option", containers: "#playeroptions" },
     ads: {
       css: '#bottom-sticky-ad, .ads-728x90-container, a:has(img[src*="/wp-content/ADS/"]) { display: none !important; }'
+    }
+  });
+
+  // motchill/lib/sites/adapters/mct.js
+  var watchRoute2 = pathRoute(/^\/([a-z0-9-]+)\/(tap-[a-z0-9-]+-\d+)\/?$/i);
+  var buttons = "#box-player .streaming-server[data-id]";
+  var episodeLinks = ".sf-ep-grid[data-server] a[href]";
+  function currentEpisode({ doc, page, route, links }) {
+    const key = episodeKey(route.episode);
+    const marked = [];
+    for (const link of links) {
+      const target = url(link.getAttribute("href"), page.href);
+      if (target?.origin !== page.origin) continue;
+      if (target.pathname === page.pathname) return link;
+      if (!link.classList.contains("current")) continue;
+      const item = watchRoute2(target);
+      if (item?.slug === route.slug && episodeKey(item.episode) === key) marked.push(link);
+    }
+    const id = route.episode.split("-").pop();
+    if (![...doc.querySelectorAll(buttons)].some((node) => node.dataset.id === id)) return null;
+    return marked.length === 1 ? marked[0] : null;
+  }
+  var listening = /* @__PURE__ */ new WeakSet();
+  function stopAutoNext(doc) {
+    if (listening.has(doc) || !doc.defaultView) return;
+    listening.add(doc);
+    doc.defaultView.addEventListener(
+      "message",
+      (event) => {
+        const data = event.data;
+        if (!(data === "ended" || data === "videoEnded" || data?.type === "edgeplayer:ended" || data?.type === "ended" || data?.event === "ended" || data?.event === "complete"))
+          return;
+        const frame = doc.querySelector("#player.mc-shell > iframe, #player iframe.mc-managed-target");
+        if (frame && event.source === frame.contentWindow) event.stopImmediatePropagation();
+      },
+      true
+    );
+  }
+  var mct = defineSite({
+    id: "mct",
+    detect: ({ assets, has }) => /\/js\/mct-stream-boot\.js(?:\n|$)/.test(assets) || has(".sf-page") && (has("#sf-player-slot") || /\/js\/mct-ui-core\.js(?:\n|$)/.test(assets)),
+    watchRoute: watchRoute2,
+    detailRoute: pathDetail(/^\/([a-z0-9-]+)-\d+\/?$/i),
+    home: [{ selector: ".sf-home-stack", position: "prepend" }],
+    historyDrawer: { selector: ".sf-mobile-drawer .sf-drawer-list", itemClass: "sf-drawer-item" },
+    historyCss: `
+    .sf-home-stack .mh-continue { scroll-margin-top: 90px; }
+    .sf-header .sf-nav-wrap:has(.mh-menu) { min-width: max-content; }
+    .sf-header .sf-header-left:has(.mh-menu) .sf-search-wrap { min-width: 0 !important; }
+    @media (max-width: 1350px) {
+      .sf-header .sf-nav:has(.mh-menu) > li > a { padding-inline: 4px !important; }
+    }
+  `,
+    playerCss: `
+    html.mc-managed-page #box-player > .tip-change-server { display: none !important; }
+    /* HDC replaces the iframe on server change. Keep its replacement visible
+       so the bridge can find it before it has the mc-managed-target class. */
+    html.mc-managed-page #box-player #sf-player-dock #player.mc-managed-path > iframe[allowfullscreen] {
+      display: block !important; position: fixed !important; inset: 0 !important;
+      width: 100vw !important; height: 100vh !important;
+    }
+  `,
+    search: { path: "/", param: "search" },
+    ads: {
+      prepare() {
+        document.querySelector('script[defer][src="/error.js"][disable-devtool-auto]')?.removeAttribute("disable-devtool-auto");
+      }
+    },
+    episodeLinks,
+    currentEpisode,
+    episodeLabel: (node) => text(node.querySelector(".sf-ep-full")) || node.title,
+    linkLanguage: (_, node) => translationKey(node?.closest(".sf-ep-grid")?.dataset.server),
+    cleanNames: ({ title, original }, doc) => ({
+      title: text(doc.querySelector(".sf-wm-title a,.sf-detail-h1 .title")) || title,
+      original: text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")).replace(/\s*·\s*\d{4}$/, "") || original
+    }),
+    yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
+    servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
+    // Let the site mount its own signed embed in the managed episode document.
+    stopAutoNext,
+    directSource: true,
+    syncEpisode(doc, page) {
+      for (const node of doc.querySelectorAll(".sf-watch-title span,.sf-mini-ep")) node.textContent = page.episode;
+      const chapter = doc.querySelector(".sf-wm-title .chapter-name");
+      if (chapter) chapter.textContent = " - " + page.episode;
+      const current2 = doc.querySelector(".sf-ep-grid a.current");
+      const pane = current2?.closest("[data-srv-pane]");
+      if (pane && !pane.classList.contains("is-active")) {
+        const tab = [...doc.querySelectorAll(".js-sf-srvtab")].find((el) => el.dataset.srvIdx === pane.dataset.srvPane);
+        tab?.click();
+      }
     }
   });
 
@@ -9042,6 +9164,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     nextjs,
     nuxt,
     vn2,
+    mct,
     ophimClassic,
     ophim,
     wrapper

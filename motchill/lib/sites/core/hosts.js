@@ -7,6 +7,21 @@ const shards = (prefix, suffix, count = 30) => Array.from({ length: count }, (_,
 // Adding a player host = one row here. The build derives every userscript's
 // `@match` line from `match`; `path` limits which documents are players.
 export const EMBED_PROVIDERS = [
+  // HDCPlayer mounts these routes after the site signs the selected server URL.
+  {
+    hosts: ['tiktok.phimhdc.com'],
+    path: /^\/embed\/[a-z0-9_-]{8,64}\/?$/i,
+    match: ['https://tiktok.phimhdc.com/embed/*'],
+    playerRoutesOnly: true,
+    signedPlayer: true,
+  },
+  {
+    hosts: ['play.streamxemphimhd.site'],
+    path: /^\/video\/[a-f0-9]{32}\/?$/i,
+    match: ['https://play.streamxemphimhd.site/video/*'],
+    playerRoutesOnly: true,
+    signedPlayer: true,
+  },
   { hosts: ['fcloud.live'], path: /^\/cinema\//, match: ['https://fcloud.live/cinema/*'] },
   { hosts: ['player.phimapi.com'], path: /^\/player\/?$/, match: ['https://player.phimapi.com/player/*'] },
   { hosts: ['maztoycdn.xyz'], path: /^\/watch\//, match: ['https://maztoycdn.xyz/watch/*'] },
@@ -45,10 +60,18 @@ const providerFor = (hostname) => EMBED_PROVIDERS.find((provider) => provider.ho
 export const embedHosts = new Set(EMBED_PROVIDERS.flatMap((provider) => provider.hosts));
 export const isMotchill = (host) => /(^|\.)[^.]*motchill[^.]*\./i.test(host);
 
+export function isSignedPlayer(target) {
+  const provider = providerFor(target.hostname);
+  return (
+    !!provider?.signedPlayer && target.origin === 'https://' + target.hostname && provider.path.test(target.pathname)
+  );
+}
+
 export function knownEmbedPage(value = location.href) {
   const parsed = url(value);
   if (!parsed || parsed.username || parsed.password) return false;
-  return !!providerFor(parsed.hostname)?.path.test(parsed.pathname);
+  const provider = providerFor(parsed.hostname);
+  return provider?.signedPlayer ? isSignedPlayer(parsed) : !!provider?.path.test(parsed.pathname);
 }
 
 /** May this iframe source be treated as a player frame of the page? */
@@ -64,12 +87,27 @@ export function trustedParentOrigin(value) {
   return isMotchill(parsed.hostname) || embedHosts.has(parsed.hostname) ? parsed.origin : '';
 }
 
-/** Do two source URLs name the same media? Exact URL, or one of two proven equivalences. */
+/** Do two source URLs name the same media? */
 export function mediaSourceMatches(actual, expected) {
   const source = url(actual),
     target = url(expected);
   if (!source || !target || source.username || source.password || target.username || target.password) return false;
   if (source.href === target.href) return true;
+  // HDC declares an unsigned data-link. The loaded iframe appends only
+  // short-lived signing fields. Never discard another provider's media query.
+  if (
+    isSignedPlayer(source) &&
+    source.origin === target.origin &&
+    source.pathname === target.pathname &&
+    !target.search &&
+    !target.hash &&
+    !source.hash &&
+    source.searchParams.has('et') &&
+    [...source.searchParams.keys()].every(
+      (key) => /^e[tfkau]$/.test(key) && source.searchParams.getAll(key).length === 1,
+    )
+  )
+    return true;
   // Signed first-party Motchill embeds (e.g. a.motchill.rip/embed/4/239784?ts=...&sig=...)
   // rotate their HMAC timestamp query; identity is origin + /embed/<sv>/<id>.
   if (

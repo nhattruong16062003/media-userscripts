@@ -51,5 +51,6 @@ export function syncOuterControls({ sites, players }, doc, page, { keepHandlers 
         link.classList.toggle('current', !!selectedRoute && parsed.episode === selectedRoute.episode);
     }
   }
+  sites.adapter(childFamily).syncEpisode?.(document, page);
   document.dispatchEvent(new CustomEvent('mc-player-controls-updated', { detail: page }));
 }

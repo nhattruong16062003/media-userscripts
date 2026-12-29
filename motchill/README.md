@@ -1,6 +1,6 @@
 # Motchill — hướng dẫn sử dụng
 
-Bốn script phiên bản **7.0.0**. Mở link bằng Firefox đã cài [Tampermonkey](https://addons.mozilla.org/firefox/addon/tampermonkey/):
+Các liên kết dưới đây cài bản phát hành **7.0.0**. Mở link bằng Firefox đã cài [Tampermonkey](https://addons.mozilla.org/firefox/addon/tampermonkey/):
 
 | Script | Link cài |
 | --- | --- |
@@ -12,6 +12,14 @@ Bốn script phiên bản **7.0.0**. Mở link bằng Firefox đã cài [Tamperm
 Nếu đang dùng bộ Motchill cũ, mở link mới rồi chọn **Cập nhật/Cài lại** trên chính script hiện có. Giữ script Lịch sử để giữ dữ liệu; không cần gỡ trước. Sau khi cập nhật, tải lại trang phim và chỉ bật một bản cho mỗi chức năng.
 
 Nếu Tampermonkey báo **bị loại trừ/không chạy** trên một trang, mở Dashboard → chọn script → **Thiết đặt** → **Các loại trừ của người dùng**. Nếu có dòng chứa tên miền đó, chọn dòng → **Loại bỏ** → **Lưu**, rồi tải lại trang phim. Cập nhật script có thể giữ lại quy tắc riêng này; cài bản mới chưa đủ để bỏ loại trừ.
+
+## MotchillTV (motchill88.space) từ bản 7.1.0
+
+Nếu dùng bản build trong repo, cập nhật bốn tệp `motchill-*.user.js` phiên bản **7.1.0** trong cùng hồ sơ Tampermonkey để giữ lịch sử. Các liên kết bản phát hành ở trên vẫn trỏ tới phiên bản cũ.
+
+- Chọn FMCT, MCT hoặc NC bằng nút của trang. Đổi server có thể làm thay đổi mã cuối địa chỉ dù vẫn đang xem cùng tập.
+- Dùng **Chuyển bản dịch** để xem cùng tập ở bản khác. Nút **Tập tiếp theo** dùng danh sách của bản đang phát. Trong menu điện thoại, chọn **LỊCH SỬ XEM** để quay lại phim.
+- Trang tự cấp địa chỉ phát cho từng server. Nếu server từ chối tải, thử server khác. Nút **Mở bản trực tiếp** chỉ dành cho trang phim gốc được nhúng và xác minh, nên không hiện với các iframe chỉ chứa trình phát.
 
 ## Điều khiển phim
 
