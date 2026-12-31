@@ -65,11 +65,6 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
     preservePause = false;
   const mobile = () =>
     window.matchMedia?.('(pointer: coarse)').matches === true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const playlistEmbed = () =>
-    window.top !== window &&
-    mobile() &&
-    !!bridge.parentContext &&
-    !!sites.adapter(bridge.parentContext.family).persistentEmbed?.(new URL(location.href));
   const persistentProvider = () =>
     window.top !== window &&
     mobile() &&
@@ -82,6 +77,10 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
       : null;
   const localPresentation = () => {
     if (window.top === window || !mobile() || bridge.managed) return false;
+    // NC can release its own fullscreen on completion or when replacing JW.
+    // Its controls and the fullscreen request must belong to the stable outer shell.
+    if (bridge.parentContext && sites.adapter(bridge.parentContext.family).shellEmbed?.(new URL(location.href)))
+      return false;
     const found = candidate();
     return !!found && !!presentationRoot(found);
   };
@@ -235,14 +234,13 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
     const found = candidate();
     const state = probeState(found, video);
     const own = !!state;
-    const transfer = own && found.kind === 'jw' && typeof found.api.load === 'function';
-    const nativeTransfer = transfer && !!enhancementRoot();
+    const transfer = own && !!enhancementRoot() && found.kind === 'jw' && typeof found.api.load === 'function';
     const capable = own && (!signedEmbed || signedReady(state));
     const localPres =
       capable && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role !== 'prepared';
     const provider =
       providerIdentity ||
-      (nativeTransfer &&
+      (transfer &&
         pageWin.episode && {
           id: String(pageWin.episode.id),
           movieId: String(pageWin.episode.movieId),
@@ -253,10 +251,7 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
       nativeEnhanced: !!own && !!enhancementRoot(),
       customCapable: !!capable,
       localPresentation: localPres,
-      playlist:
-        transfer && state?.ready && (nativeTransfer || playlistEmbed())
-          ? SharedPlayer.mediaPlaylist(found.api.getPlaylistItem?.())
-          : null,
+      playlist: transfer && state?.ready ? SharedPlayer.mediaPlaylist(found.api.getPlaylistItem?.()) : null,
       provider,
       changing,
       tracks: own ? SharedPlayer.playerTracks(found) : {},
@@ -352,10 +347,7 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
         localRoot = root;
         if (root.dataset.mcLocalFsRoot !== '1') root.dataset.mcLocalFsRoot = '1';
         if (!localFullscreen)
-          localFullscreen = SharedPlayer.fullscreenController(window, {
-            onChange: () => mounted?.ui.update(),
-            retainOnPlayback: playlistEmbed(),
-          });
+          localFullscreen = SharedPlayer.fullscreenController(window, { onChange: () => mounted?.ui.update() });
         const style = document.querySelector('[data-mc-local-fullscreen]') || document.createElement('style');
         if (!style.isConnected) {
           style.dataset.mcLocalFullscreen = '1';
@@ -400,23 +392,6 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
     const found = candidate(),
       provider = value?.provider,
       playlist = SharedPlayer.mediaPlaylist(value?.playlist);
-    if (value?.nextUrl) {
-      if (
-        !playlistEmbed() ||
-        !localPresentation() ||
-        !bridge.parentPresented ||
-        bridge.role !== 'current' ||
-        bridge.parentContext.next?.url !== value.nextUrl ||
-        found?.video !== video ||
-        found.kind !== 'jw' ||
-        !playlist ||
-        !localRoot?.contains(video) ||
-        value.position !== 0 ||
-        value.paused
-      )
-        return Promise.reject(new Error('Không xác minh được tập tiếp theo'));
-      return loadPlaylist(found, localRoot, playlist, value, signal);
-    }
     const original =
       providerIdentity ||
       (pageWin.episode && { movieId: String(pageWin.episode.movieId), season: pageWin.episode.season_number });
@@ -484,9 +459,6 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
         return Promise.reject(error);
       }
     }
-    return loadPlaylist(found, enhancementRoot(), playlist, value, signal);
-  }
-  function loadPlaylist(found, root, playlist, value, signal) {
     // A fresh source can have empty played ranges after its muted warmup.
     // Keep the caller's Pause across UI remounts instead of treating that as
     // permission for the new controls to autoplay. Explicit Play still works.
@@ -502,11 +474,12 @@ export function createMotchillCustomPlayer(sites, bridge, hooks) {
           providerIdentity = identity;
         },
       });
-    const panel = SharedPlayer.loadingPanel(window, root, {});
+    const root = enhancementRoot(),
+      panel = SharedPlayer.loadingPanel(window, root, {});
     return persistent
       .replace(playlist, {
         signal,
-        identity: value.provider,
+        identity: provider,
         position: value.position,
         paused: value.paused,
         muted: value.muted,

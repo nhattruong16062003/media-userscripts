@@ -22,8 +22,13 @@ export function historyPlacement(doc, watch = false, playerBox = null) {
     return { kind: 'content', parent: end.parentElement, after: end };
   }
   // Unknown layouts wait for a real content region instead of guessing at body.
+  const apiphimHome = doc.querySelector('.topmovie-wrapper,.apx-home-discovery,.home-sections-layout');
+  if (apiphimHome?.parentElement) return { kind: 'content', parent: apiphimHome.parentElement, before: apiphimHome };
   const main = doc.querySelector('main');
-  if (main && main.querySelector('a[href^="/phim/"],a[href^="/xem-phim/"]')) {
+  if (
+    main &&
+    main.querySelector('a[href^="/phim/"],a[href^="/xem-phim/"],a[href^="/intro/"],a[href^="/play/"],a[href$=".html"]')
+  ) {
     const banner = main.querySelector('.hero,.slideshow,[data-hero]');
     return banner && banner.parentElement === main
       ? { kind: 'content', parent: main, after: banner }

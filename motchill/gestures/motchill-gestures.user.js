@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Motchill - thao tác trình phát
 // @namespace    motchill-gestures
-// @version      7.1.2
+// @version      7.2.0
 // @author       zic
 // @description  Trình phát Motchill (mọi tên miền): chạm 2 lần tua 10 giây, giữ để xem x2, khóa màn hình khi xem toàn màn hình, nút bỏ qua giới thiệu và tập tiếp theo.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/motchill
@@ -26,6 +26,8 @@
 // @match        https://playembed.vip/player/*
 // @match        https://vn2data.com/play/*
 // @match        https://api.clubc.live/embed/*
+// @match        https://motphimapi.top/embed/*
+// @match        https://embeddi.site/e/*
 // @run-at       document-start
 // @grant        unsafeWindow
 // @grant        GM_getValue
@@ -3047,13 +3049,15 @@ SOFTWARE.
       onChange();
     };
     doc.addEventListener("fullscreenchange", changed);
-    const retain = (event) => {
-      const video = event.target;
-      if (!owned || !active() || video.tagName !== "VIDEO" || !target.contains(video)) return;
+    const retainPlayback = (node) => {
+      if (!owned || !active() || !target.contains(node)) return;
       const session = epoch;
       win.queueMicrotask(() => {
-        if (session === epoch && owned && active() && target.contains(video)) lock(true);
+        if (session === epoch && owned && active() && target.contains(node)) lock(true);
       });
+    };
+    const retain = (event) => {
+      if (event.target.tagName === "VIDEO") retainPlayback(event.target);
     };
     if (retainOnPlayback) {
       doc.addEventListener("pause", retain, true);
@@ -3064,6 +3068,7 @@ SOFTWARE.
     win.addEventListener("resize", scheduleRecovery);
     doc.addEventListener("visibilitychange", scheduleRecovery);
     return {
+      retainPlayback,
       toggle(node) {
         if (disposed || !node?.isConnected) return Promise.resolve("unavailable");
         if (pending) return pending;
@@ -3717,6 +3722,20 @@ SOFTWARE.
       path: /^\/embed\/[1-9]\d*\/?$/,
       match: ["https://api.clubc.live/embed/*"],
       playerRoutesOnly: true
+    },
+    // JW player of motchillv.us (MyUI).
+    {
+      hosts: ["motphimapi.top"],
+      path: /^\/embed\/e\/[a-z0-9_-]{8,128}\/?$/i,
+      match: ["https://motphimapi.top/embed/*"],
+      playerRoutesOnly: true
+    },
+    // JW player of motchillqq.com (500phim / Next.js).
+    {
+      hosts: ["embeddi.site"],
+      path: /^\/e\/[a-f0-9]{16,64}\/?$/i,
+      match: ["https://embeddi.site/e/*"],
+      playerRoutesOnly: true
     }
   ];
   var providerFor = (hostname) => EMBED_PROVIDERS.find((provider) => provider.hosts.includes(hostname));
@@ -3793,11 +3812,12 @@ SOFTWARE.
     let mounted = null, probe = null, probeSource = "", guardStyle = null, guardedVideo = null, guardOff = null, disposed = false, observer = null, rootObserver = null;
     let localFullscreen = null, localRoot = null, persistent = null, changing = false, providerIdentity = null, resumeAlias = null, statusPanel = null, preservePause = false;
     const mobile = () => window.matchMedia?.("(pointer: coarse)").matches === true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const playlistEmbed = () => window.top !== window && mobile() && !!bridge.parentContext && !!sites2.adapter(bridge.parentContext.family).persistentEmbed?.(new URL(location.href));
     const persistentProvider = () => window.top !== window && mobile() && !!enhancementRoot() && candidate()?.kind === "jw" && typeof candidate()?.api.load === "function";
     const presentationRoot = (found) => found ? mediaPresentationRoot(window, found.video, enhancementRoot() || found.root || document.body) : null;
     const localPresentation = () => {
       if (window.top === window || !mobile() || bridge.managed) return false;
+      if (bridge.parentContext && sites2.adapter(bridge.parentContext.family).shellEmbed?.(new URL(location.href)))
+        return false;
       const found = candidate();
       return !!found && !!presentationRoot(found);
     };
@@ -3939,11 +3959,10 @@ SOFTWARE.
       const found = candidate();
       const state = probeState(found, video);
       const own = !!state;
-      const transfer = own && found.kind === "jw" && typeof found.api.load === "function";
-      const nativeTransfer = transfer && !!enhancementRoot();
+      const transfer = own && !!enhancementRoot() && found.kind === "jw" && typeof found.api.load === "function";
       const capable = own && (!signedEmbed || signedReady(state));
       const localPres = capable && localPresentation() && !!bridge.parentContext && bridge.parentPresented && bridge.role !== "prepared";
-      const provider = providerIdentity || nativeTransfer && pageWin.episode && {
+      const provider = providerIdentity || transfer && pageWin.episode && {
         id: String(pageWin.episode.id),
         movieId: String(pageWin.episode.movieId),
         server: pageWin.episode.server,
@@ -3953,7 +3972,7 @@ SOFTWARE.
         nativeEnhanced: !!own && !!enhancementRoot(),
         customCapable: !!capable,
         localPresentation: localPres,
-        playlist: transfer && state?.ready && (nativeTransfer || playlistEmbed()) ? mediaPlaylist(found.api.getPlaylistItem?.()) : null,
+        playlist: transfer && state?.ready ? mediaPlaylist(found.api.getPlaylistItem?.()) : null,
         provider,
         changing,
         tracks: own ? playerTracks(found) : {},
@@ -4013,10 +4032,7 @@ SOFTWARE.
           localRoot = root;
           if (root.dataset.mcLocalFsRoot !== "1") root.dataset.mcLocalFsRoot = "1";
           if (!localFullscreen)
-            localFullscreen = fullscreenController(window, {
-              onChange: () => mounted?.ui.update(),
-              retainOnPlayback: playlistEmbed()
-            });
+            localFullscreen = fullscreenController(window, { onChange: () => mounted?.ui.update() });
           const style = document.querySelector("[data-mc-local-fullscreen]") || document.createElement("style");
           if (!style.isConnected) {
             style.dataset.mcLocalFullscreen = "1";
@@ -4060,11 +4076,6 @@ SOFTWARE.
     }
     function replaceMedia(video, value, signal) {
       const found = candidate(), provider = value?.provider, playlist = mediaPlaylist(value?.playlist);
-      if (value?.nextUrl) {
-        if (!playlistEmbed() || !localPresentation() || !bridge.parentPresented || bridge.role !== "current" || bridge.parentContext.next?.url !== value.nextUrl || found?.video !== video || found.kind !== "jw" || !playlist || !localRoot?.contains(video) || value.position !== 0 || value.paused)
-          return Promise.reject(new Error("Kh\xF4ng x\xE1c minh \u0111\u01B0\u1EE3c t\u1EADp ti\u1EBFp theo"));
-        return loadPlaylist(found, localRoot, playlist, value, signal);
-      }
       const original = providerIdentity || pageWin.episode && { movieId: String(pageWin.episode.movieId), season: pageWin.episode.season_number };
       if (!persistentProvider() || found?.video !== video || !playlist || !provider || !/^[1-9]\d*$/.test(provider.id) || provider.movieId !== original?.movieId || provider.season !== original?.season || !sites2.translationKey(provider.server))
         return Promise.reject(new Error("Kh\xF4ng x\xE1c minh \u0111\u01B0\u1EE3c t\u1EADp m\u1EDBi"));
@@ -4114,9 +4125,6 @@ SOFTWARE.
           return Promise.reject(error);
         }
       }
-      return loadPlaylist(found, enhancementRoot(), playlist, value, signal);
-    }
-    function loadPlaylist(found, root, playlist, value, signal) {
       const wasPaused = found.video.paused === true;
       preservePause = value.paused === true;
       if (!persistent)
@@ -4129,10 +4137,10 @@ SOFTWARE.
             providerIdentity = identity;
           }
         });
-      const panel = loadingPanel(window, root, {});
+      const root = enhancementRoot(), panel = loadingPanel(window, root, {});
       return persistent.replace(playlist, {
         signal,
-        identity: value.provider,
+        identity: provider,
         position: value.position,
         paused: value.paused,
         muted: value.muted,
@@ -4738,6 +4746,179 @@ SOFTWARE.
     };
   }
 
+  // motchill/lib/episode-switch/managed-page.js
+  function createHiddenFrame(src) {
+    const frame = document.createElement("iframe");
+    Object.assign(frame.dataset, { mcManaged: "episode", mcRole: "prepared", mcStartZero: "1" });
+    frame.className = "mc-prepared";
+    frame.title = "Chu\u1EA9n b\u1ECB t\u1EADp ti\u1EBFp theo";
+    frame.allow = "autoplay; fullscreen; picture-in-picture";
+    frame.allowFullscreen = true;
+    frame.src = src;
+    return frame;
+  }
+  function resolveShellEmbed(player, request, doc) {
+    const { sites: sites2, players, page: current2, media } = player;
+    const { episode, preferredServer, target } = request;
+    const adapter = sites2.adapter();
+    const page = sites2.read(doc, doc.URL);
+    if (!page || page.family !== current2.family || !sites2.sameEpisode(episode, page) || !page.language || page.language !== current2.language || current2.next?.url !== target.url)
+      throw new Error("Kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c t\u1EADp v\xE0 b\u1EA3n d\u1ECBch");
+    const matches = players.serverChoices(doc, page.family).filter((item) => item.key === preferredServer);
+    const choice = matches[0];
+    if (!preferredServer || player.selectedServer !== preferredServer || matches.length !== 1 || !adapter.shellEmbed(sites2.url(choice.source)) || choice.source === media.frame.src)
+      throw new Error("Kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c server c\u1EE7a t\u1EADp m\u1EDBi");
+    const controls = doc.cloneNode(true);
+    for (const item of players.serverChoices(controls, page.family)) {
+      adapter.markServer(item.node, item.key === preferredServer);
+    }
+    return { page, controls, server: { source: choice.source, kind: choice.kind, switchedFrom: null } };
+  }
+  async function prepareManagedPage(player, request) {
+    const { sites: sites2, bridge, players } = player;
+    if (sites2.adapter().needsPageLoad) return null;
+    const { target, url: url2, episode, preferredServer, signal } = request;
+    let frame = createHiddenFrame(url2.href);
+    const shellEmbed = sites2.adapter().shellEmbed;
+    const original = player.media;
+    const direct = shellEmbed?.(sites2.url(original?.frame?.src)) && !continuesEpisode(target) && target.url === player.page.next?.url;
+    let controls = null;
+    player.stage.append(frame);
+    let committed = false, remote = null, page = null, server = null;
+    const childDocument = () => {
+      try {
+        return frame.contentDocument;
+      } catch (_) {
+        return null;
+      }
+    };
+    const isPreferredServer = (doc, media) => !preferredServer || !doc || players.chosenServer(doc, sites2.detect(doc, target.url), media)?.key === preferredServer;
+    const provesServer = (media) => !server?.source || players.sourceProven(server, media);
+    function applyServer(doc, state) {
+      if (!doc || doc.readyState === "loading") return;
+      const choices = players.serverChoices(doc, sites2.detect(doc, target.url));
+      if (!choices.length) return;
+      const choice = choices.find(({ key }) => key === preferredServer);
+      if (!choice) throw new Error("T\u1EADp m\u1EDBi ch\u01B0a c\xF3 server \u0111ang ch\u1ECDn");
+      const { source = "", kind = "", selected, node } = choice;
+      if (selected) {
+        server = { source, kind, switchedFrom: null };
+        return;
+      }
+      if (!state?.mediaId && !source) return;
+      server = { source, kind, switchedFrom: state?.mediaId || "" };
+      node.click();
+    }
+    const stillOldServer = (state) => server && server.switchedFrom !== null && !server.source && (!server.switchedFrom || state?.mediaId === server.switchedFrom);
+    function resolveEmbed() {
+      const doc = childDocument();
+      if (!doc || doc.readyState === "loading" || doc.URL === "about:blank") return false;
+      ({ page, controls, server } = resolveShellEmbed(player, request, doc));
+      return true;
+    }
+    function readyEpisode() {
+      bridge.poll();
+      const candidate = bridge.getFrame(frame);
+      const state = candidate?.state;
+      const doc = childDocument();
+      if (!candidate) pressPlay(sites2.adapter(), doc);
+      if (preferredServer && !server) applyServer(doc, state);
+      if (preferredServer && !server) return false;
+      if (!provesServer(candidate) || stillOldServer(state)) return false;
+      if (state?.error) throw new Error("Ngu\u1ED3n ph\xE1t b\u1ECB l\u1ED7i");
+      if (!state?.managed || !state.duration || state.readyState < 2 || state.ad) return false;
+      if (direct) {
+        if (state.role !== "prepared" || !state.mediaId || !state.customCapable || frame.src !== server.source)
+          return false;
+      } else {
+        if (!state.page) return false;
+        if (!sites2.sameEpisode(episode, state.page)) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB kh\xF4ng kh\u1EDBp phim/t\u1EADp/b\u1EA3n d\u1ECBch");
+        if (!isPreferredServer(doc, candidate)) return false;
+        page = state.page;
+      }
+      remote = candidate;
+      remote.muted = true;
+      remote.pause();
+      return true;
+    }
+    function validate() {
+      if (direct && (player.media !== original || player.selectedServer !== preferredServer || player.page?.next?.url !== target.url))
+        throw new Error("Ngu\u1ED3n \u0111ang ph\xE1t \u0111\xE3 thay \u0111\u1ED5i");
+      const current2 = frame.isConnected && bridge.getFrame(frame);
+      const state = current2?.state;
+      if (!current2 || current2 !== remote || !state?.managed || (direct ? frame.src !== server.source : !state.page || !sites2.sameEpisode(page, state.page)))
+        throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB \u0111\xE3 \u0111\u1ED5i phim/t\u1EADp ho\u1EB7c k\u1EBFt n\u1ED1i");
+      if (state.error || state.ad) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB \u0111\xE3 l\u1ED7i ho\u1EB7c \u0111\u1ED5i sang qu\u1EA3ng c\xE1o");
+      if (!provesServer(current2)) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB kh\xF4ng c\xF2n \u0111\xFAng server \u0111\xE3 ch\u1ECDn");
+      if (!isPreferredServer(childDocument(), current2)) throw new Error("Server chu\u1EA9n b\u1ECB \u0111\xE3 thay \u0111\u1ED5i");
+      return state;
+    }
+    try {
+      if (direct) {
+        await waitFor(resolveEmbed, signal);
+        frame.remove();
+        frame = createHiddenFrame(server.source);
+        frame.dataset.mcManaged = "provider";
+        player.stage.append(frame);
+      }
+      await waitFor(readyEpisode, signal);
+    } catch (error) {
+      frame.remove();
+      throw error;
+    }
+    return {
+      validate,
+      async activate(activeSignal) {
+        bridge.setRole(frame, "current");
+        remote.command("start-zero");
+        await waitFor(() => {
+          bridge.poll();
+          const state = validate();
+          return state.startedAtZero && !state.paused && !state.ad;
+        }, activeSignal);
+        const position = resumePosition(target, remote.duration);
+        if (position) {
+          remote.currentTime = position;
+          await waitFor(() => {
+            bridge.poll();
+            const state = validate();
+            return Math.abs(state.position - position) < 3 && !state.paused;
+          }, activeSignal);
+        }
+        return { playing: true, startedAt: 0, resumedTo: position };
+      },
+      commit(before) {
+        document.dispatchEvent(new Event("mc-before-server-change"));
+        before.media?.pause?.();
+        committed = true;
+        frame.dataset.mcPage = JSON.stringify(page);
+        frame.dataset.mcRole = "current";
+        frame.classList.remove("mc-prepared");
+        bridge.setRole(frame, "current");
+        const previous = player.showFrame(frame);
+        if (direct && !previous) before.media.frame.remove();
+        player.media = remote;
+        remote.muted = before.muted;
+        if (continuesEpisode(target) && before.paused) remote.pause();
+        player.adoptEpisode({
+          page: { ...page, url: target.url },
+          server: preferredServer,
+          sourceDoc: controls || childDocument() || document
+        });
+        previous?.remove();
+      },
+      discard() {
+        if (committed) return;
+        try {
+          remote.muted = true;
+          remote.pause();
+        } catch (_) {
+        }
+        frame.remove();
+      }
+    };
+  }
+
   // motchill/lib/episode-switch/player-frame.js
   var START_MARK_LIFETIME = 4e3;
   function keepStartMark(frame) {
@@ -4784,190 +4965,6 @@ SOFTWARE.
       commit() {
         keepStartMark(frame);
         commitInPlace(player, source, target);
-      }
-    };
-  }
-
-  // motchill/lib/episode-switch/embedded-playlist.js
-  function embeddedPlaylist(player, request, { page, server, validate, sourceDoc }) {
-    const { sites: sites2, bridge, media } = player;
-    const { target, preferredServer } = request;
-    const supports = sites2.adapter().persistentEmbed;
-    if (!supports || player.currentFrame || !media?.state?.localPresentation || !supports(sites2.url(media.frame.src)) || continuesEpisode(target) || target.url !== player.page.next?.url)
-      return null;
-    const state = validate();
-    const previous = media.state.playlist?.file;
-    const playlist = state.playlist;
-    if (!previous || !preferredServer || !playlist || state.role !== "prepared" || playlist.file === previous || !sourceDoc || !supports(sites2.url(server?.source)) || !state.sourceFrames?.includes(server.source) || !page.language || page.language !== player.page.language)
-      throw new Error("Ch\u01B0a x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c ngu\u1ED3n c\u1EE7a t\u1EADp ti\u1EBFp theo");
-    const controls = sourceDoc.cloneNode(true);
-    const current2 = () => player.media === media && bridge.getFrame(media.frame) === media && player.page?.next?.url === target.url && player.selectedServer === preferredServer;
-    return {
-      validate() {
-        if (!current2() || media.state.playlist?.file !== previous || media.state.ad || media.state.changing)
-          throw new Error("Ngu\u1ED3n \u0111ang ph\xE1t \u0111\xE3 thay \u0111\u1ED5i");
-      },
-      activate: () => ({ deferred: "persistent" }),
-      async commit(before, { signal, isCurrent }) {
-        document.dispatchEvent(new Event("mc-before-server-change"));
-        media.frame.dataset.mcChanging = "1";
-        try {
-          await media.replaceMedia(
-            {
-              playlist,
-              nextUrl: target.url,
-              position: 0,
-              paused: false,
-              muted: before.muted,
-              volume: media.volume ?? 1
-            },
-            signal
-          );
-          if (signal.aborted || !isCurrent() || !current2() || media.state.playlist?.file !== playlist.file)
-            throw new Error("Kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c t\u1EADp m\u1EDBi");
-          media.frame.dataset.mcStartZero = "1";
-          keepStartMark(media.frame);
-          player.switchedInPlace = true;
-          player.adoptEpisode({ page: { ...page, url: target.url }, server: preferredServer, sourceDoc: controls });
-          return { confirmed: true };
-        } finally {
-          delete media.frame.dataset.mcChanging;
-        }
-      }
-    };
-  }
-
-  // motchill/lib/episode-switch/managed-page.js
-  function createHiddenFrame(src) {
-    const frame = document.createElement("iframe");
-    Object.assign(frame.dataset, { mcManaged: "episode", mcRole: "prepared", mcStartZero: "1" });
-    frame.className = "mc-prepared";
-    frame.title = "Chu\u1EA9n b\u1ECB t\u1EADp ti\u1EBFp theo";
-    frame.allow = "autoplay; fullscreen; picture-in-picture";
-    frame.allowFullscreen = true;
-    frame.src = src;
-    return frame;
-  }
-  async function prepareManagedPage(player, request) {
-    const { sites: sites2, bridge, players } = player;
-    if (sites2.adapter().needsPageLoad) return null;
-    const { target, url: url2, episode, preferredServer, signal } = request;
-    const frame = createHiddenFrame(url2.href);
-    player.stage.append(frame);
-    let committed = false, remote = null, page = null, server = null;
-    const childDocument = () => {
-      try {
-        return frame.contentDocument;
-      } catch (_) {
-        return null;
-      }
-    };
-    const isPreferredServer = (doc, media) => !preferredServer || !doc || players.chosenServer(doc, sites2.detect(doc, target.url), media)?.key === preferredServer;
-    const provesServer = (media) => !server?.source || players.sourceProven(server, media);
-    function applyServer(doc, state) {
-      if (!doc || doc.readyState === "loading") return;
-      const choices = players.serverChoices(doc, sites2.detect(doc, target.url));
-      if (!choices.length) return;
-      const choice = choices.find(({ key }) => key === preferredServer);
-      if (!choice) throw new Error("T\u1EADp m\u1EDBi ch\u01B0a c\xF3 server \u0111ang ch\u1ECDn");
-      const { source = "", kind = "", selected, node } = choice;
-      if (selected) {
-        server = { source, kind, switchedFrom: null };
-        return;
-      }
-      if (!state?.mediaId && !source) return;
-      server = { source, kind, switchedFrom: state?.mediaId || "" };
-      node.click();
-    }
-    const stillOldServer = (state) => server && server.switchedFrom !== null && !server.source && (!server.switchedFrom || state?.mediaId === server.switchedFrom);
-    function readyEpisode() {
-      bridge.poll();
-      const candidate = bridge.getFrame(frame);
-      const state = candidate?.state;
-      const doc = childDocument();
-      if (!candidate) pressPlay(sites2.adapter(), doc);
-      if (preferredServer && !server) applyServer(doc, state);
-      if (preferredServer && !server) return false;
-      if (!provesServer(candidate) || stillOldServer(state)) return false;
-      if (state?.error) throw new Error("Ngu\u1ED3n ph\xE1t b\u1ECB l\u1ED7i");
-      if (!state?.managed || !state.page || !state.duration || state.readyState < 2 || state.ad) return false;
-      if (!sites2.sameEpisode(episode, state.page)) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB kh\xF4ng kh\u1EDBp phim/t\u1EADp/b\u1EA3n d\u1ECBch");
-      if (!isPreferredServer(doc, candidate)) return false;
-      remote = candidate;
-      page = state.page;
-      remote.muted = true;
-      remote.pause();
-      return true;
-    }
-    function validate() {
-      const current2 = frame.isConnected && bridge.getFrame(frame);
-      const state = current2?.state;
-      if (!current2 || current2 !== remote || !state?.managed || !state.page || !sites2.sameEpisode(page, state.page))
-        throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB \u0111\xE3 \u0111\u1ED5i phim/t\u1EADp ho\u1EB7c k\u1EBFt n\u1ED1i");
-      if (state.error || state.ad) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB \u0111\xE3 l\u1ED7i ho\u1EB7c \u0111\u1ED5i sang qu\u1EA3ng c\xE1o");
-      if (!provesServer(current2)) throw new Error("Ngu\u1ED3n chu\u1EA9n b\u1ECB kh\xF4ng c\xF2n \u0111\xFAng server \u0111\xE3 ch\u1ECDn");
-      if (!isPreferredServer(childDocument(), current2)) throw new Error("Server chu\u1EA9n b\u1ECB \u0111\xE3 thay \u0111\u1ED5i");
-      return state;
-    }
-    try {
-      await waitFor(readyEpisode, signal);
-      const persistent = embeddedPlaylist(player, request, { page, server, validate, sourceDoc: childDocument() });
-      if (persistent) {
-        frame.remove();
-        return persistent;
-      }
-    } catch (error) {
-      frame.remove();
-      throw error;
-    }
-    return {
-      validate,
-      async activate(activeSignal) {
-        bridge.setRole(frame, "current");
-        remote.command("start-zero");
-        await waitFor(() => {
-          bridge.poll();
-          const state = validate();
-          return state.startedAtZero && !state.paused && !state.ad;
-        }, activeSignal);
-        const position = resumePosition(target, remote.duration);
-        if (position) {
-          remote.currentTime = position;
-          await waitFor(() => {
-            bridge.poll();
-            const state = validate();
-            return Math.abs(state.position - position) < 3 && !state.paused;
-          }, activeSignal);
-        }
-        return { playing: true, startedAt: 0, resumedTo: position };
-      },
-      commit(before) {
-        document.dispatchEvent(new Event("mc-before-server-change"));
-        before.media?.pause?.();
-        committed = true;
-        frame.dataset.mcPage = JSON.stringify(page);
-        frame.dataset.mcRole = "current";
-        frame.classList.remove("mc-prepared");
-        bridge.setRole(frame, "current");
-        const previous = player.showFrame(frame);
-        player.media = remote;
-        remote.muted = before.muted;
-        if (continuesEpisode(target) && before.paused) remote.pause();
-        player.adoptEpisode({
-          page: { ...page, url: target.url },
-          server: preferredServer,
-          sourceDoc: childDocument() || document
-        });
-        previous?.remove();
-      },
-      discard() {
-        if (committed) return;
-        try {
-          remote.muted = true;
-          remote.pause();
-        } catch (_) {
-        }
-        frame.remove();
       }
     };
   }
@@ -5069,20 +5066,18 @@ SOFTWARE.
         before || (before = { media, muted: !!media?.muted, paused: media?.paused !== false });
         return candidate.activate(signal, before);
       },
-      async commit(candidate, _target, result, { signal, isCurrent }) {
+      commit(candidate, _target, _result, { signal, isCurrent }) {
         if (signal.aborted || !isCurrent()) throw Object.assign(new Error("T\xE1c v\u1EE5 \u0111\xE3 thay \u0111\u1ED5i"), { name: "AbortError" });
         candidate.validate();
-        if (result?.deferred !== "persistent") candidate.committed = true;
-        const saved = before;
-        const committed = await candidate.commit(saved, { signal, isCurrent });
-        if (saved === before) before = null;
-        return committed;
+        candidate.committed = true;
+        candidate.commit(before);
+        before = null;
       },
       /** @returns true when the page is being left for the target episode. */
-      rollback(candidate) {
+      rollback(candidate, keepFullscreen = false) {
         const old = before;
         before = null;
-        if (candidate?.replacesSource || candidate?.committed) {
+        if (!keepFullscreen && (candidate?.replacesSource || candidate?.committed)) {
           location.assign(candidate.target.url);
           return true;
         }
@@ -5981,11 +5976,13 @@ SOFTWARE.
   };
   function episodeKey(value) {
     const normalized = normalize(value);
-    if (/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?(?:full|full-hd|hoan-tat|movie)(?:-(?:sv|src)-.*|-\d{4,})?$/.test(
+    if (/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?(?:full|full-hd|hoan-tat|movie)(?:-(?:sv|src|vs|tm|lt|vietsub|thuyet-minh|long-tieng)-.*|-\d{4,})?$/.test(
       normalized
     ))
       return "full";
-    const match = normalized.match(/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?0*(\d+)(?:-(?:sv|src)-.*|-\d{4,})?$/);
+    const match = normalized.match(
+      /^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?0*(\d+)(?:-(?:sv|src|vs|tm|lt|vietsub|thuyet-minh|long-tieng)-.*|-\d{4,})?$/
+    );
     return match ? "ep:" + Number(match[1]) : "special:" + normalized;
   }
   function filmSlug(value) {
@@ -6605,8 +6602,8 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
           return;
         }
         if (data.type === "replace-media" && upstream?.token === data.token) {
-          const video = sites2.findVideo(), value2 = data.value, provider = providerIdentity(value2?.provider), nextUrl = !provider && typeof value2?.nextUrl === "string" && value2.nextUrl === parentContext?.next?.url && sites2.adapter(parentContext.family).persistentEmbed?.(new URL(location.href)) ? value2.nextUrl : null, playlist = mediaPlaylist(value2?.playlist);
-          if (localReplacement || !options.replaceMedia || !video || video.closest(".jw-flag-ads,[data-ad]") || typeof data.mediaId !== "string" || !data.mediaId || data.mediaId !== (video.currentSrc || video.src || "") || typeof data.id !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.id) || !playlist || !provider && !nextUrl || !Number.isFinite(value2.position) || value2.position < 0 || typeof value2.paused !== "boolean" || typeof value2.muted !== "boolean" || !Number.isFinite(value2.volume) || value2.volume < 0 || value2.volume > 1)
+          const video = sites2.findVideo(), value2 = data.value, provider = providerIdentity(value2?.provider), playlist = mediaPlaylist(value2?.playlist);
+          if (localReplacement || !options.replaceMedia || !video || video.closest(".jw-flag-ads,[data-ad]") || typeof data.mediaId !== "string" || !data.mediaId || data.mediaId !== (video.currentSrc || video.src || "") || typeof data.id !== "string" || !/^[a-f0-9-]{16,100}$/.test(data.id) || !playlist || !provider || !Number.isFinite(value2.position) || value2.position < 0 || typeof value2.paused !== "boolean" || typeof value2.muted !== "boolean" || !Number.isFinite(value2.volume) || value2.volume < 0 || value2.volume > 1)
             return;
           const job = { id: data.id, token: data.token, controller: new AbortController() };
           localReplacement = job;
@@ -6616,7 +6613,6 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
               {
                 playlist,
                 provider,
-                nextUrl,
                 position: value2.position,
                 paused: value2.paused,
                 muted: value2.muted,
@@ -6636,14 +6632,6 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
             },
             () => {
               if (localReplacement === job && upstream?.token === job.token) {
-                if (nextUrl) {
-                  for (const [id, request] of nextRequests) {
-                    if (request.token !== job.token || request.mediaId !== data.mediaId) continue;
-                    clearTimeout(request.timer);
-                    nextRequests.delete(id);
-                    request.resolve("error");
-                  }
-                }
                 sendState();
                 window.parent.postMessage(
                   { tag: channel, type: "replace-result", token: job.token, id: job.id, ok: false },
@@ -7088,9 +7076,13 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     window.addEventListener(
       "message",
       (event) => {
-        if (event.data?.tag || !event.source) return;
-        const frame = bridge.remote?.frame;
-        if (frame?.contentWindow !== event.source || sites2.url(frame.src)?.origin !== event.origin || !bridge.getFrame(frame) || !sites2.adapter().isCompletionMessage?.(event.data))
+        if (!event.source || event.data?.tag) return;
+        const frame = [
+          media?.frame,
+          bridge.remote?.frame,
+          ...stage?.querySelectorAll("iframe[data-mc-managed]") || []
+        ].find((item) => item?.isConnected && item.contentWindow === event.source);
+        if (!frame || sites2.url(frame.src)?.origin !== event.origin || !sites2.adapter().isCompletionMessage?.(event.data))
           return;
         event.stopImmediatePropagation();
       },
@@ -7424,7 +7416,8 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
           document.title = page.title + " \xB7 " + page.episode;
         }
         document.dispatchEvent(new CustomEvent("mc-episode-changed", { detail: page }));
-        if (sourceDoc) syncOuterControls(player, sourceDoc, page, { keepHandlers: !currentFrame });
+        if (sourceDoc)
+          syncOuterControls(player, sourceDoc, page, { keepHandlers: currentFrame?.dataset.mcManaged !== "episode" });
         transitionTarget = null;
         autoSuppressed = false;
         bridge.poll();
@@ -7432,26 +7425,23 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     };
     const episodeSwitch = createEpisodeSwitch(player);
     let leaving = false;
-    const machine = createMotchillEpisodeMachine(
-      {
-        ...episodeSwitch,
-        rollback(candidate) {
-          leaving = episodeSwitch.rollback(candidate);
-        },
-        onState(state) {
-          showState(state);
-          if (state.phase === "idle") episodeSwitch.forget();
-          if (state.phase !== "error" || leaving) return;
-          if (document.fullscreenElement && media?.state?.localPresentation && sites2.adapter().persistentEmbed?.(sites2.url(media.frame.src)))
-            return;
-          const opensNext = ["ended", "manual", "auto"].includes(state.reason) && !transitionTarget;
-          const target = opensNext ? activePage()?.next : sites2.adapter().needsPageLoad && transitionTarget;
-          const url2 = target && sites2.url(target.url);
-          if (url2?.origin === location.origin && url2.href !== location.href) location.assign(url2.href);
-        }
+    const keepFullscreen = () => !!shell && document.fullscreenElement === shell && !!sites2.adapter().shellEmbed?.(sites2.url(media?.frame?.src));
+    const machine = createMotchillEpisodeMachine({
+      ...episodeSwitch,
+      rollback(candidate) {
+        leaving = episodeSwitch.rollback(candidate, keepFullscreen());
       },
-      { activateInCommit: true, commitTimeoutMs: 45e3 }
-    );
+      onState(state) {
+        showState(state);
+        if (state.phase === "idle") episodeSwitch.forget();
+        if (state.phase !== "error" || leaving || keepFullscreen()) return;
+        const opensNext = ["ended", "manual", "auto"].includes(state.reason) && !transitionTarget;
+        const target = opensNext ? activePage()?.next : sites2.adapter().needsPageLoad && transitionTarget;
+        const url2 = target && sites2.url(target.url);
+        if (url2?.origin === location.origin && url2.href !== location.href) location.assign(url2.href);
+      }
+    });
+    let lastPlayback = null;
     function poll() {
       if (!supported()) return;
       ensureStyle();
@@ -7492,6 +7482,12 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       if (!shell) mount(media);
       if (!shell) return;
       positionStage();
+      if (keepFullscreen()) {
+        if (lastPlayback?.media !== media || lastPlayback.paused !== media.paused) {
+          fullscreenManager.retainPlayback(media.frame);
+          lastPlayback = { media, paused: media.paused };
+        }
+      } else lastPlayback = null;
       if (customUI) {
         const nextCustom = customUI.update(media, stage, activePage()) ? "1" : "0";
         if (stage.dataset.mcCustom !== nextCustom) stage.dataset.mcCustom = nextCustom;
@@ -7577,8 +7573,8 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       "click",
       (e) => {
         if (nativeNavigation?.active) return;
-        const mirror = e.target.closest?.("[data-mc-server-key]");
-        if (currentFrame && mirror) {
+        const mirror = currentFrame?.dataset.mcManaged === "episode" && e.target.closest?.("[data-mc-server-key]");
+        if (mirror) {
           e.preventDefault();
           e.stopImmediatePropagation();
         }
@@ -7624,7 +7620,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
         const serverButton = mirror || choice.node;
         retryAction = () => serverButton?.isConnected && serverButton.click();
         showState({ phase: "switching", message: "\u0110ang \u0111\u1ED5i server\u2026" });
-        if (currentFrame && mirror) {
+        if (mirror) {
           e.preventDefault();
           e.stopImmediatePropagation();
           const selected = players.selectServer(
@@ -7662,7 +7658,8 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       restoringServer = null;
       retryAction = null;
       showState({ phase: "idle" });
-      if (currentFrame) syncOuterControls(player, getDocument(), activePage(), { keepHandlers: false });
+      if (currentFrame?.dataset.mcManaged === "episode")
+        syncOuterControls(player, getDocument(), activePage(), { keepHandlers: false });
     }, 250);
     addEventListener("popstate", () => {
       if (currentFrame || switchedInPlace) location.reload();
@@ -8263,7 +8260,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     id: "nextjs",
     // Next.js serves many unrelated sites: also require this application's name, layout or schema.
     detect({ isNext, doc, pageUrl, has, pathOf }) {
-      if (!isNext) return false;
+      if (!isNext || has("iframe#embed-player") || has("section.watch-page .server-picker")) return false;
       const named = [...doc.querySelectorAll('meta[name="application-name"],meta[property="og:site_name"]')].some(
         (el) => /^motchill/i.test(normalize(el.getAttribute("content")))
       );
@@ -8643,7 +8640,9 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
   });
 
   // motchill/lib/sites/adapters/mct.js
-  var watchRoute2 = pathRoute(/^\/([a-z0-9-]+)\/(tap-[a-z0-9-]+-\d+)\/?$/i);
+  var watchRoute2 = pathRoute(/^\/(?:xem-phim\/)?([a-z0-9-]+)\/(tap-[a-z0-9-]+-\d+)\/?$/i);
+  var nestedDetail = pathDetail(/^\/phim\/([a-z0-9-]+)\/?$/i);
+  var legacyDetail = pathDetail(/^\/([a-z0-9-]+)-\d+\/?$/i);
   var buttons = "#box-player .streaming-server[data-id]";
   var episodeLinks = ".sf-ep-grid[data-server] a[href]";
   function currentEpisode({ doc, page, route, links }) {
@@ -8665,7 +8664,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     id: "mct",
     detect: ({ assets, has }) => /\/js\/mct-stream-boot\.js(?:\n|$)/.test(assets) || has(".sf-page") && (has("#sf-player-slot") || /\/js\/mct-ui-core\.js(?:\n|$)/.test(assets)),
     watchRoute: watchRoute2,
-    detailRoute: pathDetail(/^\/([a-z0-9-]+)-\d+\/?$/i),
+    detailRoute: (target) => nestedDetail(target) || legacyDetail(target),
     home: [{ selector: ".sf-home-stack", position: "prepend" }],
     historyDrawer: { selector: ".sf-mobile-drawer .sf-drawer-list", itemClass: "sf-drawer-item" },
     historyCss: `
@@ -8677,6 +8676,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     }
   `,
     playerCss: `
+    .mc-player-stage > :is(.mc-player-status,.mc-player-retry,.mc-player-back) { z-index: 2147483646 !important; }
     html.mc-managed-page #box-player > .tip-change-server { display: none !important; }
     /* HDC replaces the iframe on server change. Keep its replacement visible
        so the bridge can find it before it has the mc-managed-target class. */
@@ -8702,8 +8702,12 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     yearText: (doc) => text(doc.querySelector(".sf-wm-origin,.sf-detail-h2 .real-name")),
     servers: { buttons, containers: "#box-player .tip-change-server", areRoutes: true },
     nativeStartupFrame: "#sf-player-dock #player > iframe[allowfullscreen]",
-    persistentEmbed: (source) => source?.protocol === "https:" && !source.port && source.hostname.endsWith(".streamc.xyz") && source.pathname === "/embed.php" && !!source.searchParams.get("hash") && knownEmbedPage(source.href),
-    // Let the site mount its own signed embed in the managed episode document.
+    shellEmbed: (source) => source?.protocol === "https:" && !source.port && source.hostname.endsWith(".streamc.xyz") && source.pathname === "/embed.php" && !!source.searchParams.get("hash") && knownEmbedPage(source.href),
+    markServer(node, selected) {
+      node.classList.toggle("btn-success", selected);
+      node.classList.toggle("active", selected);
+      node.setAttribute("aria-pressed", String(selected));
+    },
     isCompletionMessage: (data) => data === "ended" || data === "videoEnded" || data?.type === "edgeplayer:ended" || data?.type === "ended" || data?.event === "ended" || data?.event === "complete",
     directSource: true,
     syncEpisode(doc, page) {
@@ -8720,10 +8724,15 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
   });
 
   // motchill/lib/sites/adapters/myui.js
+  var nestedWatch = pathRoute(/^\/phim\/([^/]+)\/([^/]+)\/?$/);
+  function flatWatch(target) {
+    const match = target.pathname.match(/^\/xem-phim\/(.+)-xem-(tap-\d+|full)\/?$/i);
+    return match ? { slug: match[1], episode: match[2].toLowerCase(), path: target.pathname } : null;
+  }
   var myui = defineSite({
     id: "myui",
     detect: ({ assets, has }) => /\/themes\/motchill\/.*yii\.js/.test(assets) || has(".myui-header__top"),
-    watchRoute: pathRoute(/^\/phim\/([^/]+)\/([^/]+)\/?$/),
+    watchRoute: (target) => nestedWatch(target) || flatWatch(target),
     detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
     search: { path: "/", param: "search" },
     home: [
@@ -8735,7 +8744,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     detailLinks: "#servers-container .tab-pane a[href],.myui-content__list a[href]",
     servers: {
       buttons: ".streaming-server",
-      containers: ".tip-change-server,.myui-player__item .player-box,.player-controls"
+      containers: ".tip-change-server,.myui-player__item .player-box,.player-controls,#main-player,.video-footer"
     },
     ads: {
       // Không ẩn #player-click-layer: đây có thể là lớp bật Play, không xác định là quảng cáo.
@@ -8743,15 +8752,199 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     }
   });
 
+  // motchill/lib/sites/adapters/next-city.js
+  var WATCH = /^\/xem-phim\/([^/]+)\/?$/;
+  var SERVER_PICKER = "section.watch-page .server-picker";
+  var nextCity = defineSite({
+    id: "next-city",
+    detect: ({ isNext, doc, pageUrl, has }) => isNext && (has(SERVER_PICKER) || has("header.site-header.shared-header") && has("section.watch-page,.page-shell") || !!movieData(doc, pageUrl)),
+    episodeInQuery: true,
+    spaEpisodeLinks: true,
+    watchRoute(target) {
+      const match = target.pathname.match(WATCH);
+      if (!match) return null;
+      const slug = safeDecode(match[1]);
+      const episode = target.searchParams.get("tap") || "tap-1";
+      if (!slug || /\.\d+$/.test(slug)) return null;
+      return { slug, episode, path: target.pathname + target.search };
+    },
+    detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
+    search: { path: "/tim-kiem", param: "q" },
+    home: [
+      { selector: ".page-shell", position: "prepend" },
+      { selector: "main", position: "prepend" }
+    ],
+    episodeLinks: 'a[href*="/xem-phim/"]',
+    read: (doc, pageUrl) => readWatchPage(doc, pageUrl),
+    readDetail: (doc, pageUrl) => readFilmDetail(doc, pageUrl),
+    servers: {
+      nodes: (doc) => [...doc.querySelectorAll(`${SERVER_PICKER} button`)],
+      container: (doc) => doc.querySelector(SERVER_PICKER),
+      selected: (node) => node.classList.contains("active") || node.getAttribute("aria-pressed") === "true",
+      source: (_node, title, doc, pageUrl) => serverSource(title, doc, pageUrl),
+      translations: (doc, pageUrl) => readServers3(doc, pageUrl)
+    }
+  });
+  function movieData(doc = document, pageUrl = location.href) {
+    const target = url(pageUrl);
+    const slug = safeDecode(target?.pathname.match(/^\/(?:phim|xem-phim)\/([^/]+)\/?$/)?.[1] || "");
+    const entry = nextData(doc, pageUrl).find(
+      (data) => data?.movie && Array.isArray(data.movie.episodes) && data.movie.episodes.some((group) => typeof group?.server_name === "string" && Array.isArray(group.items)) && (!slug || data.movie.slug === slug)
+    );
+    return entry?.movie || null;
+  }
+  function serverButtons(doc = document) {
+    return [...doc.querySelectorAll(`${SERVER_PICKER} button`)];
+  }
+  function findItem(items, episode) {
+    if (!Array.isArray(items)) return null;
+    const key = episodeKey(episode);
+    return items.find((item) => item && normalize(item.slug) === normalize(episode)) || items.find((item) => item && episodeKey(item.slug || item.name) === key) || null;
+  }
+  function currentGroup(doc, movie, episode, pageUrl) {
+    const groups = movie?.episodes || [];
+    const activeButton = serverButtons(doc).find(
+      (node) => node.classList.contains("active") || node.getAttribute("aria-pressed") === "true"
+    );
+    if (activeButton) {
+      const label = normalize(text(activeButton));
+      const matched = groups.find((group) => normalize(group.server_name) === label);
+      if (matched) return matched;
+    }
+    const session = doc.querySelector(".video-preroll[data-session]")?.getAttribute("data-session") || "";
+    if (session.includes(":")) {
+      const serverName = normalize(session.slice(0, session.lastIndexOf(":")));
+      const matched = groups.find((group) => normalize(group.server_name) === serverName);
+      if (matched) return matched;
+    }
+    const frames = playerFrames(doc, pageUrl);
+    if (frames.length) {
+      const matched = groups.find((group) => {
+        const item = findItem(group.items, episode);
+        return item?.embed && frames.some((frame) => url(frame.getAttribute("src"), pageUrl)?.href === url(item.embed, pageUrl)?.href);
+      });
+      if (matched) return matched;
+    }
+    return groups.length === 1 ? groups[0] : groups.find((group) => findItem(group.items, episode)) || null;
+  }
+  function readServers3(doc, pageUrl) {
+    const parsed = watchRoute(nextCity, pageUrl);
+    const movie = movieData(doc, pageUrl);
+    const episode = parsed?.episode || "tap-1";
+    return serverButtons(doc).map((node) => {
+      const label = text(node);
+      const group = (movie?.episodes || []).find((entry) => normalize(entry.server_name) === normalize(label));
+      const item = findItem(group?.items, episode);
+      return {
+        node,
+        label,
+        language: translationKey(label),
+        selected: node.classList.contains("active") || node.getAttribute("aria-pressed") === "true",
+        source: url(item?.embed, pageUrl)?.href || ""
+      };
+    }).filter((entry) => entry.language);
+  }
+  function serverSource(title, doc, pageUrl) {
+    const parsed = watchRoute(nextCity, pageUrl);
+    const movie = movieData(doc, pageUrl);
+    const group = (movie?.episodes || []).find((entry) => normalize(entry.server_name) === normalize(title));
+    const item = findItem(group?.items, parsed?.episode || "tap-1");
+    return url(item?.embed, pageUrl)?.href || "";
+  }
+  function episodeUrl(pageUrl, slug, epSlug) {
+    const target = new URL("/xem-phim/" + encodeURIComponent(slug), url(pageUrl).origin);
+    target.searchParams.set("tap", epSlug);
+    return target.href;
+  }
+  function filmMeta(doc, pageUrl, movie) {
+    const parsed = watchRoute(nextCity, pageUrl) || detailRoute(nextCity, pageUrl);
+    if (!parsed) return null;
+    const { source: _source, data: _data, ...meta } = readFilm(nextCity, parsed.slug, doc, pageUrl);
+    return {
+      ...meta,
+      slug: parsed.slug,
+      film: filmSlug(parsed.slug),
+      family: nextCity.id,
+      title: movie?.name || meta.title,
+      originalTitle: cleanOriginal(movie?.original_name || meta.originalTitle),
+      year: String(movie?.year || meta.year || extractTitleYear(movie?.name, doc.title) || ""),
+      poster: movie?.poster_url || movie?.thumb_url || meta.poster
+    };
+  }
+  function formatEpisode(item, fallback) {
+    const name = String(item?.name || "").trim();
+    if (!name) return fallback;
+    return /^\d+$/.test(name) ? "T\u1EADp " + name : name;
+  }
+  function readWatchPage(doc = document, pageUrl = location.href) {
+    const parsed = watchRoute(nextCity, pageUrl);
+    if (!parsed) return null;
+    const movie = movieData(doc, pageUrl);
+    const meta = filmMeta(doc, pageUrl, movie);
+    const group = currentGroup(doc, movie, parsed.episode, pageUrl);
+    const items = group?.items || [];
+    const current2 = findItem(items, parsed.episode);
+    const index = current2 ? items.indexOf(current2) : -1;
+    const nextItem = index >= 0 ? items[index + 1] : null;
+    const language = translationKey(group?.server_name || "");
+    return {
+      ...meta,
+      ...parsed,
+      episodeKey: episodeKey(current2?.slug || parsed.episode),
+      episode: formatEpisode(current2, parsed.episode),
+      language,
+      server: group?.server_name || "",
+      url: url(pageUrl).href,
+      next: nextItem?.slug ? {
+        url: episodeUrl(pageUrl, parsed.slug, nextItem.slug),
+        path: "/xem-phim/" + encodeURIComponent(parsed.slug) + "?tap=" + encodeURIComponent(nextItem.slug),
+        episode: formatEpisode(nextItem, nextItem.slug),
+        episodeKey: episodeKey(nextItem.slug),
+        language
+      } : null
+    };
+  }
+  function readFilmDetail(doc = document, pageUrl = location.href) {
+    const movie = movieData(doc, pageUrl);
+    const meta = filmMeta(doc, pageUrl, movie);
+    if (!meta) return null;
+    const episodes = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const group of movie?.episodes || []) {
+      const language = translationKey(group.server_name);
+      for (const item of group.items || []) {
+        if (!item?.slug) continue;
+        const target = episodeUrl(pageUrl, meta.slug, item.slug);
+        const slot = `${episodeKey(item.slug)}|${language}|${target}`;
+        if (seen.has(slot)) continue;
+        seen.add(slot);
+        episodes.push({
+          url: target,
+          path: new URL(target).pathname + new URL(target).search,
+          episode: formatEpisode(item, item.slug),
+          episodeKey: episodeKey(item.slug),
+          language
+        });
+      }
+    }
+    return {
+      ...meta,
+      url: url(pageUrl).href,
+      path: url(pageUrl).pathname,
+      isWatch: !!watchRoute(nextCity, pageUrl),
+      episodes
+    };
+  }
+
   // motchill/lib/sites/adapters/next-native.js
-  var WATCH = /^\/xem\/([^/]+)\/?$/;
+  var WATCH2 = /^\/xem\/([^/]+)\/?$/;
   var PLAYER = "main .aspect-video";
   var nextNative = defineSite({
     id: "next-native",
-    detect: ({ isNext, path, has }) => isNext && (WATCH.test(path) ? has(PLAYER) : has('a[href="/phim-long-tien"]')),
+    detect: ({ isNext, path, has }) => isNext && (WATCH2.test(path) ? has(PLAYER) : has('a[href="/phim-long-tien"]')),
     episodeInQuery: true,
     watchRoute(target) {
-      const match = target.pathname.match(WATCH);
+      const match = target.pathname.match(WATCH2);
       const episode = target.searchParams.get("tap") || "tap-01";
       return match ? { slug: match[1], episode, path: target.pathname + target.search } : null;
     },
@@ -8808,7 +9001,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     )
   });
   function watchData(doc, pageUrl) {
-    const slug = url(pageUrl)?.pathname.match(WATCH)?.[1];
+    const slug = url(pageUrl)?.pathname.match(WATCH2)?.[1];
     const find = (source) => source && nextData(source, pageUrl).find((data) => Array.isArray(data.videoServers) && data.movie?.slug === slug);
     return find(doc) || find(refetchedPage(doc, pageUrl)) || null;
   }
@@ -8837,6 +9030,216 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     };
   }
 
+  // motchill/lib/sites/adapters/next-qq.js
+  var WATCH3 = /^\/xem-phim\/([^/.]+)(?:\.(\d+))?\/?$/;
+  var SERVER_TAB = "[data-rr-ui-event-key]";
+  var nextQQ = defineSite({
+    id: "next-qq",
+    detect: ({ isNext, doc, pageUrl, has }) => isNext && !has(".player-frame-stable") && (has("iframe#embed-player") || !!movieData2(doc, pageUrl)),
+    watchRoute(target) {
+      const match = target.pathname.match(WATCH3);
+      if (!match) return null;
+      return {
+        slug: safeDecode(match[1]),
+        episode: match[2] || "tap-1",
+        episodeId: match[2] || "",
+        path: target.pathname
+      };
+    },
+    detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
+    search: { path: "/tim-kiem", param: "q" },
+    home: [
+      { selector: 'section[class*="CarouselHero"]', position: "before" },
+      { selector: "main", position: "prepend" }
+    ],
+    episodeLinks: 'a[href*="/xem-phim/"]',
+    read: (doc, pageUrl) => readWatchPage2(doc, pageUrl),
+    readDetail: (doc, pageUrl) => readFilmDetail2(doc, pageUrl),
+    servers: {
+      nodes: (doc) => [...doc.querySelectorAll(SERVER_TAB)],
+      container: (doc) => doc.querySelector(SERVER_TAB)?.closest('.nav,.nav-tabs,[role="tablist"]') || doc.querySelector(SERVER_TAB)?.parentElement || null,
+      label: (node) => node.getAttribute("data-rr-ui-event-key") || text(node),
+      selected: (node) => node.classList.contains("is-playing") || node.classList.contains("active"),
+      translations: (doc) => [...doc.querySelectorAll(SERVER_TAB)].map((node) => {
+        const label = node.getAttribute("data-rr-ui-event-key") || text(node);
+        return {
+          node,
+          label,
+          language: qqLanguage(label),
+          selected: node.classList.contains("is-playing") || node.classList.contains("active"),
+          source: ""
+        };
+      }).filter((entry) => entry.language)
+    }
+  });
+  function qqLanguage(label) {
+    const direct = translationKey(label);
+    if (direct) return direct;
+    return /song-ngu/.test(normalize(label)) ? "vietsub" : "";
+  }
+  function movieData2(doc = document, pageUrl = location.href) {
+    const target = url(pageUrl);
+    const slug = safeDecode(target?.pathname.match(/^\/(?:phim|xem-phim)\/([^/.]+)(?:\.\d+)?\/?$/)?.[1] || "");
+    const entry = nextData(doc, pageUrl).find(
+      (data) => data?.movie && Array.isArray(data.movie.episodes) && data.movie.episodes.some((ep) => ep && Number.isFinite(Number(ep.id)) && typeof ep.server === "string") && (!slug || data.movie.slug === slug)
+    );
+    return entry?.movie || null;
+  }
+  function episodeLinksOf(doc, slug, pageUrl) {
+    const origin = url(pageUrl)?.origin;
+    return [...doc.querySelectorAll('a[href*="/xem-phim/"]')].map((node) => {
+      const target = url(node.getAttribute("href"), pageUrl);
+      const match = target?.origin === origin && target.pathname.match(WATCH3);
+      if (!match || safeDecode(match[1]) !== slug || !match[2]) return null;
+      return {
+        node,
+        id: match[2],
+        url: target.href,
+        path: target.pathname,
+        label: text(node),
+        active: node.classList.contains("a19ybs") || node.classList.contains("active") || node.classList.contains("on-air") || node.getAttribute("aria-current") === "page"
+      };
+    }).filter(Boolean);
+  }
+  var isMojibake = (value) => /Ã|Â|â€/.test(String(value || ""));
+  function cleanEpisodeLabel(ep, linkLabel, fallback) {
+    if (linkLabel) return linkLabel;
+    const raw = String(ep?.name || "").trim();
+    if (raw && !isMojibake(raw)) return /^\d+$/.test(raw) ? "T\u1EADp " + raw : raw;
+    const fromSlug = String(ep?.slug || "").match(/(\d+)/)?.[1];
+    return fromSlug ? "T\u1EADp " + Number(fromSlug) : fallback;
+  }
+  function cleanEpisodeKey(ep, linkLabel) {
+    if (linkLabel) {
+      const key = episodeKey(linkLabel);
+      if (!key.startsWith("special:")) return key;
+    }
+    const slug = String(ep?.slug || "");
+    if (slug && !isMojibake(slug)) {
+      const key = episodeKey(slug);
+      if (!key.startsWith("special:")) return key;
+    }
+    const name = String(ep?.name || "");
+    if (name && !isMojibake(name)) {
+      const key = episodeKey(name);
+      if (!key.startsWith("special:")) return key;
+    }
+    const num = (slug + " " + name).match(/\b0*(\d+)\b/)?.[1];
+    return num ? "ep:" + Number(num) : "special:" + (ep?.id || "1");
+  }
+  function filmMeta2(doc, pageUrl, movie) {
+    const parsed = watchRoute(nextQQ, pageUrl) || detailRoute(nextQQ, pageUrl);
+    if (!parsed) return null;
+    const { source: _source, data: _data, ...meta } = readFilm(nextQQ, parsed.slug, doc, pageUrl);
+    return {
+      ...meta,
+      slug: parsed.slug,
+      film: filmSlug(parsed.slug),
+      family: nextQQ.id,
+      title: movie?.name || meta.title,
+      originalTitle: cleanOriginal(movie?.origin_name || meta.originalTitle),
+      year: String(movie?.publish_year || movie?.year || meta.year || extractTitleYear(movie?.name, doc.title) || ""),
+      poster: movie?.poster || movie?.thumbnail || meta.poster
+    };
+  }
+  function readWatchPage2(doc = document, pageUrl = location.href) {
+    const parsed = watchRoute(nextQQ, pageUrl);
+    if (!parsed) return null;
+    const movie = movieData2(doc, pageUrl);
+    const meta = filmMeta2(doc, pageUrl, movie);
+    const domLinks = episodeLinksOf(doc, parsed.slug, pageUrl);
+    const activeTab = doc.querySelector(`${SERVER_TAB}.is-playing`) || doc.querySelector(`${SERVER_TAB}.active`);
+    const activeServerLabel = activeTab?.getAttribute("data-rr-ui-event-key") || text(activeTab);
+    const activeDom = parsed.episodeId && domLinks.find((link) => link.id === parsed.episodeId) || domLinks.find((link) => link.active) || domLinks[0] || null;
+    const activeId = parsed.episodeId || activeDom?.id || "";
+    const allEpisodes = movie?.episodes || [];
+    const currentEp = activeId && allEpisodes.find((ep) => String(ep.id) === activeId) || activeServerLabel && allEpisodes.find((ep) => ep.server === activeServerLabel) || allEpisodes[0] || null;
+    const server = currentEp?.server || activeServerLabel || "";
+    const language = qqLanguage(server);
+    const epLabel = cleanEpisodeLabel(currentEp, activeDom?.label, "T\u1EADp 1");
+    const epKey = cleanEpisodeKey(currentEp, activeDom?.label);
+    let next = null;
+    if (activeDom) {
+      const idx = domLinks.indexOf(activeDom);
+      const nextDom = idx >= 0 ? domLinks[idx + 1] : null;
+      if (nextDom) {
+        next = {
+          url: nextDom.url,
+          path: nextDom.path,
+          episode: nextDom.label || nextDom.id,
+          episodeKey: episodeKey(nextDom.label),
+          language
+        };
+      }
+    }
+    if (!next && currentEp && epKey.startsWith("ep:")) {
+      const wanted = "ep:" + (Number(epKey.slice(3)) + 1);
+      const sameServer = allEpisodes.filter((ep) => ep.server === server);
+      const nextEp = sameServer.find((ep) => cleanEpisodeKey(ep, "") === wanted);
+      if (nextEp) {
+        const path = `/xem-phim/${encodeURIComponent(parsed.slug)}.${nextEp.id}`;
+        next = {
+          url: new URL(path, url(pageUrl).origin).href,
+          path,
+          episode: cleanEpisodeLabel(nextEp, "", "T\u1EADp " + (Number(epKey.slice(3)) + 1)),
+          episodeKey: wanted,
+          language
+        };
+      }
+    }
+    return {
+      ...meta,
+      slug: parsed.slug,
+      episode: epLabel,
+      episodeKey: epKey,
+      path: parsed.path,
+      language,
+      server,
+      url: url(pageUrl).href,
+      next
+    };
+  }
+  function readFilmDetail2(doc = document, pageUrl = location.href) {
+    const movie = movieData2(doc, pageUrl);
+    const meta = filmMeta2(doc, pageUrl, movie);
+    if (!meta) return null;
+    const episodes = [];
+    const seen = /* @__PURE__ */ new Set();
+    const origin = url(pageUrl).origin;
+    for (const ep of movie?.episodes || []) {
+      if (!ep?.id) continue;
+      const key = cleanEpisodeKey(ep, "");
+      const language = qqLanguage(ep.server);
+      const path = `/xem-phim/${encodeURIComponent(meta.slug)}.${ep.id}`;
+      const slot = `${key}|${language}|${path}`;
+      if (seen.has(slot)) continue;
+      seen.add(slot);
+      episodes.push({
+        url: new URL(path, origin).href,
+        path,
+        episode: cleanEpisodeLabel(ep, "", String(ep.id)),
+        episodeKey: key,
+        language
+      });
+    }
+    if (!episodes.length) {
+      for (const link of episodeLinksOf(doc, meta.slug, pageUrl)) {
+        const key = episodeKey(link.label);
+        const slot = `${key}||${link.path}`;
+        if (seen.has(slot)) continue;
+        seen.add(slot);
+        episodes.push({ url: link.url, path: link.path, episode: link.label, episodeKey: key, language: "" });
+      }
+    }
+    return {
+      ...meta,
+      url: url(pageUrl).href,
+      path: url(pageUrl).pathname,
+      isWatch: !!watchRoute(nextQQ, pageUrl),
+      episodes
+    };
+  }
+
   // motchill/lib/sites/adapters/next-revive.js
   var MIRROR = '[data-mc-server-container="next-revive"]';
   var nextRevive = defineSite({
@@ -8861,15 +9264,15 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     ],
     homeFallback: false,
     episodeLinks: 'a[href*="/xem-phim/"]',
-    read: (doc, pageUrl) => readWatchPage(doc, pageUrl),
-    readDetail: (doc, pageUrl) => readFilmDetail(doc, pageUrl),
+    read: (doc, pageUrl) => readWatchPage3(doc, pageUrl),
+    readDetail: (doc, pageUrl) => readFilmDetail3(doc, pageUrl),
     servers: {
       nodes: (doc) => [...serverContainer(doc)?.querySelectorAll(":scope > div > button") || []],
       container: (doc) => serverContainer(doc),
       // Buttons carry no ARIA state; undefined falls back to the generic markers.
       selected: (node) => node.classList.contains("text-[#39FF89]") && [...node.classList].some((name) => name.startsWith("shadow-[")) || void 0,
-      source: (_node, title, doc, pageUrl) => serverSource(title, doc, pageUrl),
-      translations: (doc, pageUrl) => readServers3(doc, pageUrl)
+      source: (_node, title, doc, pageUrl) => serverSource2(title, doc, pageUrl),
+      translations: (doc, pageUrl) => readServers4(doc, pageUrl)
     },
     ads: {
       // Ẩn đúng component/vị trí quảng cáo cả trước/sau hydrate; giữ site-root,
@@ -8921,7 +9324,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     }));
   }
   var serverContainer = (doc) => doc.querySelector(MIRROR) || serverNodes(doc)[0]?.parentElement?.parentElement || null;
-  function readServers3(doc, pageUrl) {
+  function readServers4(doc, pageUrl) {
     const data = embeddedData(doc, pageUrl);
     const number = Number(url(pageUrl)?.searchParams.get("tap") || data?.initialDigits || 1);
     return serverNodes(doc).map((node) => {
@@ -8936,7 +9339,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       };
     }).filter((entry) => entry.language);
   }
-  function serverSource(title, doc, pageUrl) {
+  function serverSource2(title, doc, pageUrl) {
     const data = embeddedData(doc, pageUrl);
     const number = Number(url(pageUrl)?.searchParams.get("tap") || data?.initialDigits || 1);
     const matches = (data?.episodes || []).filter(
@@ -8997,7 +9400,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     const initialLanguages = [...new Set(initial.map((ep) => translationKey(ep.server)).filter(Boolean))];
     return initialLanguages.length === 1 ? initialLanguages[0] : "";
   }
-  function filmMeta(doc, pageUrl, data) {
+  function filmMeta3(doc, pageUrl, data) {
     const parsed = watchRoute(nextRevive, pageUrl) || detailRoute(nextRevive, pageUrl);
     if (!parsed) return null;
     const { source: _source, data: _data, ...meta } = readFilm(nextRevive, parsed.slug, doc, pageUrl);
@@ -9012,16 +9415,16 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       poster: data.posterSrc || meta.poster
     };
   }
-  function episodeUrl(pageUrl, slug, number) {
+  function episodeUrl2(pageUrl, slug, number) {
     const target = new URL("/xem-phim/" + encodeURIComponent(slug), url(pageUrl).origin);
     target.searchParams.set("tap", String(number));
     return target.href;
   }
-  function readWatchPage(doc = document, pageUrl = location.href) {
+  function readWatchPage3(doc = document, pageUrl = location.href) {
     const parsed = watchRoute(nextRevive, pageUrl);
     if (!parsed) return null;
     const data = embeddedData(doc, pageUrl);
-    const meta = filmMeta(doc, pageUrl, data);
+    const meta = filmMeta3(doc, pageUrl, data);
     const number = Number(parsed.episode.slice(4));
     const language = currentLanguage(doc, data, number, pageUrl);
     const current2 = data.episodes.find(
@@ -9049,7 +9452,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       language,
       url: url(pageUrl).href,
       next: next ? {
-        url: episodeUrl(pageUrl, parsed.slug, number + 1),
+        url: episodeUrl2(pageUrl, parsed.slug, number + 1),
         path: "/xem-phim/" + encodeURIComponent(parsed.slug) + "?tap=" + (number + 1),
         episode: next.label,
         episodeKey: "ep:" + (number + 1),
@@ -9057,10 +9460,10 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       } : null
     };
   }
-  function readFilmDetail(doc = document, pageUrl = location.href) {
+  function readFilmDetail3(doc = document, pageUrl = location.href) {
     const data = embeddedData(doc, pageUrl);
     if (!data) return null;
-    const meta = filmMeta(doc, pageUrl, data);
+    const meta = filmMeta3(doc, pageUrl, data);
     if (!meta) return null;
     const episodes = [];
     const seen = /* @__PURE__ */ new Set();
@@ -9069,7 +9472,7 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       const slot = number + "|" + language;
       if (!number || !language || seen.has(slot)) continue;
       seen.add(slot);
-      const target = full ? new URL("/xem-phim/" + encodeURIComponent(data.slug), url(pageUrl).origin).href : episodeUrl(pageUrl, data.slug, number);
+      const target = full ? new URL("/xem-phim/" + encodeURIComponent(data.slug), url(pageUrl).origin).href : episodeUrl2(pageUrl, data.slug, number);
       episodes.push({
         url: target,
         path: new URL(target).pathname + new URL(target).search,
@@ -9144,7 +9547,11 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
       { selector: ".film-moi", position: "before" },
       { selector: "#content", position: "prepend" }
     ],
-    episodeLinks: ".list-episode a[href]",
+    episodeLinks: ".list-episode a[href],#episodes a[href]",
+    linkLanguage: (_target, link) => {
+      const group = link?.closest?.("#episodes > span");
+      return group ? translationKey(text(group.querySelector("h3"))) : "";
+    },
     servers: { buttons: ".streaming-server", containers: ".tip-change-server,.control-items__servers" },
     cleanNames,
     lockable: true,
@@ -9184,18 +9591,18 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
   });
   var nestedRoute = pathRoute(/^\/(?:phim|xem-phim)\/([^/]+)\/([^/]+)\/?$/);
   var rootRoute = pathRoute(new RegExp(`^/(?!${LISTING}/)([^/]+)/(tap-[^/]+)/?$`, "i"));
-  var nestedDetail = pathDetail(/^\/phim\/([^/]+)\/?$/);
+  var nestedDetail2 = pathDetail(/^\/phim\/([^/]+)\/?$/);
   var rootDetail = pathDetail(/^\/(?!(?:danh-sach|the-loai|quoc-gia|nam|tim-kiem)\/)([a-z0-9-]+)-\d{3,}\/?$/i);
   var ophim = defineSite({
     ...shared,
     id: "ophim",
-    detect: ({ assets, listedEpisodes, has }) => /\/themes\/ophim-theme-motchill[^/]*\//.test(assets) || /\/themes\/motchill\//.test(assets) && (has(".streaming-server,#player-video,.list-episode,.list-films") || listedEpisodes.some((episode) => /^\/[^/]+\/tap-[^/]+\/?$/i.test(episode))) || has(".tip-change-server,.server-episode-block,.phoneContent") && listedEpisodes.some((episode) => /^\/(?:phim\/)?[^/]+\/[^/]+\/?$/.test(episode)),
+    detect: ({ assets, listedEpisodes, has }) => /\/themes\/ophim-theme-motchill[^/]*\//.test(assets) || /\/themes\/motchill\//.test(assets) && (has(".streaming-server,#player-video,#episodes,.list-episode,.list-films") || listedEpisodes.some((episode) => /^\/[^/]+\/tap-[^/]+\/?$/i.test(episode))) || has(".tip-change-server,.server-episode-block,.phoneContent") && listedEpisodes.some((episode) => /^\/(?:phim\/)?[^/]+\/[^/]+\/?$/.test(episode)),
     watchRoute: (target) => nestedRoute(target) || rootRoute(target),
-    detailRoute: (target) => nestedDetail(target) || rootDetail(target)
+    detailRoute: (target) => nestedDetail2(target) || rootDetail(target)
   });
 
   // motchill/lib/sites/adapters/phimhay.js
-  var WATCH2 = /^\/xem-phim\/([^/.]+)\.([\w-]{6,})\/?$/;
+  var WATCH4 = /^\/xem-phim\/([^/.]+)\.([\w-]{6,})\/?$/;
   var DETAIL = /^\/phim\/([^/.]+)\.([\w-]{6,})\/?$/;
   var TRANSLATIONS = { 1: "vietsub", 3: "thuyet-minh" };
   var SERVER2 = ".pc-server-item";
@@ -9204,15 +9611,16 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
   var numberParam = (target, name) => Number(target.searchParams.get(name) || 1);
   var phimhay = defineSite({
     id: "phimhay",
-    detect: ({ isNext, doc, pathOf }) => isNext && [...doc.querySelectorAll('a[href*="/phim/"],a[href*="/xem-phim/"]')].some((a) => {
+    detect: ({ isNext, doc, pathOf, has }) => isNext && !has("iframe#embed-player") && [...doc.querySelectorAll('a[href*="/phim/"],a[href*="/xem-phim/"]')].some((a) => {
       const path = pathOf(a.getAttribute("href"));
-      return DETAIL.test(path) || WATCH2.test(path);
+      const match = path.match(DETAIL) || path.match(WATCH4);
+      return !!match && !/^\d+$/.test(match[2]);
     }),
     episodeInQuery: true,
     // After a server is chosen the application pins that source and ignores its own episode links.
     needsPageLoad: true,
     watchRoute(target) {
-      const match = target.pathname.match(WATCH2);
+      const match = target.pathname.match(WATCH4);
       const episode = numberParam(target, "ep");
       if (!match || !Number.isInteger(episode) || episode < 1) return null;
       return {
@@ -9244,14 +9652,14 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
   });
 
   // motchill/lib/sites/adapters/vn2.js
-  var WATCH3 = /^\/phim\/([^/]+)\/(tap-(?:\d+|full))-(vietsub|thuyet-minh|long-tieng)(?:-[a-z0-9-]*?)?-(\d+)\/?$/i;
+  var WATCH5 = /^\/phim\/([^/]+)\/(tap-(?:\d+|full))-(vietsub|thuyet-minh|long-tieng)(?:-[a-z0-9-]*?)?-(\d+)\/?$/i;
   var vn2 = defineSite({
     id: "vn2",
     detect: ({ has }) => has("#main .devsite-top-section"),
     // The page redirects the whole tab when it finds itself in an iframe.
     needsPageLoad: true,
     watchRoute({ pathname: path }) {
-      const match = path.match(WATCH3);
+      const match = path.match(WATCH5);
       return match ? { slug: match[1], episode: match[2].toLowerCase(), path } : null;
     },
     detailRoute: pathDetail(/^\/phim\/([^/]+?)-\d+\/?$/),
@@ -9261,8 +9669,8 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     ],
     poster: (doc) => doc.querySelector('img[alt^="Avatar: Phim"]')?.src || "",
     episodeLinks: "#listSub a[href],#listTm a[href]",
-    selectVariant: ({ page }) => ({ language: translationKey(page.pathname.match(WATCH3)?.[3]) }),
-    linkLanguage: (target) => translationKey(target.pathname.match(WATCH3)?.[3]),
+    selectVariant: ({ page }) => ({ language: translationKey(page.pathname.match(WATCH5)?.[3]) }),
+    linkLanguage: (target) => translationKey(target.pathname.match(WATCH5)?.[3]),
     servers: {
       areRoutes: true,
       translations: () => [],
@@ -9320,6 +9728,8 @@ html.mc-managed-page,html.mc-managed-page body{margin:0!important;padding:0!impo
     myui,
     chibiflix,
     nextRevive,
+    nextCity,
+    nextQQ,
     phimhay,
     nextNative,
     nextjs,

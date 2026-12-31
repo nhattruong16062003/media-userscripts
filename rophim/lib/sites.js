@@ -1,13 +1,16 @@
 // Registry of RoPhim websites. The first adapter whose detect() proves its source wins.
 // Adding a website: write sites/<name>.js, then add it to ADAPTERS. See docs/ADDING-A-SITE.md.
 import { safeURL } from './core.js';
+import { apiphim } from './sites/apiphim.js';
+import { artStage } from './sites/art-stage.js';
 import { inertia } from './sites/inertia.js';
 import { legacyPanels } from './sites/legacy-panels.js';
 import { nextBasic } from './sites/next-basic.js';
 import { nextOrdered } from './sites/next-ordered.js';
+import { pboJw } from './sites/pbo-jw.js';
 import { titleApp } from './sites/title-app.js';
 
-const ADAPTERS = [legacyPanels, nextOrdered, nextBasic, inertia, titleApp];
+const ADAPTERS = [legacyPanels, nextOrdered, nextBasic, inertia, titleApp, artStage, apiphim, pboJw];
 const DESCRIPTOR_ID = 'rp-watch-descriptor';
 
 export const adapterOf = (kind) => ADAPTERS.find((adapter) => adapter.kind === kind) || null;

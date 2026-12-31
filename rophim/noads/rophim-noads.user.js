@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RoPhim — Chặn quảng cáo
 // @namespace    rophim-userscripts.local
-// @version      1.0.0
+// @version      1.1.0
 // @author       zic
 // @description  Chặn quảng cáo cho trang xem RoPhim.
 // @homepageURL  https://github.com/nhattruong16062003/media-userscripts/tree/main/rophim
@@ -94,7 +94,7 @@
   var identityText = (value) => normalize(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
   function laneKey(value) {
     const text = identityText(value);
-    if (["subtitle", "vietsub", "phu de", "vs"].includes(text)) return "subtitle";
+    if (["subtitle", "vietsub", "phu de", "phu de viet", "vs"].includes(text)) return "subtitle";
     if (["dubbed", "long tieng"].includes(text)) return "dubbed";
     if (["voiceover", "thuyet minh", "tm"].includes(text)) return "voiceover";
     return text;
@@ -134,8 +134,205 @@
     ...spec
   });
 
+  // rophim/lib/sites/apiphim.js
+  var WATCH = /^\/play\/([^/]+)\/([^/]+)\/?$/i;
+  var cleanEpLabel = (node) => (node?.querySelector(".apx-episode-link__label")?.textContent || node?.dataset.episodeSlug || node?.textContent || "").replace(/,\s*đang phát$/i, "").trim();
+  var formatEp = (raw) => /^\d+$/.test(raw) ? "T\u1EADp " + raw : raw;
+  function activeServerButton(doc) {
+    return doc.querySelector("[data-apx-server-button].is-active") || doc.querySelector('[data-apx-server-button][aria-selected="true"]') || doc.querySelector("[data-apx-server-button]");
+  }
+  function activePanel(doc, button) {
+    const id = button?.getAttribute("data-apx-server-button");
+    return id != null && doc.querySelector(`.apx-server-panel[data-apx-server-panel="${id}"]`) || doc.querySelector(".apx-server-panel.is-active") || doc.querySelector(".apx-server-panel") || doc;
+  }
+  var apiphim = defineAdapter({
+    kind: "apiphim",
+    pageLoads: true,
+    isWatch: (url) => WATCH.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH)?.[1] || "",
+    detect({ doc, url }) {
+      const shell = doc.querySelector(".apx-player-shell, #player-wrapper");
+      const hasApiphim = !!doc.querySelector(".apx-initial-playback, [data-apx-server-button], .apx-server-panel, .apx-episode-link") || [...doc.querySelectorAll("script[src],link[href]")].some(
+        (el) => /\/plugins\/apiphim\/|\/themes\/(?:play|xemphim)\//.test(el.getAttribute("src") || el.getAttribute("href") || "")
+      );
+      if (!shell || !hasApiphim) return null;
+      const frame = [...shell.querySelectorAll("iframe[src]")].find((node) => isFrameURL(node.src)) || null;
+      if (frame) return { url, frame, shell };
+      if (shell.querySelector(".jwplayer, video")) return { url, player: "#player-wrapper", shell };
+      const initial = doc.querySelector(".apx-initial-playback[data-link]");
+      return initial ? { url, frame: null, shell, initialLink: initial.dataset.link } : null;
+    },
+    playerBox: ({ shell }) => shell || null,
+    context({ kind, url }, doc) {
+      const slug = bounded(apiphim.filmSlug(url));
+      const btn = activeServerButton(doc);
+      const panel = activePanel(doc, btn);
+      const links = [...panel.querySelectorAll('a.apx-episode-link[href*="/play/"]')];
+      const active = links.find((a) => safeURL(a.getAttribute("href"), url.href)?.pathname.replace(/\/$/, "") === url.pathname.replace(/\/$/, "")) || links.find((a) => a.classList.contains("is-current") || a.getAttribute("aria-current") === "page") || doc.querySelector("a.apx-episode-link.is-current");
+      const rawOg = doc.querySelector('meta[property="og:title"]')?.content || doc.title;
+      const title = bounded(
+        rawOg.replace(/^(?:Xem\s+)?Phim\s+/i, "").replace(/\s*\(\s*(?:19|20)\d{2}\s*\).*$/, "").replace(/\s*[–|-]\s*(?:ROPHIM|Rổ Phim|Tập\s+).*$/i, "").trim()
+      );
+      const year = rawOg.match(/\(\s*((?:19|20)\d{2})\s*\)/)?.[1] || doc.querySelector(".apx-hero-fact--year")?.textContent?.match(/\b((?:19|20)\d{2})\b/)?.[1] || "";
+      const rawEp = cleanEpLabel(active) || url.pathname.match(WATCH)?.[2] || "";
+      const episode = bounded(formatEp(rawEp));
+      const lane = bounded(
+        btn?.getAttribute("data-apx-server-label") || btn?.getAttribute("data-apx-translation-kind") || btn?.textContent?.trim() || "Vietsub"
+      );
+      const server = bounded(btn?.getAttribute("data-apx-provider") || "");
+      return {
+        source: kind,
+        movie: slug,
+        movieID: slug,
+        title,
+        episode,
+        episodeID: bounded(url.pathname),
+        season: title.match(/phần\s*(\d+)/i)?.[1] || "1",
+        lane,
+        server,
+        url: url.origin + url.pathname,
+        ...movieIdentity({
+          type: /^full$/i.test(rawEp) ? "movie" : "series",
+          year,
+          poster: doc.querySelector('meta[property="og:image"]')?.content || ""
+        })
+      };
+    },
+    async nextURL({ url }, _context, win) {
+      const doc = win.document;
+      const panel = activePanel(doc, activeServerButton(doc));
+      const links = [...panel.querySelectorAll('a.apx-episode-link[href*="/play/"]')];
+      const cleanPath = (value) => value.replace(/\/$/, "");
+      let index = links.findIndex((a) => cleanPath(safeURL(a.getAttribute("href"), url.href)?.pathname || "") === cleanPath(url.pathname));
+      if (index < 0) index = links.findIndex((a) => a.classList.contains("is-current"));
+      const next = index >= 0 ? safeURL(links[index + 1]?.getAttribute("href"), url.href) : null;
+      return next && next.origin === url.origin && apiphim.isWatch(next) ? next.href : null;
+    },
+    async findEpisode(row, { doc, url, win }) {
+      const wantedLane = laneKey(row.lane);
+      const buttons = [...doc.querySelectorAll("[data-apx-server-button]")];
+      const matchingButtons = buttons.filter((btn) => {
+        const label = btn.getAttribute("data-apx-server-label") || btn.getAttribute("data-apx-translation-kind") || btn.textContent;
+        return laneKey(label) === wantedLane;
+      });
+      const panels2 = (matchingButtons.length ? matchingButtons : buttons).map((btn) => activePanel(doc, btn));
+      const seen = /* @__PURE__ */ new Set();
+      const matches = [];
+      for (const panel of panels2) {
+        if (!panel || seen.has(panel)) continue;
+        seen.add(panel);
+        for (const link of panel.querySelectorAll('a.apx-episode-link[href*="/play/"]')) {
+          if (episodeKey(cleanEpLabel(link)) === episodeKey(row.episode)) matches.push(link);
+        }
+      }
+      const target = matches.length === 1 ? safeURL(matches[0].getAttribute("href"), url) : null;
+      return target?.origin === win.location.origin ? { url: target.href, lane: row.lane } : null;
+    }
+  });
+
+  // rophim/lib/sites/art-stage.js
+  var WATCH2 = /^\/([a-z0-9-]+)-(tap-[^/]+|full)\.html$/i;
+  var cleanEpText = (node) => (node?.textContent || "").replace(/^[▶►]\s*/, "").replace(/\s+/g, " ").trim();
+  function readMovieLd(doc) {
+    for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+      try {
+        const value = JSON.parse(script.textContent);
+        const list = Array.isArray(value) ? value : value?.["@graph"] || [value];
+        const movie = list.find((entry) => entry && ["Movie", "TVSeries"].includes(entry["@type"]));
+        if (movie) return movie;
+      } catch {
+      }
+    }
+    return {};
+  }
+  function panelForLane(doc, lane) {
+    const buttons = [...doc.querySelectorAll(".rp-srv-btn[data-srv-tab]")];
+    const wanted = laneKey(lane);
+    const match = buttons.find((btn) => laneKey(btn.dataset.srvName || btn.textContent) === wanted) || buttons.find((btn) => btn.classList.contains("is-active"));
+    if (match?.dataset.srvTab) {
+      const panel = doc.querySelector(`.rp-ep-panel[data-srv-panel="${match.dataset.srvTab}"]`);
+      if (panel) return panel;
+    }
+    return doc.querySelector(".rp-ep-panel:not([hidden]), .rp-de-eps") || doc;
+  }
+  var artStage = defineAdapter({
+    kind: "art-stage",
+    pageLoads: true,
+    isWatch: (url) => WATCH2.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH2)?.[1] || "",
+    autoNext(win) {
+      const btn = win.document.getElementById("autoNextBtn");
+      if (btn) return btn.getAttribute("aria-pressed") === "true";
+      try {
+        return win.localStorage.getItem("autoNextEpisode") === "true";
+      } catch {
+        return false;
+      }
+    },
+    detect({ doc, url }) {
+      const root = doc.getElementById("watchRoot");
+      const stage = doc.querySelector("#rpArtPlayer.rp-art-stage, .rp-art-stage");
+      if (!root || !stage) return null;
+      const frame = [...stage.querySelectorAll("iframe[src]")].find((node) => isFrameURL(node.src)) || null;
+      return frame ? { url, frame, root, stage } : { url, player: "#rpArtPlayer", root, stage };
+    },
+    playerBox: ({ stage }) => stage?.closest(".rp-player-ratio") || stage || null,
+    context({ kind, url, root, stage }, doc) {
+      const ld = readMovieLd(doc);
+      const movie = bounded(root.dataset.slug || artStage.filmSlug(url));
+      const title = bounded(
+        root.dataset.title || doc.querySelector(".rp-wm-title a, .rp-wm-title")?.textContent?.trim() || (doc.querySelector('meta[property="og:title"]')?.content || doc.title).replace(/^Xem\s+phim\s+/i, "").replace(/\s+Tập\s+\d+.*$/i, "").trim()
+      );
+      const activeEp = doc.querySelector(".rp-ep-item.is-active");
+      const episode = bounded(root.dataset.epName || cleanEpText(activeEp) || root.dataset.epSlug || "");
+      const lane = bounded(
+        url.searchParams.get("server") || stage.dataset.server || doc.querySelector(".rp-srv-btn.is-active")?.dataset.srvName || doc.querySelector(".rp-srv-btn.is-active")?.textContent?.trim() || "Vietsub"
+      );
+      const rawYear = String(ld.datePublished || "").match(/\b(19|20)\d{2}\b/)?.[0] || (doc.querySelector('meta[property="og:title"]')?.content || doc.title).match(/\(\s*((?:19|20)\d{2})\s*\)/)?.[1] || "";
+      const canonical = new URL(url.pathname, url.origin);
+      if (lane) canonical.searchParams.set("server", lane);
+      return {
+        source: kind,
+        movie,
+        movieID: movie,
+        title,
+        episode,
+        episodeID: bounded(root.dataset.epSlug || url.pathname),
+        season: title.match(/phần\s*(\d+)/i)?.[1] || "1",
+        lane,
+        server: lane,
+        url: canonical.href,
+        ...movieIdentity({
+          origin_name: root.dataset.origin || ld.alternateName || "",
+          year: rawYear,
+          poster: root.dataset.poster || doc.querySelector('meta[property="og:image"]')?.content || ""
+        })
+      };
+    },
+    async nextURL({ root, url }, context, win) {
+      const doc = win.document;
+      const scope = panelForLane(doc, context.lane);
+      const links = [...scope.querySelectorAll("a.rp-ep-item[href]")];
+      let index = links.findIndex((a) => safeURL(a.getAttribute("href"), url.href)?.pathname === url.pathname);
+      if (index < 0) index = links.findIndex((a) => a.classList.contains("is-active"));
+      const nextHref = (index >= 0 ? links[index + 1]?.getAttribute("href") : "") || root?.dataset.nextUrl || doc.querySelector(".rp-art-upnext-go[href], .rp-pc-gold[href]")?.getAttribute("href") || "";
+      const target = safeURL(nextHref, url.href);
+      return target && target.origin === url.origin && artStage.isWatch(target) ? target.href : null;
+    },
+    async findEpisode(row, { doc, url, win }) {
+      const scope = panelForLane(doc, row.lane);
+      const matches = [...scope.querySelectorAll("a.rp-ep-item[href]")].filter(
+        (link) => episodeKey(cleanEpText(link)) === episodeKey(row.episode)
+      );
+      const target = matches.length === 1 ? safeURL(matches[0].getAttribute("href"), url) : null;
+      if (!target || target.origin !== win.location.origin) return null;
+      const lane = target.searchParams.get("server") || row.lane;
+      return { url: target.href, lane };
+    }
+  });
+
   // rophim/lib/sites/inertia.js
-  var WATCH = /^\/phim\/([^/]+)\/(tap-[^/]+|full)\/?$/i;
+  var WATCH3 = /^\/phim\/([^/]+)\/(tap-[^/]+|full)\/?$/i;
   var PLAYER = ".art-video-player";
   function readProps(doc) {
     try {
@@ -147,7 +344,7 @@
       return null;
     }
   }
-  var slugOf = (url) => url.pathname.match(WATCH)?.[2];
+  var slugOf = (url) => url.pathname.match(WATCH3)?.[2];
   var episodeURL = (url, slug, server) => {
     const target = new URL(url.pathname.replace(/[^/]+\/?$/, slug), url);
     if (server) target.searchParams.set("server", server);
@@ -158,8 +355,8 @@
     pageLoads: true,
     autoNext: () => true,
     // The site has no such switch.
-    isWatch: (url) => WATCH.test(url.pathname),
-    filmSlug: (url) => url.pathname.match(WATCH)[1],
+    isWatch: (url) => WATCH3.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH3)[1],
     detect({ data, url }) {
       const props = readProps(data);
       const episode = props?.episodes.find((entry) => entry.slug === slugOf(url));
@@ -477,8 +674,94 @@
     accepts: ({ episode }) => typeof episode.server_type === "string" && Number.isFinite(episode.season_number) && (Number.isFinite(episode.episode_order) || episode.episode_order === null && isFull(episode.name))
   });
 
+  // rophim/lib/sites/pbo-jw.js
+  var WATCH4 = /^\/xem-phim\/([a-z0-9-]+)-([0-9a-f]{3,12})\/?$/i;
+  function listForCurrent(doc, url) {
+    const lists = [...doc.querySelectorAll(".list_episodes")];
+    for (const list of lists) {
+      const links = [...list.querySelectorAll(".de-eps a[href]")];
+      const active = links.find((a) => safeURL(a.getAttribute("href"), url.href)?.pathname === url.pathname) || links.find((a) => a.closest("span.current") || a.classList.contains("current"));
+      if (active) return { list, links, active };
+    }
+    return { list: null, links: [], active: null };
+  }
+  function laneForList(doc, list) {
+    if (list) {
+      const showClass = [...list.classList].find((cls) => /^show-list-\d+$/i.test(cls));
+      if (showClass) {
+        const btn = doc.querySelector(`button.server-button[data-name="${showClass}"]`);
+        if (btn?.textContent?.trim()) return btn.textContent.trim();
+      }
+    }
+    return doc.querySelector("button.server-button.active")?.textContent?.trim() || "Vietsub";
+  }
+  var pboJw = defineAdapter({
+    kind: "pbo-jw",
+    pageLoads: true,
+    isWatch: (url) => WATCH4.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH4)?.[1] || "",
+    detect({ doc, url }) {
+      if (!doc.getElementById("pboplayer") || !doc.querySelector(".list_episodes .de-eps a[href], #episodes-list .de-eps a[href]"))
+        return null;
+      return { url, player: "#pboplayer" };
+    },
+    playerBox: (_site, doc) => doc.querySelector(".watch-player") || null,
+    context({ kind, url }, doc) {
+      const breadLink = doc.querySelector('.wp-bread a[href*="/phim/"]');
+      const breadPath = safeURL(breadLink?.getAttribute("href"), url.href)?.pathname || "";
+      const movie = bounded(breadPath.match(/^\/phim\/([^/]+)\/?$/)?.[1] || pboJw.filmSlug(url));
+      const movieID = bounded(doc.getElementById("filmid")?.value || movie);
+      const { list, active } = listForCurrent(doc, url);
+      const breadTitle = breadLink?.getAttribute("title")?.trim() || "";
+      const [rawTitle, rawOrigin = ""] = breadTitle ? breadTitle.split(/\s+-\s+/) : [
+        (doc.querySelector('meta[property="og:title"]')?.content || doc.title).replace(/^Xem\s+Phim\s+/i, "").replace(/\s+Tập\s+\d+.*$/i, "").replace(/\s*\|.*$/, "").trim(),
+        ""
+      ];
+      const title = bounded(rawTitle.trim());
+      const episode = bounded((active?.textContent || "").replace(/\s+/g, " ").trim() || "T\u1EADp 1");
+      const lane = bounded(laneForList(doc, list));
+      const server = bounded(
+        doc.querySelector("#server-dropdown a.streaming-server.active, #server-dropdown a.streaming-server")?.textContent?.trim() || ""
+      );
+      return {
+        source: kind,
+        movie,
+        movieID,
+        title,
+        episode,
+        episodeID: bounded(active?.dataset.episodeId || url.pathname),
+        season: title.match(/(?:phần|season)\s*(\d+)/i)?.[1] || title.match(/\s(\d+)$/)?.[1] || "1",
+        lane,
+        server,
+        url: url.origin + url.pathname,
+        ...movieIdentity({
+          origin_name: rawOrigin.trim(),
+          poster: doc.querySelector('meta[property="og:image"]')?.content || ""
+        })
+      };
+    },
+    async nextURL({ url }, _context, win) {
+      const { links, active } = listForCurrent(win.document, url);
+      const index = active ? links.indexOf(active) : -1;
+      const target = index >= 0 ? safeURL(links[index + 1]?.getAttribute("href"), url.href) : null;
+      return target && target.origin === url.origin && pboJw.isWatch(target) ? target.href : null;
+    },
+    async findEpisode(row, { doc, url, win }) {
+      const wantedLane = laneKey(row.lane);
+      const buttons = [...doc.querySelectorAll("button.server-button[data-name]")];
+      const matched = buttons.find((btn) => laneKey(btn.textContent) === wantedLane);
+      const scope = matched?.dataset.name && doc.querySelector(`.list_episodes.${matched.dataset.name}`) || (buttons.length <= 1 ? doc.querySelector(".list_episodes") : null);
+      if (!scope) return null;
+      const matches = [...scope.querySelectorAll(".de-eps a[href]")].filter(
+        (a) => episodeKey(a.textContent) === episodeKey(row.episode)
+      );
+      const target = matches.length === 1 ? safeURL(matches[0].getAttribute("href"), url) : null;
+      return target?.origin === win.location.origin ? { url: target.href, lane: matched?.textContent?.trim() || row.lane } : null;
+    }
+  });
+
   // rophim/lib/sites/title-app.js
-  var WATCH2 = /^\/([a-z]{2}(?:-[A-Z]{2})?)\/watch\/([\da-f]{32})\/?$/;
+  var WATCH5 = /^\/([a-z]{2}(?:-[A-Z]{2})?)\/watch\/([\da-f]{32})\/?$/;
   var numberOf = (url) => url.searchParams.get("ep") || "1";
   var episodeURL3 = (url, number) => {
     const target = new URL(url.pathname, url);
@@ -491,8 +774,8 @@
     pageLoads: true,
     autoNext: () => true,
     // The site has no such switch.
-    isWatch: (url) => WATCH2.test(url.pathname),
-    filmSlug: (url) => url.pathname.match(WATCH2)[2],
+    isWatch: (url) => WATCH5.test(url.pathname),
+    filmSlug: (url) => url.pathname.match(WATCH5)[2],
     detect({ doc, data, url, page }) {
       const frame = [...doc.querySelectorAll("iframe[src]")].find((node) => isFrameURL(node.src));
       const title = frame && readTitle(data, page);
@@ -532,7 +815,7 @@
   });
 
   // rophim/lib/sites.js
-  var ADAPTERS = [legacyPanels, nextOrdered, nextBasic, inertia, titleApp];
+  var ADAPTERS = [legacyPanels, nextOrdered, nextBasic, inertia, titleApp, artStage, apiphim, pboJw];
   function isWatchURL(value) {
     const url = safeURL(String(value));
     return !!url && ADAPTERS.some((adapter) => adapter.isWatch(url));
@@ -585,6 +868,16 @@
       id: "sponsor-directory",
       selector: ".topics-list.topics-grid",
       proof: (n) => sponsorDirectories(n.ownerDocument).includes(n)
+    },
+    {
+      id: "apiphim-ads",
+      selector: "[data-apiphim-catfish-item],.apx-ads-slot,.apiphim-ad-placement,h1.apiphim-ads-text,.gx-header-links",
+      proof: () => true
+    },
+    {
+      id: "vietpub-frame",
+      selector: 'iframe[src*="vietpub.com/statics/"]',
+      proof: () => true
     }
   ];
   var exposeTo = (fn, target) => {
@@ -624,7 +917,7 @@
     return changed.size > 0;
   }
   function containsPlayback(node) {
-    const selector = "video,audio,iframe#embed-player,iframe#player,.player-ratio,.art-video-player,.jwplayer,.server-picker,.btn-episode,form,input,textarea";
+    const selector = "video,audio,iframe#embed-player,iframe#player,.player-ratio,.rp-player-ratio,#rpArtPlayer,#pboplayer,.apx-player-shell,#player-wrapper,.art-video-player,.jwplayer,.server-picker,.btn-episode,form,input,textarea";
     if (node.matches(selector) || node.querySelector(selector)) return true;
     for (const frame of node.querySelectorAll("iframe[src]"))
       if (FRAME_ORIGINS.has(safeURL(frame.src)?.origin)) return true;

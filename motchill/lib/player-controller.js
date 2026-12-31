@@ -94,14 +94,15 @@ export function startMotchillPlayerController(sites) {
   window.addEventListener(
     'message',
     (event) => {
-      if (event.data?.tag || !event.source) return;
-      const frame = bridge.remote?.frame;
-      if (
-        frame?.contentWindow !== event.source ||
-        sites.url(frame.src)?.origin !== event.origin ||
-        !bridge.getFrame(frame) ||
-        !sites.adapter().isCompletionMessage?.(event.data)
-      )
+      if (!event.source || event.data?.tag) return;
+      // Both the active and the warming player may send 'complete'. The
+      // site's listener would navigate the whole tab even for the latter.
+      const frame = [
+        media?.frame,
+        bridge.remote?.frame,
+        ...(stage?.querySelectorAll('iframe[data-mc-managed]') || []),
+      ].find((item) => item?.isConnected && item.contentWindow === event.source);
+      if (!frame || sites.url(frame.src)?.origin !== event.origin || !sites.adapter().isCompletionMessage?.(event.data))
         return;
       event.stopImmediatePropagation();
     },
@@ -506,7 +507,8 @@ export function startMotchillPlayerController(sites) {
         document.title = page.title + ' · ' + page.episode;
       }
       document.dispatchEvent(new CustomEvent('mc-episode-changed', { detail: page }));
-      if (sourceDoc) syncOuterControls(player, sourceDoc, page, { keepHandlers: !currentFrame });
+      if (sourceDoc)
+        syncOuterControls(player, sourceDoc, page, { keepHandlers: currentFrame?.dataset.mcManaged !== 'episode' });
       transitionTarget = null;
       autoSuppressed = false;
       bridge.poll();
@@ -514,33 +516,25 @@ export function startMotchillPlayerController(sites) {
   };
   const episodeSwitch = createEpisodeSwitch(player);
   let leaving = false;
-  const machine = createMotchillEpisodeMachine(
-    {
-      ...episodeSwitch,
-      rollback(candidate) {
-        leaving = episodeSwitch.rollback(candidate);
-      },
-      onState(state) {
-        showState(state);
-        if (state.phase === 'idle') episodeSwitch.forget();
-        // Không chuyển được trong khung thì mở hẳn trang đích, không để kẹt ở tập cũ.
-        if (state.phase !== 'error' || leaving) return;
-        // Full page navigation destroys the active mobile player. Keep its
-        // retry controls available if the verified playlist failed to load.
-        if (
-          document.fullscreenElement &&
-          media?.state?.localPresentation &&
-          sites.adapter().persistentEmbed?.(sites.url(media.frame.src))
-        )
-          return;
-        const opensNext = ['ended', 'manual', 'auto'].includes(state.reason) && !transitionTarget;
-        const target = opensNext ? activePage()?.next : sites.adapter().needsPageLoad && transitionTarget;
-        const url = target && sites.url(target.url);
-        if (url?.origin === location.origin && url.href !== location.href) location.assign(url.href);
-      },
+  const keepFullscreen = () =>
+    !!shell && document.fullscreenElement === shell && !!sites.adapter().shellEmbed?.(sites.url(media?.frame?.src));
+  const machine = createMotchillEpisodeMachine({
+    ...episodeSwitch,
+    rollback(candidate) {
+      leaving = episodeSwitch.rollback(candidate, keepFullscreen());
     },
-    { activateInCommit: true, commitTimeoutMs: 45000 },
-  );
+    onState(state) {
+      showState(state);
+      if (state.phase === 'idle') episodeSwitch.forget();
+      // Keep retry in the fullscreen shell even if the provider lost its bridge.
+      if (state.phase !== 'error' || leaving || keepFullscreen()) return;
+      const opensNext = ['ended', 'manual', 'auto'].includes(state.reason) && !transitionTarget;
+      const target = opensNext ? activePage()?.next : sites.adapter().needsPageLoad && transitionTarget;
+      const url = target && sites.url(target.url);
+      if (url?.origin === location.origin && url.href !== location.href) location.assign(url.href);
+    },
+  });
+  let lastPlayback = null;
   function poll() {
     if (!supported()) return;
     ensureStyle();
@@ -586,6 +580,12 @@ export function startMotchillPlayerController(sites) {
     if (!shell) mount(media);
     if (!shell) return;
     positionStage();
+    if (keepFullscreen()) {
+      if (lastPlayback?.media !== media || lastPlayback.paused !== media.paused) {
+        fullscreenManager.retainPlayback(media.frame);
+        lastPlayback = { media, paused: media.paused };
+      }
+    } else lastPlayback = null;
     if (customUI) {
       const nextCustom = customUI.update(media, stage, activePage()) ? '1' : '0';
       if (stage.dataset.mcCustom !== nextCustom) stage.dataset.mcCustom = nextCustom;
@@ -689,8 +689,8 @@ export function startMotchillPlayerController(sites) {
     'click',
     (e) => {
       if (nativeNavigation?.active) return;
-      const mirror = e.target.closest?.('[data-mc-server-key]');
-      if (currentFrame && mirror) {
+      const mirror = currentFrame?.dataset.mcManaged === 'episode' && e.target.closest?.('[data-mc-server-key]');
+      if (mirror) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
@@ -747,7 +747,7 @@ export function startMotchillPlayerController(sites) {
       const serverButton = mirror || choice.node;
       retryAction = () => serverButton?.isConnected && serverButton.click();
       showState({ phase: 'switching', message: 'Đang đổi server…' });
-      if (currentFrame && mirror) {
+      if (mirror) {
         e.preventDefault();
         e.stopImmediatePropagation();
         const selected = players.selectServer(
@@ -791,7 +791,8 @@ export function startMotchillPlayerController(sites) {
     restoringServer = null;
     retryAction = null;
     showState({ phase: 'idle' });
-    if (currentFrame) syncOuterControls(player, getDocument(), activePage(), { keepHandlers: false });
+    if (currentFrame?.dataset.mcManaged === 'episode')
+      syncOuterControls(player, getDocument(), activePage(), { keepHandlers: false });
   }, 250);
   addEventListener('popstate', () => {
     if (currentFrame || switchedInPlace) location.reload();

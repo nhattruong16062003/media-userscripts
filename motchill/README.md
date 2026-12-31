@@ -1,25 +1,25 @@
 # Motchill — hướng dẫn sử dụng
 
-Các liên kết dưới đây cài bản phát hành **7.0.0**. Mở link bằng Firefox đã cài [Tampermonkey](https://addons.mozilla.org/firefox/addon/tampermonkey/):
+Các liên kết dưới đây cài bản phát hành **7.2.0**. Mở link bằng Firefox đã cài [Tampermonkey](https://addons.mozilla.org/firefox/addon/tampermonkey/):
 
 | Script | Link cài |
 | --- | --- |
-| Chặn quảng cáo | [Cài đặt](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.0.0/motchill/noads/motchill-noads.user.js) |
-| Thao tác trình phát | [Cài đặt](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.0.0/motchill/gestures/motchill-gestures.user.js) |
-| Lịch sử xem | [Cài đặt](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.0.0/motchill/history/motchill-history.user.js) |
-| Mở bản trực tiếp | [Cài đặt](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.0.0/motchill/source/motchill-source.user.js) |
+| Chặn quảng cáo | [Cài đặt](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.1.0/motchill/noads/motchill-noads.user.js) |
+| Thao tác trình phát | [Cài đặt](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.1.0/motchill/gestures/motchill-gestures.user.js) |
+| Lịch sử xem | [Cài đặt](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.1.0/motchill/history/motchill-history.user.js) |
+| Mở bản trực tiếp | [Cài đặt](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.1.0/motchill/source/motchill-source.user.js) |
 
 Nếu đang dùng bộ Motchill cũ, mở link mới rồi chọn **Cập nhật/Cài lại** trên chính script hiện có. Giữ script Lịch sử để giữ dữ liệu; không cần gỡ trước. Sau khi cập nhật, tải lại trang phim và chỉ bật một bản cho mỗi chức năng.
 
 Nếu Tampermonkey báo **bị loại trừ/không chạy** trên một trang, mở Dashboard → chọn script → **Thiết đặt** → **Các loại trừ của người dùng**. Nếu có dòng chứa tên miền đó, chọn dòng → **Loại bỏ** → **Lưu**, rồi tải lại trang phim. Cập nhật script có thể giữ lại quy tắc riêng này; cài bản mới chưa đủ để bỏ loại trừ.
 
-## MotchillTV (motchill88.space) từ bản 7.1.0
+## MotchillTV (motchill88.space / motchill88.online) từ bản 7.1.0
 
-Nếu dùng bản build trong repo, cập nhật bốn tệp `motchill-*.user.js` phiên bản **7.1.2** trong cùng hồ sơ Tampermonkey để giữ lịch sử. Các liên kết bản phát hành ở trên vẫn trỏ tới phiên bản cũ.
+Cập nhật cả bốn tệp `motchill-*.user.js` phiên bản **7.2.0** trong cùng hồ sơ Tampermonkey để giữ lịch sử và hỗ trợ thêm các nguồn mới (`motchill88.online`, `motchill.city`, `motchillqq.com`, `motchillv.us`, `motchillzt.com`).
 
 - Chọn FMCT, MCT hoặc NC bằng nút của trang. Đổi server có thể làm thay đổi mã cuối địa chỉ dù vẫn đang xem cùng tập.
 - Từ bản 7.1.1, nếu FMCT hoặc MCT hiện nút **Phát** của nguồn, hãy chạm nút đó. Script đợi video sẵn sàng mới thay bộ điều khiển. Nếu thấy **403 Forbidden** hoặc thông báo khóa phiên, hãy thử server khác.
-- Trên điện thoại, dùng nút **Toàn màn hình** của script khi xem NC. Từ bản 7.1.2, script giữ khung phát khi chuyển sang tập tiếp theo cùng bản dịch nếu JW Player cung cấp nguồn tương thích. Khi tạm dừng hoặc phát tiếp, script yêu cầu giữ hướng ngang nếu trình duyệt đã cho phép khóa hướng.
+- Trên điện thoại, dùng nút **Toàn màn hình** của script khi xem NC. Từ bản 7.1.3, trang phim giữ khung toàn màn hình và các nút điều khiển. Script chỉ thay video bên trong khi đã xác nhận đúng tập, server, bản dịch và video mới đã bắt đầu phát. Nếu tải lỗi, bấm **Thử lại** trong khung. Khi tạm dừng hoặc phát tiếp, script yêu cầu giữ hướng ngang nếu trình duyệt đã cho phép khóa hướng.
 - Dùng **Chuyển bản dịch** để xem cùng tập ở bản khác. Nút **Tập tiếp theo** dùng danh sách của bản đang phát. Trong menu điện thoại, chọn **LỊCH SỬ XEM** để quay lại phim.
 - Trang tự cấp địa chỉ phát cho từng server. Nếu server từ chối tải, thử server khác. Nút **Mở bản trực tiếp** chỉ dành cho trang phim gốc được nhúng và xác minh, nên không hiện với các iframe chỉ chứa trình phát.
 

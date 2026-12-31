@@ -35,7 +35,7 @@ export function createProgressRecorder(sites, bridge, store, { isBlocked }) {
     // A server can change its selected CSS before the old stream is replaced.
     // Do not resume or record target-language progress on that old stream.
     if (isBlocked()) return;
-    if (sites.isPrepared(media) || media?.frame?.dataset.mcChanging === '1') {
+    if (sites.isPrepared(media)) {
       release();
       return;
     }
@@ -103,7 +103,6 @@ export function createProgressRecorder(sites, bridge, store, { isBlocked }) {
         location.href === watchUrl &&
         mediaIdentity(media) === source &&
         media.isConnected &&
-        media.frame?.dataset.mcChanging !== '1' &&
         !sites.isPrepared(media) &&
         !bridge.state()?.ad &&
         // A persistent provider publishes a new server before history's next

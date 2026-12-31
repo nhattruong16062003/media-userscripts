@@ -50,21 +50,19 @@ export function createEpisodeSwitch(player) {
       before ||= { media, muted: !!media?.muted, paused: media?.paused !== false };
       return candidate.activate(signal, before);
     },
-    async commit(candidate, _target, result, { signal, isCurrent }) {
+    commit(candidate, _target, _result, { signal, isCurrent }) {
       if (signal.aborted || !isCurrent()) throw Object.assign(new Error('Tác vụ đã thay đổi'), { name: 'AbortError' });
       candidate.validate();
-      if (result?.deferred !== 'persistent') candidate.committed = true;
-      const saved = before;
-      const committed = await candidate.commit(saved, { signal, isCurrent });
-      if (saved === before) before = null;
-      return committed;
+      candidate.committed = true;
+      candidate.commit(before);
+      before = null;
     },
     /** @returns true when the page is being left for the target episode. */
-    rollback(candidate) {
+    rollback(candidate, keepFullscreen = false) {
       const old = before;
       before = null;
       // Player đã bỏ nguồn cũ: mở hẳn trang tập mới để trang tự chọn server dự phòng.
-      if (candidate?.replacesSource || candidate?.committed) {
+      if (!keepFullscreen && (candidate?.replacesSource || candidate?.committed)) {
         location.assign(candidate.target.url);
         return true;
       }

@@ -267,7 +267,9 @@ export function createBridge(win, page, feature, callbacks = {}) {
     const nativeContract = (video) =>
       video.id === 'video' && video.closest('#player-wrap')?.querySelector('#controls')
         ? video.closest('#player-wrap')
-        : null;
+        : (video.id === 'hlsVideoPlayer' || video.id === 'mp4VideoPlayer') && video.closest('#rpArtPlayer')
+          ? video.closest('#rpArtPlayer')
+          : null;
     const candidate = playerCandidate(win, page, { nativeContract });
     let source = '';
     try {

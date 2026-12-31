@@ -7,7 +7,9 @@ import { chibiflix } from './adapters/chibiflix.js';
 import { dooplay } from './adapters/dooplay.js';
 import { mct } from './adapters/mct.js';
 import { myui } from './adapters/myui.js';
+import { nextCity } from './adapters/next-city.js';
 import { nextNative } from './adapters/next-native.js';
+import { nextQQ } from './adapters/next-qq.js';
 import { nextRevive } from './adapters/next-revive.js';
 import { nextjs } from './adapters/nextjs.js';
 import { nuxt } from './adapters/nuxt.js';
@@ -23,6 +25,8 @@ export const SITE_ADAPTERS = [
   myui,
   chibiflix,
   nextRevive,
+  nextCity,
+  nextQQ,
   phimhay,
   nextNative,
   nextjs,

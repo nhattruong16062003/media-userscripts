@@ -1,6 +1,6 @@
 # Motchill — Lịch sử xem
 
-Phiên bản **7.0.0**. Mở [link cài](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.0.0/motchill/history/motchill-history.user.js) bằng Firefox đã cài Tampermonkey, rồi chọn Cài đặt/Cập nhật.
+Phiên bản **7.2.0**. Mở [link cài](https://raw.githubusercontent.com/nhattruong16062003/media-userscripts/v1.1.0/motchill/history/motchill-history.user.js) bằng Firefox đã cài Tampermonkey, rồi chọn Cài đặt/Cập nhật.
 
 Xem [hướng dẫn sử dụng](../README.md). Giữ script hiện có khi cập nhật để giữ dữ liệu.
 

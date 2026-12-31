@@ -1,6 +1,5 @@
-// Works for every known site: the next episode's whole page loads in a hidden iframe, which
-// replaces the visible player once it really plays the requested episode and server.
-import { embeddedPlaylist } from './embedded-playlist.js';
+// Prepare the next page or its verified embed. Only swap the player inside
+// the fullscreen shell after the new video has actually started at zero.
 import { continuesEpisode, pressPlay, resumePosition, waitFor } from './support.js';
 
 /** A hidden iframe our bridge recognises as "next episode, muted, start at zero". */
@@ -15,11 +14,47 @@ function createHiddenFrame(src) {
   return frame;
 }
 
+export function resolveShellEmbed(player, request, doc) {
+  const { sites, players, page: current, media } = player;
+  const { episode, preferredServer, target } = request;
+  const adapter = sites.adapter();
+  const page = sites.read(doc, doc.URL);
+  if (
+    !page ||
+    page.family !== current.family ||
+    !sites.sameEpisode(episode, page) ||
+    !page.language ||
+    page.language !== current.language ||
+    current.next?.url !== target.url
+  )
+    throw new Error('Không xác nhận được tập và bản dịch');
+  const matches = players.serverChoices(doc, page.family).filter((item) => item.key === preferredServer);
+  const choice = matches[0];
+  if (
+    !preferredServer ||
+    player.selectedServer !== preferredServer ||
+    matches.length !== 1 ||
+    !adapter.shellEmbed(sites.url(choice.source)) ||
+    choice.source === media.frame.src
+  )
+    throw new Error('Không xác nhận được server của tập mới');
+  const controls = doc.cloneNode(true);
+  for (const item of players.serverChoices(controls, page.family)) {
+    adapter.markServer(item.node, item.key === preferredServer);
+  }
+  return { page, controls, server: { source: choice.source, kind: choice.kind, switchedFrom: null } };
+}
+
 export async function prepareManagedPage(player, request) {
   const { sites, bridge, players } = player;
   if (sites.adapter().needsPageLoad) return null;
   const { target, url, episode, preferredServer, signal } = request;
-  const frame = createHiddenFrame(url.href);
+  let frame = createHiddenFrame(url.href);
+  const shellEmbed = sites.adapter().shellEmbed;
+  const original = player.media;
+  const direct =
+    shellEmbed?.(sites.url(original?.frame?.src)) && !continuesEpisode(target) && target.url === player.page.next?.url;
+  let controls = null;
   player.stage.append(frame);
   let committed = false,
     remote = null,
@@ -66,6 +101,16 @@ export async function prepareManagedPage(player, request) {
     !server.source &&
     (!server.switchedFrom || state?.mediaId === server.switchedFrom);
 
+  // Only use the page to resolve the next episode's real server button.
+  // Do not depend on a userscript running in that intermediate document,
+  // or keep its own history and auto-next handlers alive during playback.
+  function resolveEmbed() {
+    const doc = childDocument();
+    if (!doc || doc.readyState === 'loading' || doc.URL === 'about:blank') return false;
+    ({ page, controls, server } = resolveShellEmbed(player, request, doc));
+    return true;
+  }
+
   function readyEpisode() {
     bridge.poll();
     const candidate = bridge.getFrame(frame);
@@ -76,20 +121,36 @@ export async function prepareManagedPage(player, request) {
     if (preferredServer && !server) return false;
     if (!provesServer(candidate) || stillOldServer(state)) return false;
     if (state?.error) throw new Error('Nguồn phát bị lỗi');
-    if (!state?.managed || !state.page || !state.duration || state.readyState < 2 || state.ad) return false;
-    if (!sites.sameEpisode(episode, state.page)) throw new Error('Nguồn chuẩn bị không khớp phim/tập/bản dịch');
-    if (!isPreferredServer(doc, candidate)) return false;
+    if (!state?.managed || !state.duration || state.readyState < 2 || state.ad) return false;
+    if (direct) {
+      if (state.role !== 'prepared' || !state.mediaId || !state.customCapable || frame.src !== server.source)
+        return false;
+    } else {
+      if (!state.page) return false;
+      if (!sites.sameEpisode(episode, state.page)) throw new Error('Nguồn chuẩn bị không khớp phim/tập/bản dịch');
+      if (!isPreferredServer(doc, candidate)) return false;
+      page = state.page;
+    }
     remote = candidate;
-    page = state.page;
     remote.muted = true;
     remote.pause();
     return true;
   }
 
   function validate() {
+    if (
+      direct &&
+      (player.media !== original || player.selectedServer !== preferredServer || player.page?.next?.url !== target.url)
+    )
+      throw new Error('Nguồn đang phát đã thay đổi');
     const current = frame.isConnected && bridge.getFrame(frame);
     const state = current?.state;
-    if (!current || current !== remote || !state?.managed || !state.page || !sites.sameEpisode(page, state.page))
+    if (
+      !current ||
+      current !== remote ||
+      !state?.managed ||
+      (direct ? frame.src !== server.source : !state.page || !sites.sameEpisode(page, state.page))
+    )
       throw new Error('Nguồn chuẩn bị đã đổi phim/tập hoặc kết nối');
     if (state.error || state.ad) throw new Error('Nguồn chuẩn bị đã lỗi hoặc đổi sang quảng cáo');
     if (!provesServer(current)) throw new Error('Nguồn chuẩn bị không còn đúng server đã chọn');
@@ -98,12 +159,14 @@ export async function prepareManagedPage(player, request) {
   }
 
   try {
-    await waitFor(readyEpisode, signal);
-    const persistent = embeddedPlaylist(player, request, { page, server, validate, sourceDoc: childDocument() });
-    if (persistent) {
+    if (direct) {
+      await waitFor(resolveEmbed, signal);
       frame.remove();
-      return persistent;
+      frame = createHiddenFrame(server.source);
+      frame.dataset.mcManaged = 'provider';
+      player.stage.append(frame);
     }
+    await waitFor(readyEpisode, signal);
   } catch (error) {
     frame.remove();
     throw error;
@@ -138,13 +201,14 @@ export async function prepareManagedPage(player, request) {
       frame.classList.remove('mc-prepared');
       bridge.setRole(frame, 'current');
       const previous = player.showFrame(frame);
+      if (direct && !previous) before.media.frame.remove();
       player.media = remote;
       remote.muted = before.muted;
       if (continuesEpisode(target) && before.paused) remote.pause();
       player.adoptEpisode({
         page: { ...page, url: target.url },
         server: preferredServer,
-        sourceDoc: childDocument() || document,
+        sourceDoc: controls || childDocument() || document,
       });
       previous?.remove();
     },

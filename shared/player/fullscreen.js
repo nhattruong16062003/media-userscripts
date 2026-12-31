@@ -127,13 +127,15 @@ export function fullscreenController(win, { onChange = () => {}, retainOnPlaybac
   // Some mobile players release orientation on Pause before the viewport
   // reports portrait. Reassert our existing lock after their event handlers,
   // without exiting fullscreen or unlocking between Pause and Play.
-  const retain = (event) => {
-    const video = event.target;
-    if (!owned || !active() || video.tagName !== 'VIDEO' || !target.contains(video)) return;
+  const retainPlayback = (node) => {
+    if (!owned || !active() || !target.contains(node)) return;
     const session = epoch;
     win.queueMicrotask(() => {
-      if (session === epoch && owned && active() && target.contains(video)) lock(true);
+      if (session === epoch && owned && active() && target.contains(node)) lock(true);
     });
+  };
+  const retain = (event) => {
+    if (event.target.tagName === 'VIDEO') retainPlayback(event.target);
   };
   if (retainOnPlayback) {
     doc.addEventListener('pause', retain, true);
@@ -144,6 +146,7 @@ export function fullscreenController(win, { onChange = () => {}, retainOnPlaybac
   win.addEventListener('resize', scheduleRecovery);
   doc.addEventListener('visibilitychange', scheduleRecovery);
   return {
+    retainPlayback,
     toggle(node) {
       if (disposed || !node?.isConnected) return Promise.resolve('unavailable');
       if (pending) return pending;

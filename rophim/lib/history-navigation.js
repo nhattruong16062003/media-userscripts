@@ -15,7 +15,9 @@ export async function historyDestination(row, win) {
     const url = safeURL(a.href, win.location.href);
     if (
       url?.origin === win.location.origin &&
-      /^\/(?:phim|xem-phim)\//.test(url.pathname) &&
+      (isWatchURL(url) ||
+        /^\/(?:phim|xem-phim|intro|play)\//.test(url.pathname) ||
+        /^\/[a-z0-9-]+\.html$/i.test(url.pathname)) &&
       (url.pathname.includes('/' + row.movie) || identityText(a.textContent) === identityText(row.title))
     ) {
       (isWatchURL(url) ? watchCandidates : detailCandidates).push(url.href);
@@ -36,8 +38,11 @@ export async function historyDestination(row, win) {
     if (!loaded) continue;
     let { doc, url } = loaded;
     let site = detectSite(doc, url);
-    if (!site && safeURL(url)?.pathname.startsWith('/phim/')) {
-      const slug = safeURL(url).pathname.slice('/phim/'.length).replace(/\/.*$/, '');
+    const parsedPath = safeURL(url)?.pathname || '';
+    const detailSlug =
+      parsedPath.match(/^\/(?:phim|intro)\/([^/]+)/)?.[1] || parsedPath.match(/^\/([a-z0-9-]+)\.html$/i)?.[1] || '';
+    if (!site && detailSlug) {
+      const slug = detailSlug;
       const watchLinks = [...doc.querySelectorAll('a[href]')]
         .map((a) => safeURL(a.getAttribute('href'), url))
         .filter((u) => u?.origin === win.location.origin && isWatchURL(u));

@@ -9,7 +9,7 @@ export const identityText = (value) =>
     .trim();
 export function laneKey(value) {
   const text = identityText(value);
-  if (['subtitle', 'vietsub', 'phu de', 'vs'].includes(text)) return 'subtitle';
+  if (['subtitle', 'vietsub', 'phu de', 'phu de viet', 'vs'].includes(text)) return 'subtitle';
   if (['dubbed', 'long tieng'].includes(text)) return 'dubbed';
   if (['voiceover', 'thuyet minh', 'tm'].includes(text)) return 'voiceover';
   return text;

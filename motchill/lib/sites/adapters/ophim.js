@@ -3,7 +3,7 @@
 //   ophim    /phim/<film>/<episode>       https://motchillt.nl/, https://motchillxq.cc/
 import { defineSite, pathDetail, pathRoute } from '../core/adapter.js';
 import { text } from '../core/dom.js';
-import { normalize } from '../core/text.js';
+import { normalize, translationKey } from '../core/text.js';
 
 const LISTING = '(?:danh-sach|the-loai|quoc-gia|nam|tim-kiem|phim|xem-phim)';
 
@@ -30,7 +30,11 @@ const shared = {
     { selector: '.film-moi', position: 'before' },
     { selector: '#content', position: 'prepend' },
   ],
-  episodeLinks: '.list-episode a[href]',
+  episodeLinks: '.list-episode a[href],#episodes a[href]',
+  linkLanguage: (_target, link) => {
+    const group = link?.closest?.('#episodes > span');
+    return group ? translationKey(text(group.querySelector('h3'))) : '';
+  },
   servers: { buttons: '.streaming-server', containers: '.tip-change-server,.control-items__servers' },
   cleanNames,
   lockable: true,
@@ -83,7 +87,7 @@ export const ophim = defineSite({
   detect: ({ assets, listedEpisodes, has }) =>
     /\/themes\/ophim-theme-motchill[^/]*\//.test(assets) ||
     (/\/themes\/motchill\//.test(assets) &&
-      (has('.streaming-server,#player-video,.list-episode,.list-films') ||
+      (has('.streaming-server,#player-video,#episodes,.list-episode,.list-films') ||
         listedEpisodes.some((episode) => /^\/[^/]+\/tap-[^/]+\/?$/i.test(episode)))) ||
     (has('.tip-change-server,.server-episode-block,.phoneContent') &&
       listedEpisodes.some((episode) => /^\/(?:phim\/)?[^/]+\/[^/]+\/?$/.test(episode))),

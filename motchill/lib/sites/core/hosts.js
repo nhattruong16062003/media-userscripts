@@ -53,6 +53,20 @@ export const EMBED_PROVIDERS = [
     match: ['https://api.clubc.live/embed/*'],
     playerRoutesOnly: true,
   },
+  // JW player of motchillv.us (MyUI).
+  {
+    hosts: ['motphimapi.top'],
+    path: /^\/embed\/e\/[a-z0-9_-]{8,128}\/?$/i,
+    match: ['https://motphimapi.top/embed/*'],
+    playerRoutesOnly: true,
+  },
+  // JW player of motchillqq.com (500phim / Next.js).
+  {
+    hosts: ['embeddi.site'],
+    path: /^\/e\/[a-f0-9]{16,64}\/?$/i,
+    match: ['https://embeddi.site/e/*'],
+    playerRoutesOnly: true,
+  },
 ];
 
 const providerFor = (hostname) => EMBED_PROVIDERS.find((provider) => provider.hosts.includes(hostname));

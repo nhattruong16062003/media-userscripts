@@ -17,7 +17,7 @@ export const nextjs = defineSite({
   id: 'nextjs',
   // Next.js serves many unrelated sites: also require this application's name, layout or schema.
   detect({ isNext, doc, pageUrl, has, pathOf }) {
-    if (!isNext) return false;
+    if (!isNext || has('iframe#embed-player') || has('section.watch-page .server-picker')) return false;
     const named = [...doc.querySelectorAll('meta[name="application-name"],meta[property="og:site_name"]')].some((el) =>
       /^motchill/i.test(normalize(el.getAttribute('content'))),
     );

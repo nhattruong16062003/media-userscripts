@@ -36,6 +36,16 @@ export const AD_RULES = [
     selector: '.topics-list.topics-grid',
     proof: (n) => sponsorDirectories(n.ownerDocument).includes(n),
   },
+  {
+    id: 'apiphim-ads',
+    selector: '[data-apiphim-catfish-item],.apx-ads-slot,.apiphim-ad-placement,h1.apiphim-ads-text,.gx-header-links',
+    proof: () => true,
+  },
+  {
+    id: 'vietpub-frame',
+    selector: 'iframe[src*="vietpub.com/statics/"]',
+    proof: () => true,
+  },
 ];
 const exposeTo = (fn, target) => {
   try {
@@ -82,7 +92,7 @@ export function filterAdCarousel(doc) {
 }
 export function containsPlayback(node) {
   const selector =
-    'video,audio,iframe#embed-player,iframe#player,.player-ratio,.art-video-player,.jwplayer,.server-picker,.btn-episode,form,input,textarea';
+    'video,audio,iframe#embed-player,iframe#player,.player-ratio,.rp-player-ratio,#rpArtPlayer,#pboplayer,.apx-player-shell,#player-wrapper,.art-video-player,.jwplayer,.server-picker,.btn-episode,form,input,textarea';
   if (node.matches(selector) || node.querySelector(selector)) return true;
   for (const frame of node.querySelectorAll('iframe[src]'))
     if (FRAME_ORIGINS.has(safeURL(frame.src)?.origin)) return true;

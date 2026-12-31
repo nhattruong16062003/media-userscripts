@@ -17,11 +17,13 @@ const numberParam = (target, name) => Number(target.searchParams.get(name) || 1)
 
 export const phimhay = defineSite({
   id: 'phimhay',
-  detect: ({ isNext, doc, pathOf }) =>
+  detect: ({ isNext, doc, pathOf, has }) =>
     isNext &&
+    !has('iframe#embed-player') &&
     [...doc.querySelectorAll('a[href*="/phim/"],a[href*="/xem-phim/"]')].some((a) => {
       const path = pathOf(a.getAttribute('href'));
-      return DETAIL.test(path) || WATCH.test(path);
+      const match = path.match(DETAIL) || path.match(WATCH);
+      return !!match && !/^\d+$/.test(match[2]);
     }),
   episodeInQuery: true,
   // After a server is chosen the application pins that source and ignores its own episode links.

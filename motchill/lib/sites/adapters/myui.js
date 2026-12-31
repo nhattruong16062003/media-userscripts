@@ -1,10 +1,18 @@
-// Yii + MyUI theme: https://motchillv.fun/phim/thuong-cong-chua/tap-1.
+// Yii + MyUI theme: https://motchillv.fun/phim/thuong-cong-chua/tap-1,
+// https://motchillv.us/xem-phim/thuong-cong-chua-xem-tap-1.
 import { defineSite, pathDetail, pathRoute } from '../core/adapter.js';
+
+const nestedWatch = pathRoute(/^\/phim\/([^/]+)\/([^/]+)\/?$/);
+
+function flatWatch(target) {
+  const match = target.pathname.match(/^\/xem-phim\/(.+)-xem-(tap-\d+|full)\/?$/i);
+  return match ? { slug: match[1], episode: match[2].toLowerCase(), path: target.pathname } : null;
+}
 
 export const myui = defineSite({
   id: 'myui',
   detect: ({ assets, has }) => /\/themes\/motchill\/.*yii\.js/.test(assets) || has('.myui-header__top'),
-  watchRoute: pathRoute(/^\/phim\/([^/]+)\/([^/]+)\/?$/),
+  watchRoute: (target) => nestedWatch(target) || flatWatch(target),
   detailRoute: pathDetail(/^\/phim\/([^/]+)\/?$/),
   search: { path: '/', param: 'search' },
   home: [
@@ -16,7 +24,7 @@ export const myui = defineSite({
   detailLinks: '#servers-container .tab-pane a[href],.myui-content__list a[href]',
   servers: {
     buttons: '.streaming-server',
-    containers: '.tip-change-server,.myui-player__item .player-box,.player-controls',
+    containers: '.tip-change-server,.myui-player__item .player-box,.player-controls,#main-player,.video-footer',
   },
   ads: {
     // Không ẩn #player-click-layer: đây có thể là lớp bật Play, không xác định là quảng cáo.

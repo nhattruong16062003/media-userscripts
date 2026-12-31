@@ -50,12 +50,14 @@ export const safeDecode = (value) => {
 export function episodeKey(value) {
   const normalized = normalize(value);
   if (
-    /^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?(?:full|full-hd|hoan-tat|movie)(?:-(?:sv|src)-.*|-\d{4,})?$/.test(
+    /^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?(?:full|full-hd|hoan-tat|movie)(?:-(?:sv|src|vs|tm|lt|vietsub|thuyet-minh|long-tieng)-.*|-\d{4,})?$/.test(
       normalized,
     )
   )
     return 'full';
-  const match = normalized.match(/^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?0*(\d+)(?:-(?:sv|src)-.*|-\d{4,})?$/);
+  const match = normalized.match(
+    /^(?:(?:[a-z]+-)?(?:tap|episode|ep)-|[a-z]-)?0*(\d+)(?:-(?:sv|src|vs|tm|lt|vietsub|thuyet-minh|long-tieng)-.*|-\d{4,})?$/,
+  );
   return match ? 'ep:' + Number(match[1]) : 'special:' + normalized;
 }
 

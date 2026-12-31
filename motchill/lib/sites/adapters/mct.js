@@ -1,4 +1,4 @@
-// MotchillTV (motchill88.space). HDCPlayer changes the last id with pushState
+// MotchillTV (motchill88.space / motchill88.online). HDCPlayer changes the last id with pushState
 // for each server. The episode grid keeps one canonical link per translation.
 import { defineSite, pathDetail, pathRoute } from '../core/adapter.js';
 import { text } from '../core/dom.js';
@@ -6,7 +6,9 @@ import { knownEmbedPage } from '../core/hosts.js';
 import { episodeKey, translationKey } from '../core/text.js';
 import { url } from '../core/url.js';
 
-const watchRoute = pathRoute(/^\/([a-z0-9-]+)\/(tap-[a-z0-9-]+-\d+)\/?$/i);
+const watchRoute = pathRoute(/^\/(?:xem-phim\/)?([a-z0-9-]+)\/(tap-[a-z0-9-]+-\d+)\/?$/i);
+const nestedDetail = pathDetail(/^\/phim\/([a-z0-9-]+)\/?$/i);
+const legacyDetail = pathDetail(/^\/([a-z0-9-]+)-\d+\/?$/i);
 const buttons = '#box-player .streaming-server[data-id]';
 const episodeLinks = '.sf-ep-grid[data-server] a[href]';
 
@@ -34,7 +36,7 @@ export const mct = defineSite({
     /\/js\/mct-stream-boot\.js(?:\n|$)/.test(assets) ||
     (has('.sf-page') && (has('#sf-player-slot') || /\/js\/mct-ui-core\.js(?:\n|$)/.test(assets))),
   watchRoute,
-  detailRoute: pathDetail(/^\/([a-z0-9-]+)-\d+\/?$/i),
+  detailRoute: (target) => nestedDetail(target) || legacyDetail(target),
   home: [{ selector: '.sf-home-stack', position: 'prepend' }],
   historyDrawer: { selector: '.sf-mobile-drawer .sf-drawer-list', itemClass: 'sf-drawer-item' },
   historyCss: `
@@ -46,6 +48,7 @@ export const mct = defineSite({
     }
   `,
   playerCss: `
+    .mc-player-stage > :is(.mc-player-status,.mc-player-retry,.mc-player-back) { z-index: 2147483646 !important; }
     html.mc-managed-page #box-player > .tip-change-server { display: none !important; }
     /* HDC replaces the iframe on server change. Keep its replacement visible
        so the bridge can find it before it has the mc-managed-target class. */
@@ -76,14 +79,18 @@ export const mct = defineSite({
   yearText: (doc) => text(doc.querySelector('.sf-wm-origin,.sf-detail-h2 .real-name')),
   servers: { buttons, containers: '#box-player .tip-change-server', areRoutes: true },
   nativeStartupFrame: '#sf-player-dock #player > iframe[allowfullscreen]',
-  persistentEmbed: (source) =>
+  shellEmbed: (source) =>
     source?.protocol === 'https:' &&
     !source.port &&
     source.hostname.endsWith('.streamc.xyz') &&
     source.pathname === '/embed.php' &&
     !!source.searchParams.get('hash') &&
     knownEmbedPage(source.href),
-  // Let the site mount its own signed embed in the managed episode document.
+  markServer(node, selected) {
+    node.classList.toggle('btn-success', selected);
+    node.classList.toggle('active', selected);
+    node.setAttribute('aria-pressed', String(selected));
+  },
   isCompletionMessage: (data) =>
     data === 'ended' ||
     data === 'videoEnded' ||
